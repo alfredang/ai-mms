@@ -526,6 +526,48 @@ if ($activeRole === 'admin' && $_dashOnAdminMaster && $_dashFilter === '') {
     // Registrations on this page.
 }
 
+// Confirmed Classes (like the ai-lms-tms class list): classes with a trainer
+// (same "confirmed" rule as All Classes) that have not ended yet, nearest
+// start first. "Today" is the site's own date, not PHP's UTC.
+$_admConfirmedClasses = array();
+$_admConfirmedTotal   = 0;
+$_admConfirmedLimit   = 50;
+if ($activeRole === 'admin' && $_dashOnAdminMaster && $_dashFilter === '') {
+    try {
+        $_ccToday  = Mage::getModel('core/date')->date('Y-m-d');
+        $_ccRunTbl = $resource->getTableName('course_runs');
+        $_ccEnrTbl = $resource->getTableName('course_run_enrolments');
+        $_ccWhere  = "(cr.trainer_user_id > 0 OR cr.trainer_option_id > 0)
+                      AND cr.course_start_date IS NOT NULL
+                      AND COALESCE(cr.course_end_date, cr.course_start_date) >= " . $read->quote($_ccToday);
+        $_admConfirmedTotal = (int) $read->fetchOne("SELECT COUNT(*) FROM `{$_ccRunTbl}` cr WHERE {$_ccWhere}");
+        $_admConfirmedClasses = $read->fetchAll("
+            SELECT cr.run_id, cr.class_id, cr.product_id,
+                   COALESCE(NULLIF(TRIM(pe.sku), ''), cr.course_sku) AS course_sku,
+                   COALESCE(vname.value, cr.course_sku) AS course_title,
+                   cr.course_start_date, cr.course_end_date,
+                   cr.course_start_time, cr.course_end_time,
+                   cr.mode_of_training, cr.trainer_user_id, cr.trainer_option_id,
+                   (SELECT COUNT(*) FROM `{$_ccEnrTbl}` e WHERE e.run_id = cr.run_id) AS learners
+              FROM `{$_ccRunTbl}` cr
+              LEFT JOIN catalog_product_entity pe ON pe.entity_id = cr.product_id
+              LEFT JOIN catalog_product_entity_varchar vname
+                     ON vname.entity_id = cr.product_id AND vname.attribute_id = " . (int) $nameAid . " AND vname.store_id = 0
+             WHERE {$_ccWhere}
+             ORDER BY cr.course_start_date ASC, cr.course_start_time ASC, cr.class_id ASC
+             LIMIT " . (int) $_admConfirmedLimit
+        );
+        $_ccTrainerNames = Mage::helper('mmd_rolemanager/trainer')->resolveRunTrainerNames($_admConfirmedClasses);
+        foreach ($_admConfirmedClasses as &$_ccRow) {
+            $_ccRow['trainer'] = isset($_ccTrainerNames[(int) $_ccRow['run_id']]) ? $_ccTrainerNames[(int) $_ccRow['run_id']] : '';
+        }
+        unset($_ccRow);
+    } catch (Exception $e) {
+        Mage::logException($e);
+        $_admConfirmedClasses = array();
+    }
+}
+
 // =====================================================================
 // DATA — View Trainers panel
 // =====================================================================
@@ -2114,6 +2156,56 @@ if (is_array($_dcfSaveNotice) && !empty($_dcfSaveNotice['message'])):
         $_storeShort = array(1 => 'SG', 2 => 'MY', 3 => 'GH');
         $_extIcon    = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>';
     ?>
+
+    <?php
+        $_ccMotLabels = array(1 => 'Physical', 2 => 'Virtual', 3 => 'Hybrid');
+        $_ccToday     = Mage::getModel('core/date')->date('Y-m-d');
+    ?>
+    <div class="dash-summary-full">
+        <div class="dash-summary-head">Confirmed Classes
+            <span class="dash-summary-sub"><?php
+                echo $_admConfirmedTotal > count($_admConfirmedClasses)
+                    ? 'Next ' . count($_admConfirmedClasses) . ' of ' . number_format($_admConfirmedTotal) . ', from today'
+                    : number_format($_admConfirmedTotal) . ' from today';
+            ?></span>
+            <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/classes/index', array('bucket' => 'upcoming')) ?>" class="dash-summary-sub" style="margin-left:auto;color:var(--blue,#60a5fa);text-decoration:none;">All upcoming classes &rarr;</a>
+        </div>
+        <div class="dash-summary-body">
+            <table class="dash-summary-table">
+                <thead><tr>
+                    <th>Class ID</th><th>Course Title</th><th>Course Code</th><th>Class Type</th>
+                    <th>Start Date</th><th>End Date</th><th>Time</th><th>Trainer</th>
+                    <th style="text-align:right;">Learners</th><th>Class Status</th>
+                </tr></thead>
+                <tbody>
+                <?php foreach ($_admConfirmedClasses as $_cc):
+                    $_ccUrl   = Mage::helper('adminhtml')->getUrl('adminhtml/dashboard', array('course_id' => (int) $_cc['product_id'], '_query' => array('run' => (int) $_cc['run_id'])));
+                    $_ccMot   = isset($_ccMotLabels[(int) $_cc['mode_of_training']]) ? $_ccMotLabels[(int) $_cc['mode_of_training']] : 'Physical';
+                    $_ccEnd   = $_cc['course_end_date'] ?: $_cc['course_start_date'];
+                    $_ccTime  = (!empty($_cc['course_start_time']) && !empty($_cc['course_end_time']))
+                        ? date('H:i', strtotime($_cc['course_start_time'])) . '–' . date('H:i', strtotime($_cc['course_end_time']))
+                        : '—';
+                    $_ccOngoing = $_cc['course_start_date'] <= $_ccToday;
+                ?>
+                    <tr>
+                        <td style="font-variant-numeric:tabular-nums;"><a href="<?php echo $_ccUrl ?>"><?php echo htmlspecialchars($_cc['class_id']) ?></a></td>
+                        <td class="dash-summary-trunc" style="max-width:340px;" title="<?php echo htmlspecialchars($_cc['course_title']) ?>"><a href="<?php echo $_ccUrl ?>" class="dash-course-link"><?php echo htmlspecialchars($_cc['course_title']) ?></a></td>
+                        <td style="font-variant-numeric:tabular-nums;"><?php echo htmlspecialchars($_cc['course_sku']) ?></td>
+                        <td><span class="dash-badge badge-type-<?php echo strtolower($_ccMot) ?>"><?php echo $_ccMot ?></span></td>
+                        <td style="font-variant-numeric:tabular-nums;"><?php echo date('d/m/Y', strtotime($_cc['course_start_date'])) ?></td>
+                        <td style="font-variant-numeric:tabular-nums;"><?php echo date('d/m/Y', strtotime($_ccEnd)) ?></td>
+                        <td style="font-variant-numeric:tabular-nums;"><?php echo $_ccTime ?></td>
+                        <td class="dash-summary-trunc" style="max-width:180px;" title="<?php echo htmlspecialchars($_cc['trainer']) ?>"><?php echo $_cc['trainer'] !== '' ? htmlspecialchars($_cc['trainer']) : '—' ?></td>
+                        <td style="text-align:right;font-variant-numeric:tabular-nums;"><?php echo (int) $_cc['learners'] ?></td>
+                        <td><span class="dash-badge badge-confirmed"><?php echo $_ccOngoing ? 'Confirmed · Ongoing' : 'Confirmed' ?></span></td>
+                    </tr>
+                <?php endforeach; if (empty($_admConfirmedClasses)): ?>
+                    <tr><td colspan="10" class="dash-summary-empty">No confirmed classes from today onwards.</td></tr>
+                <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
 
     <div class="dash-summary-full">
         <div class="dash-summary-head">Latest 20 Registrations</div>

@@ -278,6 +278,7 @@ button.dash-action-link:hover,
 }
 .badge-type,
 .badge-type-virtual,
+.badge-type-hybrid,
 .badge-type-physical{color:var(--t4,#94a3b8);border:1px solid var(--b1,#384a60)}
 .badge-confirmed{color:var(--green,#22c55e);border:1px solid var(--green,#22c55e)}
 .badge-pending{color:var(--yellow,#f59e0b);border:1px solid var(--yellow,#f59e0b)}
