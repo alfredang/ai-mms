@@ -55,6 +55,10 @@ $switchUrl = Mage::helper('adminhtml')->getUrl('adminhtml/roleswitch/switch');
 $themeSaveUrl = Mage::helper('adminhtml')->getUrl('adminhtml/roleswitch/theme');
 $_themeUser = Mage::getSingleton('admin/session')->getUser();
 $accountTheme = $_themeUser ? $helper->getUserThemePref($_themeUser->getId()) : '';
+/* Site default for an account that has never chosen: Light on the partner
+   sites (MY, GH; user rule 2026-11-30), System on SG. */
+$_themeDsv = Mage::app()->getDefaultStoreView();
+$siteDefaultTheme = ($_themeDsv && in_array($_themeDsv->getCode(), array('malaysia', 'ghana'), true)) ? 'light' : 'system';
 
 /* Audit findings — surfaced as a bell icon in the topbar.
    Primary source: mmd_audit_issues (MMD_Auditfix nightly scanners), counted
@@ -131,18 +135,20 @@ foreach (array_keys($helper->getAllRoles()) as $_rc) {
    roleswitch/theme) and wins on every browser; localStorage['admin-theme']
    = 'system' | 'light' | 'dark' is its per-browser copy, and the only
    source for an account that has never chosen.
-   Default is SYSTEM (2026-11-19, every site): follow the device's
-   prefers-color-scheme. <html data-theme> always holds the RESOLVED
+   Default is SYSTEM on SG (2026-11-19): follow the device's
+   prefers-color-scheme. Default is LIGHT on MY and GH (2026-11-30,
+   $siteDefaultTheme / window.adminThemeDefault). <html data-theme> always holds the RESOLVED
    'light' / 'dark', so every stylesheet rule keeps working unchanged.
    'admin-theme-v' = one-time reset to System (a browser already set to
    dark keeps dark). (login + role-select are standalone pages with their
    own fixed design and no theme.) */
 (function(){
+    window.adminThemeDefault = '<?php echo $siteDefaultTheme ?>';
     var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
     window.adminThemePref = function() {
         var p = 'system';
         try { p = localStorage.getItem('admin-theme'); } catch(e) {}
-        return (p === 'light' || p === 'dark') ? p : 'system';
+        return (p === 'light' || p === 'dark' || p === 'system') ? p : window.adminThemeDefault;
     };
     window.adminApplyTheme = function() {
         var p = window.adminThemePref();
@@ -176,6 +182,10 @@ foreach (array_keys($helper->getAllRoles()) as $_rc) {
            Light / Dark: store it on the account so no later release or
            browser reset can change it. */
         else if (window.adminThemePref() !== 'system') window.adminSaveThemeToAccount(window.adminThemePref());
+        /* No account choice and no explicit Light / Dark in this browser:
+           the browser's 'system' is only the v3 reset value, so the site
+           default applies (Light on MY / GH, unchanged System on SG). */
+        else if (window.adminThemeDefault !== 'system') localStorage.removeItem('admin-theme');
     } catch(e) {}
     window.adminApplyTheme();
     /* System mode follows the device live (e.g. macOS auto dark at sunset). */
