@@ -1,0 +1,474 @@
+<?php
+/**
+ * Class folders on the site's Google Drive (user rule 2026-11-30).
+ *
+ * Every class gets a folder, and each folder holds the class's attendance
+ * sheets (signed PDF + Excel workbook) and the photos trainers take in the
+ * TC LMS app:
+ *
+ *   SG      "30 Tertiary Non-WSQ Projects" (sales@tertiarycourses.com.sg)
+ *   MY, GH  "Tertiary Courses" in the site account's My Drive, created on first use
+ *     └── <SKU>-<Course title>        the course folder (SG: the existing one, matched by SKU)
+ *         └── Classes
+ *             └── <YYYY-MM-DD> <Class ID>
+ *                 ├── Attendance-Sheet-<Class ID>.pdf
+ *                 ├── Attendance_<Class ID>_all-sessions.xlsx
+ *                 └── <Class ID> Photo <date time>.jpg ...
+ *
+ * Auth: the site's domain-wide-delegated service account (mmd_email/google/sa_key,
+ * impersonating mmd_email/google/user) with the Drive scope, as the Gmail sender
+ * and Calendar sync use it; else a Drive refresh token saved at
+ * mmd_mobileapi/class_drive/refresh_token (client id/secret from
+ * mmd_mobileapi/class_drive/client_id|client_secret, else the Gmail ones).
+ * No credential = the feature is off and the app hides the Class Photos section.
+ *
+ * Writes to Drive only on the production sites (www.tertiarycourses.com.*), so a
+ * local copy of a production database never creates folders in production Drive;
+ * mmd_mobileapi/class_drive/allow_local = 1 lifts that for a test root folder.
+ * Kill switch: mmd_mobileapi/class_drive/enabled = 0.
+ */
+class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
+{
+    const SCOPE        = 'https://www.googleapis.com/auth/drive';
+    const API          = 'https://www.googleapis.com/drive/v3';
+    const UPLOAD       = 'https://www.googleapis.com/upload/drive/v3';
+    const FOLDER_MIME  = 'application/vnd.google-apps.folder';
+    const XLSX_MIME    = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    const CFG          = 'mmd_mobileapi/class_drive/';
+    /** "30 Tertiary Non-WSQ Projects", owned by sales@tertiarycourses.com.sg. */
+    const SG_ROOT      = '1lIlixMmwB4oQndhiMWIw_LEFgctopduP';
+    const PARTNER_ROOT = 'Tertiary Courses';
+    const CLASSES      = 'Classes';
+    const MAX_PHOTO    = 15728640;   // 15 MB decoded
+    const PHOTO_SIDE   = 2400;       // longest side after re-encoding
+
+    protected $_token;
+    protected $_courseFolders;       // root folder's children, name => id, read once per request
+
+    protected function _h()
+    {
+        return Mage::helper('mmd_mobileapi');
+    }
+
+    // ---- Switches ------------------------------------------------------------
+
+    /** Credentials present and not switched off. */
+    public function isEnabled()
+    {
+        if (Mage::getStoreConfig(self::CFG . 'enabled') === '0') {
+            return false;
+        }
+        return Mage::helper('mmd_email/gmail')->hasServiceAccount() || $this->_refreshToken() !== '';
+    }
+
+    /** Production site, or a local copy explicitly allowed to write to a test root. */
+    public function isLive()
+    {
+        if (Mage::getStoreConfigFlag(self::CFG . 'allow_local')) {
+            return true;
+        }
+        $host = (string) parse_url((string) Mage::getStoreConfig('web/unsecure/base_url'), PHP_URL_HOST);
+        return (bool) preg_match('/^www\.tertiarycourses\.com\.(sg|my|gh)$/', strtolower($host));
+    }
+
+    public function isActive()
+    {
+        return $this->isEnabled() && $this->isLive();
+    }
+
+    // ---- Class folder ----------------------------------------------------------
+
+    /** The class's Drive folder id, creating the course and class folders when missing. */
+    public function ensureClassFolder($runId)
+    {
+        $run = $this->_runRow($runId);
+        if (!$run) {
+            throw new Exception('Class not found.');
+        }
+        $row = $this->_row($run['run_id']);
+        if ($row && $row['folder_id'] !== '' && $this->_exists($row['folder_id'])) {
+            return $row['folder_id'];
+        }
+        $course  = $this->_courseFolder($run);
+        $classes = $this->_findOrCreateFolder($course, self::CLASSES);
+        $name    = $this->classFolderName($run);
+        $folder  = $this->_findOrCreateFolder($classes, $name);
+        $this->_save($run['run_id'], array('folder_id' => $folder, 'folder_name' => $name, 'error' => null));
+        return $folder;
+    }
+
+    /** "2026-12-03 C004125": the class's first day, then its class id. */
+    public function classFolderName(array $run)
+    {
+        $date = !empty($run['course_start_date']) ? substr((string) $run['course_start_date'], 0, 10) : 'undated';
+        return $date . ' ' . trim((string) $run['class_id']);
+    }
+
+    public function folderUrl($folderId)
+    {
+        return 'https://drive.google.com/drive/folders/' . $folderId;
+    }
+
+    // ---- Attendance sheets -----------------------------------------------------
+
+    /**
+     * Uploads the class's signed attendance PDF and Excel workbook, replacing the
+     * previous copies in place (same Drive files). Skipped when nothing in the
+     * attendance or signatures changed since the last upload, unless $force.
+     * Returns true when the files were uploaded.
+     */
+    public function syncAttendance($runId, $force = false)
+    {
+        $run = $this->_runRow($runId);
+        if (!$run) {
+            return false;
+        }
+        $fingerprint = $this->attendanceFingerprint($run['run_id']);
+        $row = $this->_row($run['run_id']);
+        if (!$force && $row && $row['att_fingerprint'] === $fingerprint && $row['pdf_file_id'] && $row['xlsx_file_id']) {
+            return false;
+        }
+        $folder = $this->ensureClassFolder($run['run_id']);
+        $row    = $this->_row($run['run_id']);
+        $att    = Mage::helper('mmd_attendance');
+
+        list($pdfName, $pdf)   = $att->signedAttendancePdf((int) $run['run_id']);
+        list($xlsxName, $xlsx) = $att->attendanceWorkbook((int) $run['run_id'], null);
+        $pdfId  = $this->_putFile($folder, $row ? $row['pdf_file_id'] : '', $pdfName, 'application/pdf', $pdf);
+        $xlsxId = $this->_putFile($folder, $row ? $row['xlsx_file_id'] : '', $xlsxName, self::XLSX_MIME, $xlsx);
+
+        $this->_save($run['run_id'], array(
+            'pdf_file_id' => $pdfId, 'xlsx_file_id' => $xlsxId, 'att_fingerprint' => $fingerprint,
+            'synced_at' => $this->_h()->utcNow(), 'error' => null,
+        ));
+        return true;
+    }
+
+    /** Changes whenever a mark, a minute count, a learner or a signature of the class changes. */
+    public function attendanceFingerprint($runId)
+    {
+        $r = $this->_h()->_read();
+        $runId = (int) $runId;
+        $att = $r->fetchAll(
+            'SELECT learner_email, session_key, is_present, minutes_attended, updated_at FROM '
+            . $this->_h()->_table('mmd_course_run_attendance') . ' WHERE run_id = ? ORDER BY attendance_id', array($runId));
+        $enrol = $r->fetchCol(
+            'SELECT LOWER(TRIM(learner_email)) FROM ' . $this->_h()->_table('course_run_enrolments')
+            . ' WHERE run_id = ? ORDER BY 1', array($runId));
+        $sig = array();
+        try {
+            $sig = $r->fetchAll(
+                'SELECT signer_role, signer_email, session_key, signed_at FROM '
+                . $this->_h()->_table('mmd_attendance_signature') . ' WHERE run_id = ? ORDER BY signed_at, signer_email',
+                array($runId));
+        } catch (Exception $e) {
+        }
+        return md5(json_encode(array($att, $enrol, $sig)));
+    }
+
+    // ---- Photos ----------------------------------------------------------------
+
+    /**
+     * Stores a trainer's class photo in the class folder. $raw is the image as sent
+     * (JPEG, PNG or HEIC-converted JPEG); it is re-encoded to a JPEG (upright, at most
+     * PHOTO_SIDE px, no location or other metadata) before upload.
+     */
+    public function uploadPhoto($runId, $raw, $email)
+    {
+        $run = $this->_runRow($runId);
+        if (!$run) {
+            throw new Exception('Class not found.');
+        }
+        $jpeg   = $this->_reencode($raw);
+        $folder = $this->ensureClassFolder($run['run_id']);
+        $stamp  = Mage::getModel('core/date')->date('Y-m-d H.i.s');
+        $name   = trim($run['class_id']) . ' Photo ' . $stamp . '.jpg';
+        $id     = $this->_putFile($folder, '', $name, 'image/jpeg', $jpeg);
+        $this->_h()->_write()->insert($this->_h()->_table('mmd_class_drive_photo'), array(
+            'run_id' => (int) $run['run_id'], 'file_id' => $id, 'file_name' => $name,
+            'uploaded_by' => strtolower(trim((string) $email)), 'created_at' => $this->_h()->utcNow(),
+        ));
+        return $name;
+    }
+
+    /** The class's uploaded photos, newest first: [{name, uploaded_at (ISO 8601 UTC), mine}]. */
+    public function photos($runId, $email = '')
+    {
+        $out = array();
+        try {
+            $rows = $this->_h()->_read()->fetchAll(
+                'SELECT file_name, uploaded_by, created_at FROM ' . $this->_h()->_table('mmd_class_drive_photo')
+                . ' WHERE run_id = ? ORDER BY photo_id DESC LIMIT 200', array((int) $runId));
+        } catch (Exception $e) {
+            return $out;   // table not migrated yet
+        }
+        $email = strtolower(trim((string) $email));
+        foreach ($rows as $p) {
+            $out[] = array(
+                'name'        => (string) $p['file_name'],
+                'uploaded_at' => gmdate('c', strtotime($p['created_at'] . ' UTC')),
+                'mine'        => $email !== '' && $p['uploaded_by'] === $email,
+            );
+        }
+        return $out;
+    }
+
+    protected function _reencode($raw)
+    {
+        if (!is_string($raw) || $raw === '' || strlen($raw) > self::MAX_PHOTO) {
+            throw new Exception('That photo is too large. Please take it again.');
+        }
+        $info = @getimagesizefromstring($raw);
+        if (!$info || !in_array($info[2], array(IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP), true)
+            || $info[0] * $info[1] > 60000000) {
+            throw new Exception('Please send a JPEG or PNG photo.');
+        }
+        $src = @imagecreatefromstring($raw);
+        if (!$src) {
+            throw new Exception('Please send a JPEG or PNG photo.');
+        }
+        // Phones may store the camera's rotation in EXIF instead of turning the pixels.
+        if ($info[2] === IMAGETYPE_JPEG && function_exists('exif_read_data')) {
+            $exif = @exif_read_data('data://image/jpeg;base64,' . base64_encode($raw));
+            $turn = array(3 => 180, 6 => -90, 8 => 90);
+            if (!empty($exif['Orientation']) && isset($turn[(int) $exif['Orientation']])) {
+                $rot = imagerotate($src, $turn[(int) $exif['Orientation']], 0);
+                if ($rot) { imagedestroy($src); $src = $rot; }
+            }
+        }
+        $w = imagesx($src); $h = imagesy($src);
+        $scale = min(1, self::PHOTO_SIDE / max($w, $h));
+        $nw = max(1, (int) round($w * $scale)); $nh = max(1, (int) round($h * $scale));
+        $dst = imagecreatetruecolor($nw, $nh);
+        imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+        imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
+        ob_start();
+        imagejpeg($dst, null, 88);
+        $jpeg = ob_get_clean();
+        imagedestroy($src); imagedestroy($dst);
+        return $jpeg;
+    }
+
+    // ---- Folders ---------------------------------------------------------------
+
+    /** SG: the Non-WSQ Projects folder. MY / GH: "Tertiary Courses" in My Drive, created once. */
+    public function rootFolder()
+    {
+        $saved = trim((string) Mage::getStoreConfig(self::CFG . 'root_folder_id'));
+        if ($saved !== '') {
+            return $saved;
+        }
+        if ($this->_h()->countryCode() === 'SG') {
+            return self::SG_ROOT;
+        }
+        $id = $this->_findOrCreateFolder('root', self::PARTNER_ROOT);
+        Mage::getModel('core/config')->saveConfig(self::CFG . 'root_folder_id', $id);
+        Mage::app()->getStore()->setConfig(self::CFG . 'root_folder_id', $id);
+        return $id;
+    }
+
+    /** The course's folder under the root: "<SKU>-..." (SG names them "C590-Copilot Studio ..."), else created. */
+    protected function _courseFolder(array $run)
+    {
+        $root = $this->rootFolder();
+        $sku  = trim((string) $run['course_sku']);
+        if ($this->_courseFolders === null) {
+            $this->_courseFolders = array();
+            foreach ($this->_children($root, true) as $f) {
+                $this->_courseFolders[$f['name']] = $f['id'];
+            }
+        }
+        $want = strtolower($sku);
+        foreach ($this->_courseFolders as $name => $id) {
+            $n = strtolower(trim($name));
+            if ($n === $want || preg_match('/^' . preg_quote($want, '/') . '\s*[-–:]/u', $n)) {
+                return $id;
+            }
+        }
+        $title = $this->_courseTitle($run);
+        $name  = $sku . ($title !== '' ? '-' . $title : '');
+        $id    = $this->_createFolder($root, $name);
+        $this->_courseFolders[$name] = $id;
+        return $id;
+    }
+
+    protected function _courseTitle(array $run)
+    {
+        $title = (string) Mage::getResourceModel('catalog/product')->getAttributeRawValue(
+            (int) $run['product_id'], 'name', Mage::app()->getDefaultStoreView()->getId());
+        return trim(preg_replace('/[\\\\\/:*?"<>|]+/', ' ', $title));
+    }
+
+    protected function _findOrCreateFolder($parent, $name)
+    {
+        foreach ($this->_children($parent, true, $name) as $f) {
+            return $f['id'];
+        }
+        return $this->_createFolder($parent, $name);
+    }
+
+    protected function _createFolder($parent, $name)
+    {
+        $res = $this->_call('POST', self::API . '/files?supportsAllDrives=true&fields=id',
+            json_encode(array('name' => $name, 'mimeType' => self::FOLDER_MIME, 'parents' => array($parent))),
+            array('Content-Type: application/json; charset=UTF-8'));
+        return (string) $res['id'];
+    }
+
+    /** Child folders (or files) of $parent, optionally with exactly $name. */
+    protected function _children($parent, $foldersOnly, $name = null)
+    {
+        $q = "'" . addslashes($parent) . "' in parents and trashed = false";
+        if ($foldersOnly) {
+            $q .= " and mimeType = '" . self::FOLDER_MIME . "'";
+        }
+        if ($name !== null) {
+            $q .= " and name = '" . str_replace(array('\\', "'"), array('\\\\', "\\'"), $name) . "'";
+        }
+        $out = array();
+        $page = '';
+        do {
+            $res = $this->_call('GET', self::API . '/files?' . http_build_query(array(
+                'q' => $q, 'fields' => 'nextPageToken,files(id,name)', 'pageSize' => 1000,
+                'supportsAllDrives' => 'true', 'includeItemsFromAllDrives' => 'true', 'pageToken' => $page,
+            )));
+            foreach ((array) ($res['files'] ?? array()) as $f) {
+                $out[] = $f;
+            }
+            $page = (string) ($res['nextPageToken'] ?? '');
+        } while ($page !== '');
+        return $out;
+    }
+
+    protected function _exists($fileId)
+    {
+        try {
+            $res = $this->_call('GET', self::API . '/files/' . rawurlencode($fileId) . '?supportsAllDrives=true&fields=id,trashed');
+            return empty($res['trashed']);
+        } catch (Exception $e) {
+            if ($e->getCode() === 404) {
+                return false;
+            }
+            throw $e;
+        }
+    }
+
+    /** Replaces $fileId's content when it still exists, else uploads a new file into $folder. Returns the file id. */
+    protected function _putFile($folder, $fileId, $name, $mime, $bytes)
+    {
+        if ($fileId !== '' && $fileId !== null && $this->_exists($fileId)) {
+            $this->_call('PATCH', self::UPLOAD . '/files/' . rawurlencode($fileId) . '?uploadType=media&supportsAllDrives=true&fields=id',
+                $bytes, array('Content-Type: ' . $mime));
+            return $fileId;
+        }
+        $boundary = 'tclms' . bin2hex(random_bytes(8));
+        $body = "--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"
+            . json_encode(array('name' => $name, 'parents' => array($folder)))
+            . "\r\n--$boundary\r\nContent-Type: $mime\r\n\r\n" . $bytes . "\r\n--$boundary--";
+        $res = $this->_call('POST', self::UPLOAD . '/files?uploadType=multipart&supportsAllDrives=true&fields=id',
+            $body, array('Content-Type: multipart/related; boundary=' . $boundary));
+        return (string) $res['id'];
+    }
+
+    // ---- HTTP ------------------------------------------------------------------
+
+    protected function _call($method, $url, $body = null, array $headers = array())
+    {
+        if (!$this->isActive()) {
+            throw new Exception('Class Drive is not available on this site.');
+        }
+        $ch = curl_init($url);
+        $opts = array(
+            CURLOPT_CUSTOMREQUEST  => $method,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 120,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_HTTPHEADER     => array_merge(array('Authorization: Bearer ' . $this->_accessToken()), $headers),
+        );
+        if ($body !== null) {
+            $opts[CURLOPT_POSTFIELDS] = $body;
+        }
+        curl_setopt_array($ch, $opts);
+        $raw  = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err  = curl_error($ch);
+        curl_close($ch);
+        if ($raw === false) {
+            throw new Exception('Google Drive did not answer: ' . $err);
+        }
+        $json = json_decode((string) $raw, true);
+        if ($code >= 400) {
+            $msg = is_array($json) && isset($json['error']['message']) ? $json['error']['message'] : substr((string) $raw, 0, 300);
+            throw new Exception('Google Drive ' . $code . ': ' . $msg, $code);
+        }
+        return is_array($json) ? $json : array();
+    }
+
+    protected function _accessToken()
+    {
+        if ($this->_token) {
+            return $this->_token;
+        }
+        $gmail = Mage::helper('mmd_email/gmail');
+        if ($gmail->hasServiceAccount()) {
+            return $this->_token = $gmail->getServiceAccountToken(self::SCOPE);
+        }
+        $c  = $gmail->getConfig();
+        $id = trim((string) Mage::getStoreConfig(self::CFG . 'client_id')) ?: $c['client_id'];
+        $se = trim((string) Mage::getStoreConfig(self::CFG . 'client_secret')) ?: $c['client_secret'];
+        $ch = curl_init('https://oauth2.googleapis.com/token');
+        curl_setopt_array($ch, array(
+            CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15,
+            CURLOPT_POSTFIELDS => http_build_query(array(
+                'client_id' => $id, 'client_secret' => $se,
+                'refresh_token' => $this->_refreshToken(), 'grant_type' => 'refresh_token',
+            )),
+        ));
+        $res = json_decode((string) curl_exec($ch), true);
+        curl_close($ch);
+        if (empty($res['access_token'])) {
+            throw new Exception('Google Drive sign-in failed: ' . ($res['error_description'] ?? $res['error'] ?? 'no token'));
+        }
+        return $this->_token = $res['access_token'];
+    }
+
+    protected function _refreshToken()
+    {
+        return trim((string) Mage::getStoreConfig(self::CFG . 'refresh_token'));
+    }
+
+    // ---- Storage ---------------------------------------------------------------
+
+    protected function _runRow($runId)
+    {
+        return $this->_h()->_read()->fetchRow(
+            'SELECT run_id, class_id, product_id, course_sku, course_start_date, course_end_date FROM '
+            . $this->_h()->_table('course_runs') . ' WHERE run_id = ?', array((int) $runId)) ?: null;
+    }
+
+    protected function _row($runId)
+    {
+        $row = $this->_h()->_read()->fetchRow(
+            'SELECT * FROM ' . $this->_h()->_table('mmd_class_drive') . ' WHERE run_id = ?', array((int) $runId));
+        if (!$row) {
+            return null;
+        }
+        foreach (array('folder_id', 'pdf_file_id', 'xlsx_file_id', 'att_fingerprint') as $k) {
+            $row[$k] = (string) $row[$k];
+        }
+        return $row;
+    }
+
+    public function saveError($runId, $message)
+    {
+        $this->_save($runId, array('error' => mb_substr((string) $message, 0, 500)));
+    }
+
+    protected function _save($runId, array $data)
+    {
+        $data['run_id']     = (int) $runId;
+        $data['updated_at'] = $this->_h()->utcNow();
+        $this->_h()->_write()->insertOnDuplicate($this->_h()->_table('mmd_class_drive'), $data,
+            array_values(array_diff(array_keys($data), array('run_id'))));
+    }
+}

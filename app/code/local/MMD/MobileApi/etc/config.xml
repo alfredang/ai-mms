@@ -32,6 +32,8 @@
       GET  /mobileapi/trainer/class?run_id=    one class: sessions, roster, courseware, check-in link
       POST /mobileapi/trainer/attendance       mark a session's attendance
       POST /mobileapi/trainer/announcement     post ({run_id, message}) or delete ({run_id, delete_id}) a class announcement
+      GET  /mobileapi/trainer/photos?run_id=   the class's photos on Google Drive ({enabled, photos})
+      POST /mobileapi/trainer/photos           {run_id, image (base64 JPEG/PNG)} adds a photo to the class's Drive folder
       GET  /mobileapi/support                  the academy's contacts for the Support tab
       POST /mobileapi/support                  email {subject, message} to the academy
       GET  /mobileapi/trainer/payouts          completed payouts (read from the LMS/TMS bridge)
@@ -75,6 +77,11 @@
                 <schedule><cron_expr>20 */2 * * *</cron_expr></schedule>
                 <run><model>mmd_mobileapi/cron::warmCatalog</model></run>
             </mmd_mobileapi_warm_catalog>
+            <!-- Class folders on Google Drive + attendance PDF/XLSX (Helper_ClassDrive). -->
+            <mmd_mobileapi_class_drive>
+                <schedule><cron_expr>*/30 * * * *</cron_expr></schedule>
+                <run><model>mmd_mobileapi/cron::classDrive</model></run>
+            </mmd_mobileapi_class_drive>
         </jobs>
     </crontab>
 

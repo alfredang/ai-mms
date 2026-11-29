@@ -141,6 +141,47 @@ class MMD_MobileApi_TrainerController extends MMD_MobileApi_Controller_Base
         });
     }
 
+    /**
+     * Class photos, kept in the class's Google Drive folder (Helper_ClassDrive).
+     * GET ?run_id= answers {enabled, photos: [{name, uploaded_at, mine}]};
+     * POST {run_id, image: base64 JPEG/PNG} uploads one photo and answers the same.
+     * enabled = false: the site has no Drive connection; the app hides the section.
+     */
+    public function photosAction()
+    {
+        if (!$this->_requireTrainer()) return;
+        return $this->_guard(function () {
+            $runId = (int) $this->_input('run_id');
+            $post  = $this->getRequest()->isPost();
+            if ($this->_isDemo()) {
+                return $this->_ok(array('enabled' => true, 'photos' => array())
+                    + ($post ? array('message' => 'Sample class: the photo was not saved.') : array()));
+            }
+            if (!$this->_trainer()->teaches($this->_email(), $runId)) {
+                return $this->_error(404, 'This class is not on your account.', 'not_found');
+            }
+            $drive = Mage::helper('mmd_mobileapi/classDrive');
+            if (!$drive->isActive()) {
+                return $this->_ok(array('enabled' => false, 'photos' => array()));
+            }
+            $message = null;
+            if ($post) {
+                $raw = base64_decode((string) $this->_input('image', ''), true);
+                try {
+                    $drive->uploadPhoto($runId, $raw === false ? '' : $raw, $this->_email());
+                } catch (Exception $e) {
+                    Mage::log('photo run ' . $runId . ': ' . $e->getMessage(), Zend_Log::WARN, 'class-drive.log');
+                    $code = $e->getCode() >= 400 ? 502 : 422;   // a Google Drive answer, or a bad photo
+                    return $this->_error($code, $code === 502
+                        ? 'The photo could not be saved to Google Drive. Please try again.' : $e->getMessage(), 'photo_failed');
+                }
+                $message = 'Photo saved to the class folder.';
+            }
+            return $this->_ok(array('enabled' => true, 'photos' => $drive->photos($runId, $this->_email()))
+                + ($message ? array('message' => $message) : array()));
+        });
+    }
+
     /** @return MMD_MobileApi_Helper_Trainer */
     protected function _trainer()
     {
