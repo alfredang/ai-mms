@@ -288,7 +288,7 @@ SVG;
             'last_name'  => $last,
             'full_name'  => trim($first . ' ' . $last),
             'phone'      => $phone,
-            'theme'      => $pref && in_array($pref['theme'], $this->_themes, true) ? $pref['theme'] : 'system',
+            'theme'      => $pref && in_array($pref['theme'], $this->_themes, true) ? $pref['theme'] : $this->defaultTheme(),
             'avatar_version' => $this->avatarVersion($email),
             'linkedin_url' => $user ? trim((string) $user->getData('linkedin_url')) : '',
             'employment_status' => $pref && isset($pref['employment_status']) ? (string) $pref['employment_status'] : '',
@@ -300,6 +300,12 @@ SVG;
     }
 
     protected $_themes = array('system', 'light', 'dark');
+
+    /** Appearance for an account that has never chosen: Light on MY and GH (user rule 2026-11-30), System on SG. */
+    public function defaultTheme()
+    {
+        return in_array($this->countryCode(), array('MY', 'GH'), true) ? 'light' : 'system';
+    }
 
     // ---- Admin sign-in with Google (native apps) ------------------------------
 
