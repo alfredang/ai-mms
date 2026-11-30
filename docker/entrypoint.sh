@@ -50,17 +50,15 @@ if [ ! -f "$MIGRATION_RUNNER" ]; then
     exec apache2-foreground
 fi
 
-# Country mode boot sequence:
-#   1. Re-enable Cm_RedisSession — the Dockerfile sed disables it for SG (which
-#      has no Redis service); country instances bundle their own Redis (P7).
-#   2. Regenerate local.xml from env — the image's baked-in local.xml is
-#      SG-specific (host=db_mysql, no Redis blocks). Country instances always
-#      generate a fresh one pointing at 'db' with Redis session+cache blocks.
+# Country mode boot sequence: regenerate local.xml from env — the image's
+# baked-in local.xml is SG-specific (host=db_mysql). Country instances always
+# generate a fresh one pointing at 'db' with the Redis cache block.
+#
+# Sessions stay in MySQL (core_session), exactly like SG: Cm_RedisSession stays
+# disabled (the image ships it inactive). The country Redis runs without
+# persistence and is recreated on every deploy, so Redis sessions logged every
+# MY/GH user out on every push (fixed 2026-11-30). Never re-enable it here.
 if [ "${MMS_MODE:-}" = "country" ]; then
-    sed -i 's|<active>false</active>|<active>true</active>|' \
-        /var/www/html/app/etc/modules/Cm_RedisSession.xml 2>/dev/null || true
-    echo "entrypoint: Cm_RedisSession re-enabled for MMS_MODE=country"
-
     rm -f "$LOCAL_XML" 2>/dev/null || true
     bash /var/www/html/docker/generate-local-xml.sh \
         || { echo "entrypoint: FATAL — generate-local-xml.sh failed"; exit 1; }
