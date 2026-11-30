@@ -58,7 +58,7 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
         if (Mage::getStoreConfig(self::CFG . 'enabled') === '0') {
             return false;
         }
-        return Mage::helper('mmd_email/gmail')->hasServiceAccount() || $this->_refreshToken() !== '';
+        return $this->_saKey() !== null || Mage::helper('mmd_email/gmail')->hasServiceAccount() || $this->_refreshToken() !== '';
     }
 
     /** Production site, or a local copy explicitly allowed to write to a test root. */
@@ -409,6 +409,9 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
         if ($this->_token) {
             return $this->_token;
         }
+        if ($key = $this->_saKey()) {
+            return $this->_token = $this->_serviceAccountToken($key);
+        }
         $gmail = Mage::helper('mmd_email/gmail');
         if ($gmail->hasServiceAccount()) {
             return $this->_token = $gmail->getServiceAccountToken(self::SCOPE);
@@ -430,6 +433,48 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
             throw new Exception('Google Drive sign-in failed: ' . ($res['error_description'] ?? $res['error'] ?? 'no token'));
         }
         return $this->_token = $res['access_token'];
+    }
+
+    /**
+     * Class Drive's own service-account key (mmd_mobileapi/class_drive/sa_key), used on MY and GH
+     * so Drive works without switching their Gmail sending to a service account. It acts as
+     * class_drive/user, else the site's Google account (mmd_email/google/user).
+     *
+     * @return array|null
+     */
+    protected function _saKey()
+    {
+        $key = json_decode(trim((string) Mage::getStoreConfig(self::CFG . 'sa_key')), true);
+        return is_array($key) && ($key['type'] ?? '') === 'service_account'
+            && !empty($key['client_email']) && !empty($key['private_key']) ? $key : null;
+    }
+
+    protected function _serviceAccountToken(array $key)
+    {
+        $user = trim((string) Mage::getStoreConfig(self::CFG . 'user'))
+            ?: trim((string) Mage::getStoreConfig('mmd_email/google/user'));
+        $b64 = function ($d) { return rtrim(strtr(base64_encode($d), '+/', '-_'), '='); };
+        $now = time();
+        $jwt = $b64(json_encode(array('alg' => 'RS256', 'typ' => 'JWT'))) . '.' . $b64(json_encode(array(
+            'iss' => $key['client_email'], 'sub' => $user, 'scope' => self::SCOPE,
+            'aud' => 'https://oauth2.googleapis.com/token', 'iat' => $now, 'exp' => $now + 3600,
+        )));
+        if (!openssl_sign($jwt, $sig, $key['private_key'], 'sha256WithRSAEncryption')) {
+            throw new Exception('Google Drive sign-in failed: the service-account key could not sign.');
+        }
+        $ch = curl_init('https://oauth2.googleapis.com/token');
+        curl_setopt_array($ch, array(
+            CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15,
+            CURLOPT_POSTFIELDS => http_build_query(array(
+                'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer', 'assertion' => $jwt . '.' . $b64($sig),
+            )),
+        ));
+        $res = json_decode((string) curl_exec($ch), true);
+        curl_close($ch);
+        if (empty($res['access_token'])) {
+            throw new Exception('Google Drive sign-in failed: ' . ($res['error_description'] ?? $res['error'] ?? 'no token'));
+        }
+        return $res['access_token'];
     }
 
     protected function _refreshToken()
