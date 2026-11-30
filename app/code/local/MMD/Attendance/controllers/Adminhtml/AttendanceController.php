@@ -145,6 +145,28 @@ class MMD_Attendance_Adminhtml_AttendanceController extends Mage_Adminhtml_Contr
     }
 
     /**
+     * GET .pdf — Malaysia: HRD Corp attendance list PSMB/SBL-KHAS/T3/01 with the trainees' details
+     * from the MY check-in form and their check-in signatures (E-Attendance "Download HRDF Signed Sheet").
+     * params: run_id
+     */
+    public function exportPsmbAction()
+    {
+        try {
+            list($name, $bytes) = Mage::helper('mmd_attendance')->psmbAttendancePdf((int) $this->getRequest()->getParam('run_id'));
+            $this->getResponse()->setHttpResponseCode(200)
+                ->setHeader('Content-Type', 'application/pdf', true)
+                ->setHeader('Content-Disposition', 'attachment; filename="' . $name . '"', true)
+                ->setHeader('Content-Length', (string) strlen($bytes), true)
+                ->setHeader('Cache-Control', 'no-store', true)
+                ->setBody($bytes);
+        } catch (Exception $e) {
+            $this->getResponse()->setHttpResponseCode(400)
+                ->setHeader('Content-Type', 'text/plain; charset=UTF-8', true)
+                ->setBody('Download failed: ' . $e->getMessage());
+        }
+    }
+
+    /**
      * GET image/png — one finger signature of a class (E-Attendance page).
      * params: run_id, id
      */

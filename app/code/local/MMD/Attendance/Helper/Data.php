@@ -1150,6 +1150,176 @@ class MMD_Attendance_Helper_Data extends Mage_Core_Helper_Abstract
     }
 
     /**
+     * Malaysia: HRD Corp attendance list PSMB/SBL-KHAS/T3/01 (PDF, A4 portrait) in the layout of the
+     * official form. The form is prepared daily and each employer claims separately, so there is one
+     * page set per class day and per employer, ten trainees a page as on the form (numbered on across
+     * a second page). A trainee is listed on a day they checked in or were marked present; Name,
+     * Employer, NRIC, Citizenship and Sex come from the MY check-in form (migration 1963), and the
+     * Signature column holds their check-in signature of that day (the first session they signed).
+     * The certification block (name, designation, signature, date, stamp) is left for the provider.
+     * @return array(filename, bytes)
+     */
+    public function psmbAttendancePdf($runId)
+    {
+        $run = $this->getClassRow($runId);
+        if (!$run) {
+            throw new Exception('Class not found.');
+        }
+        $roster = $this->rosterForRun($run);
+        $res    = Mage::getSingleton('core/resource');
+        $read   = $res->getConnection('core_read');
+
+        $details = array();
+        try {
+            foreach ($read->fetchAll('SELECT learner_email, learner_employer, learner_nric, learner_citizenship, learner_sex FROM '
+                . $res->getTableName('course_run_enrolments') . ' WHERE run_id = ?', array((int) $runId)) as $d) {
+                $details[strtolower((string) $d['learner_email'])] = $d;
+            }
+        } catch (Exception $e) {
+            // Columns not migrated yet: names only.
+        }
+        $sig = array(); $images = array();
+        try {
+            foreach ($read->fetchAll('SELECT signature_id, signer_email, session_key, image_png FROM ' . $res->getTableName('mmd_attendance_signature')
+                . " WHERE run_id = ? AND signer_role = 'learner' ORDER BY signed_at", array((int) $runId)) as $r) {
+                $var = 'sig' . (int) $r['signature_id'];
+                $images[$var] = $r['image_png'];
+                $sig[strtolower((string) $r['signer_email'])][$r['session_key']] = $var;
+            }
+        } catch (Exception $e) {
+            // Table not migrated yet: no signatures.
+        }
+
+        $esc = function ($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); };
+        $css = '<style>
+            body{font-family:sans-serif;font-size:10pt;color:#000;}
+            .top{text-align:center;font-weight:bold;font-size:11pt;margin:0 0 4mm;}
+            table.hd{width:100%;border-collapse:collapse;}
+            table.hd td{vertical-align:top;}
+            td.b1{width:62mm;border:0.3mm solid #000;padding:1.5mm 2mm 7mm;text-align:center;font-weight:bold;font-size:10pt;}
+            td.tt{text-align:center;font-weight:bold;font-size:14pt;padding-top:1.5mm;}
+            td.b2{width:62mm;border:0.3mm solid #000;padding:1mm 2mm;text-align:center;font-weight:bold;font-size:9.5pt;}
+            table.meta{border-collapse:collapse;margin:3mm 0 5mm 4mm;}
+            table.meta td{padding:1.2mm 0;font-weight:bold;font-size:10pt;vertical-align:bottom;}
+            table.meta td.k{width:40mm;}
+            table.meta td.c{width:6mm;}
+            table.meta td.v{border-bottom:0.2mm solid #000;}
+            table.list{width:100%;border-collapse:collapse;}
+            table.list th{background:#d9d9d9;border:0.3mm solid #000;font-weight:bold;font-size:10pt;padding:2.5mm 1mm;text-align:center;}
+            table.list td{border:0.3mm solid #000;font-family:serif;font-size:10pt;padding:0.8mm 1.2mm;vertical-align:top;height:12.5mm;}
+            table.list td.no{font-size:9pt;}
+            table.list td.sm{font-size:9pt;}
+            table.list td.sg{text-align:center;vertical-align:middle;padding:0.5mm;}
+            .cert{font-weight:bold;font-size:9pt;margin:5mm 0 3mm 4mm;}
+            table.sign{border-collapse:collapse;margin-left:10mm;font-size:9pt;}
+            table.sign td{padding:2.5mm 0 0.5mm;vertical-align:bottom;}
+            td.ln{border-bottom:0.2mm solid #000;width:55mm;}
+            td.sub{text-align:center;font-size:8.5pt;padding-top:0.5mm;vertical-align:top;}
+            table.note{border-collapse:collapse;margin-left:14mm;font-size:8.5pt;font-style:italic;}
+            table.note td{padding:0.3mm 1mm;vertical-align:top;}
+        </style>';
+
+        // One form per class day.
+        $byDay = array();
+        foreach ($this->sessionsForRun($run) as $sx) {
+            $byDay[(int) $sx['day']][] = $sx;
+        }
+        $html = $css;
+        $pi   = 0;
+        foreach ($byDay as $chunk) {
+            $date = !empty($chunk[0]['date']) ? date('d/m/Y', strtotime($chunk[0]['date'])) : '';
+            // Trainees present this day, grouped by employer (one form per employer).
+            $groups = array();
+            foreach ($roster as $r) {
+                $email = strtolower((string) $r['learner_email']);
+                $att = (array) $r['att']; $present = false; $var = null;
+                foreach ($chunk as $sx) {
+                    $k = $sx['key'];
+                    if (isset($sig[$email][$k])) {
+                        $present = true;
+                        if ($var === null) $var = $sig[$email][$k];
+                    } elseif (!empty($att[$k]) && !empty($att[$k]['p'])) {
+                        $present = true;
+                    }
+                }
+                if (!$present) continue;
+                $d   = isset($details[$email]) ? $details[$email] : array();
+                $emp = trim((string) (isset($d['learner_employer']) ? $d['learner_employer'] : ''));
+                $gk  = mb_strtolower($emp);
+                $groups[$gk][] = array(
+                    'name' => (string) $r['learner_name'], 'employer' => $emp, 'sig' => $var,
+                    'nric' => (string) (isset($d['learner_nric']) ? $d['learner_nric'] : ''),
+                    'cit'  => (string) (isset($d['learner_citizenship']) ? $d['learner_citizenship'] : ''),
+                    'sex'  => (string) (isset($d['learner_sex']) ? $d['learner_sex'] : ''),
+                );
+            }
+            uksort($groups, function ($a, $b) { return $a === '' ? 1 : ($b === '' ? -1 : strcmp($a, $b)); });   // no employer last
+            if (!$groups) $groups[''] = array();                                                                  // nobody present: blank form
+            foreach ($groups as $rows) {
+                usort($rows, function ($a, $b) { return strcasecmp($a['name'], $b['name']); });
+                $pages = $rows ? array_chunk($rows, 10) : array(array());
+                foreach ($pages as $pn => $page) {
+                    if ($pi++ > 0) $html .= '<pagebreak />';
+                    $html .= '<div class="top">FOR SBL-KHAS SCHEME ONLY</div>'
+                        . '<table class="hd"><tr><td class="b1">PSMB/SBL-KHAS/T3/01</td><td class="tt">ATTENDANCE LIST</td>'
+                        . '<td class="b2">This attendance list must be enclosed when submitting the claim form PSMB/SBL-KHAS /JD/14</td></tr></table>'
+                        . '<table class="meta"><tr><td class="k">Course Title</td><td class="c">:</td><td class="v" style="width:125mm;">' . $esc($run['course_title']) . '</td></tr>'
+                        . '<tr><td class="k">Dates of Training</td><td class="c">:</td><td class="v" style="width:60mm;">' . $esc($date) . '</td></tr></table>'
+                        . '<table class="list"><thead><tr><th style="width:10mm;">No.</th><th style="width:38mm;">Name of Trainee(s)</th>'
+                        . '<th style="width:36mm;">Name of Employer(s)</th><th style="width:29mm;">NRIC</th><th style="width:25mm;">Citizenship</th>'
+                        . '<th style="width:15mm;">Sex</th><th style="width:33mm;">Signature*</th></tr></thead><tbody>';
+                    for ($i = 0; $i < 10; $i++) {
+                        $no = $pn * 10 + $i + 1;
+                        $t  = isset($page[$i]) ? $page[$i] : null;
+                        $html .= '<tr><td class="no">' . $no . '</td>'
+                            . '<td>' . ($t ? $esc($t['name']) : '') . '</td>'
+                            . '<td class="sm">' . ($t ? $esc($t['employer']) : '') . '</td>'
+                            . '<td class="sm">' . ($t ? $esc($t['nric']) : '') . '</td>'
+                            . '<td class="sm" style="text-align:center;">' . ($t ? $esc($t['cit']) : '') . '</td>'
+                            . '<td class="sm" style="text-align:center;">' . ($t ? $esc($t['sex']) : '') . '</td>'
+                            . '<td class="sg">' . ($t && $t['sig'] ? '<img src="var:' . $t['sig'] . '" style="max-height:11mm;max-width:31mm;" />' : '') . '</td></tr>';
+                    }
+                    $html .= '</tbody></table>'
+                        . '<div class="cert">I certify that all trainees listed above had fully attended the training.</div>'
+                        . '<table class="sign">'
+                        . '<tr><td style="width:52mm;">NAME</td><td class="ln"></td><td style="width:8mm;"></td><td style="width:26mm;">SIGNATURE</td><td style="width:6mm;">:</td><td class="ln"></td></tr>'
+                        . '<tr><td>DESIGNATION</td><td class="ln"></td><td></td><td>DATE</td><td>:</td><td class="ln"></td></tr>'
+                        . '<tr><td></td><td class="sub">Managing Director/General<br />Manager/Principal</td><td colspan="4"></td></tr>'
+                        . '<tr><td>TRAINING PROVIDER\'S<br />STAMP</td><td style="vertical-align:top;padding-top:2.5mm;">&nbsp;:</td><td colspan="4"></td></tr>'
+                        . '</table>'
+                        . '<table class="note"><tr><td>* Note:</td><td>1.</td><td>Please make a separate attachment if more space is required</td></tr>'
+                        . '<tr><td></td><td>2.</td><td>This attendance list must be prepared on daily basis and signed by the trainee in <b>each column</b> of the relevant'
+                        . ' date of training if he/she had attended the programme on that day</td></tr></table>';
+                }
+            }
+        }
+
+        if (!class_exists('\\Mpdf\\Mpdf')) {
+            $autoload = Mage::getBaseDir() . '/vendor/autoload.php';
+            if (is_file($autoload)) require_once $autoload;
+        }
+        if (!class_exists('\\Mpdf\\Mpdf')) {
+            throw new Exception('mPDF is not available.');
+        }
+        $tmp = Mage::getBaseDir('var') . DS . 'tmp' . DS . 'mpdf';
+        if (!is_dir($tmp)) @mkdir($tmp, 0777, true);
+        $mpdf = new \Mpdf\Mpdf(array(
+            'mode' => 'utf-8', 'format' => 'A4', 'tempDir' => $tmp,
+            'margin_left' => 12, 'margin_right' => 12, 'margin_top' => 22, 'margin_bottom' => 14, 'margin_footer' => 6,
+        ));
+        $mpdf->SetTitle('HRD Corp Attendance List PSMB/SBL-KHAS/T3/01 - ' . $run['class_id']);
+        $mpdf->showImageErrors = false;
+        foreach ($images as $var => $bytes) {
+            $mpdf->imageVars[$var] = $bytes;
+        }
+        $mpdf->SetHTMLFooter('<table width="100%" style="font-size:7pt;color:#64748b;"><tr><td>Course Run ID ' . $esc($run['class_id'])
+            . ' · Signatures captured at check-in</td><td align="right">Page {PAGENO} of {nbpg}</td></tr></table>');
+        $mpdf->WriteHTML($html);
+        $name = 'HRD-Corp-T3-01-Attendance-' . preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) ($run['class_id'] ?: $run['run_id'])) . '.pdf';
+        return array($name, $mpdf->Output('', \Mpdf\Output\Destination::STRING_RETURN));
+    }
+
+    /**
      * Attendance workbook for a class: one session ($sessionKey), or every
      * session (null) = a Summary sheet (one column per session, sessions
      * present, attendance %) followed by one detail sheet per session.
@@ -1323,6 +1493,92 @@ class MMD_Attendance_Helper_Data extends Mage_Core_Helper_Abstract
         return count($hits) === 1 ? reset($hits) : null;
     }
 
+    // ── Malaysia: HRD Corp trainee details (PSMB/SBL-KHAS/T3/01) ─────────────
+
+    /** The trainee columns of the HRD Corp attendance list, kept as course_run_enrolments.learner_<field> (migration 1963). */
+    protected static $_hrdFields = array('employer', 'nric', 'citizenship', 'sex');
+
+    /** Citizenship choices on the MY check-in form. */
+    public function hrdCitizenships()
+    {
+        return array('Malaysian', 'Permanent Resident', 'Non-Malaysian');
+    }
+
+    /**
+     * The learner's HRD Corp details already on file: this class's roster row, else their most
+     * recent other class that has all four, so a returning learner does not type them again.
+     * @return array employer, nric, citizenship, sex (only the non-empty ones)
+     */
+    public function hrdDetailsOnFile($runId, $email)
+    {
+        $email = strtolower(trim((string) $email));
+        if ($email === '') return array();
+        $res = Mage::getSingleton('core/resource');
+        $sql = 'SELECT learner_employer AS employer, learner_nric AS nric, learner_citizenship AS citizenship, learner_sex AS sex FROM '
+            . $res->getTableName('course_run_enrolments') . ' WHERE LOWER(learner_email) = ? AND ';
+        try {
+            $read = $res->getConnection('core_read');
+            $row  = array_filter(array_map('strval', (array) $read->fetchRow($sql . 'run_id = ? LIMIT 1', array($email, (int) $runId))), 'strlen');
+            if (!$this->hrdDetailsComplete($row)) {
+                $prev = array_filter(array_map('strval', (array) $read->fetchRow($sql . "run_id <> ? AND learner_employer <> '' AND learner_nric <> ''"
+                    . " AND learner_citizenship <> '' AND learner_sex <> '' ORDER BY run_id DESC LIMIT 1", array($email, (int) $runId))), 'strlen');
+                $row += $prev;
+            }
+            return $row;
+        } catch (Exception $e) {
+            return array();                     // columns not migrated yet on this site
+        }
+    }
+
+    /** True when all four HRD Corp details are present. */
+    public function hrdDetailsComplete(array $d)
+    {
+        foreach (self::$_hrdFields as $k) {
+            if (!isset($d[$k]) || trim((string) $d[$k]) === '') return false;
+        }
+        return true;
+    }
+
+    /**
+     * Check the HRD Corp details from the MY check-in form. A field left blank is fine when it is
+     * already on file ($onFile, from hrdDetailsOnFile). NRIC: 12 digits for Malaysian / PR (MyKad /
+     * MyPR), stored as 900101-14-5678; passport number for Non-Malaysian.
+     * @return array(error message or '', the submitted values cleaned, blanks dropped)
+     */
+    public function validateHrdDetails(array $in, array $onFile = array())
+    {
+        $emp  = trim(preg_replace('/\s+/', ' ', (string) (isset($in['employer']) ? $in['employer'] : '')));
+        $cit  = trim((string) (isset($in['citizenship']) ? $in['citizenship'] : ''));
+        $nric = strtoupper(preg_replace('/[\s\-\/]+/', '', (string) (isset($in['nric']) ? $in['nric'] : '')));
+        $sex  = trim((string) (isset($in['sex']) ? $in['sex'] : ''));
+        $have = function ($k) use ($onFile) { return isset($onFile[$k]) && trim((string) $onFile[$k]) !== ''; };
+
+        if ($emp === '' ? !$have('employer') : (mb_strlen($emp) < 2 || mb_strlen($emp) > 200)) {
+            return array('Please enter the name of your employer (company).', array());
+        }
+        if ($cit === '' ? !$have('citizenship') : !in_array($cit, $this->hrdCitizenships(), true)) {
+            return array('Please choose your citizenship.', array());
+        }
+        $citFor = $cit !== '' ? $cit : (string) $onFile['citizenship'];
+        if ($nric === '') {
+            if (!$have('nric')) {
+                return array($citFor === 'Non-Malaysian' ? 'Please enter your passport number.' : 'Please enter your NRIC (MyKad) number.', array());
+            }
+        } elseif ($citFor === 'Non-Malaysian') {
+            if (!preg_match('/^[A-Z0-9]{5,20}$/', $nric)) {
+                return array('Please enter a valid passport number (letters and digits only).', array());
+            }
+        } elseif (!preg_match('/^\d{12}$/', $nric)) {
+            return array('Please enter your 12-digit NRIC (MyKad) number, for example 900101-14-5678.', array());
+        } else {
+            $nric = substr($nric, 0, 6) . '-' . substr($nric, 6, 2) . '-' . substr($nric, 8);
+        }
+        if ($sex === '' ? !$have('sex') : !in_array($sex, array('Male', 'Female'), true)) {
+            return array('Please choose your sex.', array());
+        }
+        return array('', array_filter(array('employer' => $emp, 'nric' => $nric, 'citizenship' => $cit, 'sex' => $sex), 'strlen'));
+    }
+
     /** "Day 1 AM"-style label of a session key for this run. */
     public function sessionLabel($run, $key)
     {
@@ -1339,9 +1595,11 @@ class MMD_Attendance_Helper_Data extends Mage_Core_Helper_Abstract
      * scanned; null = the session running right now, for the old class-wide link).
      * $signaturePng (decoded PNG bytes) is the learner's finger signature from the form; it is
      * saved for the session (a later signature for the same session replaces it).
+     * $hrd (Malaysia: employer, nric, citizenship, sex, already validated by validateHrdDetails)
+     * is saved on the learner's enrolment row for the HRD Corp T3/01 attendance list.
      * @return array success, message, name, session_label, registered, already
      */
-    public function publicCheckIn($runId, $name, $email, $phone = '', $sessionKey = null, $signaturePng = null)
+    public function publicCheckIn($runId, $name, $email, $phone = '', $sessionKey = null, $signaturePng = null, array $hrd = array())
     {
         $ctx = $this->getSelfMarkContext($runId, $email, $sessionKey);
         if (!$ctx) {
@@ -1398,6 +1656,19 @@ class MMD_Attendance_Helper_Data extends Mage_Core_Helper_Abstract
                 "UPDATE `$enrolTbl` SET learner_phone = ? WHERE run_id = ? AND LOWER(learner_email) = ?",
                 array($phone, (int) $run['run_id'], $email)
             );
+        }
+        $hrdCols = array();
+        foreach (self::$_hrdFields as $k) {
+            if (isset($hrd[$k]) && (string) $hrd[$k] !== '') $hrdCols['learner_' . $k] = (string) $hrd[$k];
+        }
+        if ($hrdCols) {
+            // A learner registered by order whose roster row the class-formation cron has not
+            // written yet gets it now (same idempotent row the cron writes), so the details stick.
+            $write->query(
+                "INSERT IGNORE INTO `$enrolTbl` (product_id, run_id, learner_email, learner_name) VALUES (?, ?, ?, ?)",
+                array((int) $run['product_id'], (int) $run['run_id'], $email, $name)
+            );
+            $write->update($enrolTbl, $hrdCols, array('run_id = ?' => (int) $run['run_id'], 'LOWER(learner_email) = ?' => $email));
         }
 
         // The learner's own dashboard account (if any) is recorded as the marker.

@@ -381,6 +381,12 @@ $certCanToggle = Mage::helper('mmd_rolemanager')->isRoleAllowed(array('admin', '
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17c3-4 5-6 7-6s1 4 3 4 3-3 5-3 3 2 3 2"/><path d="M3 21h18"/></svg>
                 Download Signed Sheet (PDF)
             </button>
+            <?php if (Mage::helper('mmd_attendance')->isMalaysiaSite()): ?>
+            <button type="button" class="att-btn att-btn-ghost" onclick="attDownloadSigned('psmb')" title="Download the HRD Corp attendance list PSMB/SBL-KHAS/T3/01 (PDF): one form per class day and employer, with each trainee's employer, NRIC, citizenship and sex from the check-in form and their check-in signature." style="display:inline-flex;align-items:center;gap:6px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17c3-4 5-6 7-6s1 4 3 4 3-3 5-3 3 2 3 2"/><path d="M3 21h18"/></svg>
+                Download HRDF Signed Sheet (PDF)
+            </button>
+            <?php endif; ?>
         </div>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -672,9 +678,10 @@ function attZoomQr() {
 
 // ── .xlsx download (saved attendance) ───────────────────────────────────────
 var ATT_EXPORT_SIGNED_URL = '<?php echo $this->jsQuoteEscape(Mage::helper('adminhtml')->getUrl('adminhtml/attendance/exportSigned')) ?>';
-function attDownloadSigned() {
+var ATT_EXPORT_PSMB_URL = '<?php echo $this->jsQuoteEscape(Mage::helper('adminhtml')->getUrl('adminhtml/attendance/exportPsmb')) ?>';
+function attDownloadSigned(kind) {
     if (!attRunId) { alert('Select a class first.'); return; }
-    var base = ATT_EXPORT_SIGNED_URL;
+    var base = kind === 'psmb' ? ATT_EXPORT_PSMB_URL : ATT_EXPORT_SIGNED_URL;
     if (base.charAt(base.length - 1) !== '/') { base += '/'; }
     window.location.href = base + 'run_id/' + attRunId + '/';
 }
