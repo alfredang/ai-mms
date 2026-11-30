@@ -67,7 +67,10 @@ pitch, change the colour/logo, or run the improvement loop.
    off-cadence one). Brief: free perks / audience lines go in the HOOK (outcomes
    exclude perks), and quote each bullet's phrase EXACTLY — `qaGate` splits briefs
    atomically and fails a merged phrase ("social media and video marketing" ≠
-   "social media marketing", #89 2026-11-14).
+   "social media marketing", #89 2026-11-14). **Never put the slot or "admin
+   request" in the brief** (it goes in `setSlotOverride`'s `$by`): QA makes it a
+   requirement and the repair pass prints it into the hook (#92, 2026-11-27). Run
+   `qaGate($nid)` (no email) and read the checks before `sendForReview`.
 
 ## Copy philosophy — make the pitch appealing
 
