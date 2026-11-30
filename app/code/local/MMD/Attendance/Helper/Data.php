@@ -1191,32 +1191,33 @@ class MMD_Attendance_Helper_Data extends Mage_Core_Helper_Abstract
         }
 
         $esc = function ($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); };
+        // Geometry in pt, measured from HRD Corp's own Word export of the form (US Letter, Arial Narrow
+        // labels, Times New Roman entries; Liberation Sans Narrow / Serif have the same metrics).
+        // The page's left margin is the table's outer edge (x 35.6pt); every offset below is from it.
         $css = '<style>
-            body{font-family:sans-serif;font-size:10pt;color:#000;}
-            .top{text-align:center;font-weight:bold;font-size:11pt;margin:0 0 4mm;}
-            table.hd{width:100%;border-collapse:collapse;}
-            table.hd td{vertical-align:top;}
-            td.b1{width:62mm;border:0.3mm solid #000;padding:1.5mm 2mm 7mm;text-align:center;font-weight:bold;font-size:10pt;}
-            td.tt{text-align:center;font-weight:bold;font-size:14pt;padding-top:1.5mm;}
-            td.b2{width:62mm;border:0.3mm solid #000;padding:1mm 2mm;text-align:center;font-weight:bold;font-size:9.5pt;}
-            table.meta{border-collapse:collapse;margin:3mm 0 5mm 4mm;}
-            table.meta td{padding:1.2mm 0;font-weight:bold;font-size:10pt;vertical-align:bottom;}
-            table.meta td.k{width:40mm;}
-            table.meta td.c{width:6mm;}
-            table.meta td.v{border-bottom:0.2mm solid #000;}
-            table.list{width:100%;border-collapse:collapse;}
-            table.list th{background:#d9d9d9;border:0.3mm solid #000;font-weight:bold;font-size:10pt;padding:2.5mm 1mm;text-align:center;}
-            table.list td{border:0.3mm solid #000;font-family:serif;font-size:10pt;padding:0.8mm 1.2mm;vertical-align:top;height:12.5mm;}
-            table.list td.no{font-size:9pt;}
-            table.list td.sm{font-size:9pt;}
-            table.list td.sg{text-align:center;vertical-align:middle;padding:0.5mm;}
-            .cert{font-weight:bold;font-size:9pt;margin:5mm 0 3mm 4mm;}
-            table.sign{border-collapse:collapse;margin-left:10mm;font-size:9pt;}
-            table.sign td{padding:2.5mm 0 0.5mm;vertical-align:bottom;}
-            td.ln{border-bottom:0.2mm solid #000;width:55mm;}
-            td.sub{text-align:center;font-size:8.5pt;padding-top:0.5mm;vertical-align:top;}
-            table.note{border-collapse:collapse;margin-left:14mm;font-size:8.5pt;font-style:italic;}
-            table.note td{padding:0.3mm 1mm;vertical-align:top;}
+            body{font-family:arialnarrow;font-size:10pt;line-height:11.5pt;color:#000;}
+            table{border-collapse:collapse;}
+            td,th{padding:0;}
+            .top{font-weight:bold;font-size:12pt;line-height:13.8pt;padding-left:186.8pt;}
+            table.hd{margin-top:13.4pt;}
+            table.hd td{vertical-align:top;font-weight:bold;text-align:center;}
+            td.b1{border:0.75pt solid #000;height:40.1pt;font-size:12pt;line-height:13.8pt;}
+            td.tt{font-size:14pt;line-height:16.1pt;}
+            td.b2{border:0.75pt solid #000;height:40.1pt;font-size:11pt;line-height:12.65pt;}
+            table.meta{margin-top:0;}
+            table.meta td{font-weight:bold;font-size:11pt;line-height:12.65pt;height:19.1pt;vertical-align:bottom;padding-bottom:0.2pt;}
+            table.meta td.v{border-bottom:0.5pt solid #000;padding-left:5.4pt;}
+            table.list{margin-top:13.4pt;}
+            table.list th{background:#d9d9d9;border:0.75pt solid #000;font-weight:bold;font-size:11pt;line-height:12.65pt;height:25.3pt;text-align:center;vertical-align:middle;}
+            table.list td{border:0.75pt solid #000;font-family:timesnewroman;font-size:10pt;line-height:11.55pt;height:23.85pt;padding:0 5.4pt;vertical-align:top;}
+            table.list td.nm{font-size:11pt;line-height:12.65pt;}
+            table.list td.ct{text-align:center;}
+            table.list td.sg{text-align:center;vertical-align:middle;padding:0 2pt;}
+            .cert{font-weight:bold;font-size:10pt;padding-left:9.4pt;margin-top:12.4pt;}
+            table.sign{margin-top:6pt;}
+            table.sign td{font-size:10pt;line-height:11.5pt;vertical-align:top;}
+            table.sign td.ln{border-bottom:0.5pt solid #000;}
+            table.note td{font-size:10pt;line-height:11.6pt;font-style:italic;vertical-align:top;}
         </style>';
 
         // One form per class day.
@@ -1261,35 +1262,44 @@ class MMD_Attendance_Helper_Data extends Mage_Core_Helper_Abstract
                 foreach ($pages as $pn => $page) {
                     if ($pi++ > 0) $html .= '<pagebreak />';
                     $html .= '<div class="top">FOR SBL-KHAS SCHEME ONLY</div>'
-                        . '<table class="hd"><tr><td class="b1">PSMB/SBL-KHAS/T3/01</td><td class="tt">ATTENDANCE LIST</td>'
-                        . '<td class="b2">This attendance list must be enclosed when submitting the claim form PSMB/SBL-KHAS /JD/14</td></tr></table>'
-                        . '<table class="meta"><tr><td class="k">Course Title</td><td class="c">:</td><td class="v" style="width:125mm;">' . $esc($run['course_title']) . '</td></tr>'
-                        . '<tr><td class="k">Dates of Training</td><td class="c">:</td><td class="v" style="width:60mm;">' . $esc($date) . '</td></tr></table>'
-                        . '<table class="list"><thead><tr><th style="width:10mm;">No.</th><th style="width:38mm;">Name of Trainee(s)</th>'
-                        . '<th style="width:36mm;">Name of Employer(s)</th><th style="width:29mm;">NRIC</th><th style="width:25mm;">Citizenship</th>'
-                        . '<th style="width:15mm;">Sex</th><th style="width:33mm;">Signature*</th></tr></thead><tbody>';
+                        . '<table class="hd"><tr><td style="width:31pt;"></td><td class="b1" style="width:149.6pt;">PSMB/SBL-KHAS/T3/01</td>'
+                        . '<td class="tt" style="width:171.1pt;">ATTENDANCE LIST</td>'
+                        . '<td class="b2" style="width:168.1pt;">This attendance list must be<br />enclosed when submitting the claim<br />'
+                        . 'form <span style="font-size:12pt;">PSMB/SBL-KHAS /JD/14</span></td><td style="width:20.8pt;"></td></tr></table>'
+                        . '<table class="meta"><tr><td style="width:36.4pt;"></td><td style="width:95.4pt;">Course Title</td><td style="width:14.2pt;">:</td>'
+                        . '<td class="v" style="width:329.4pt;">' . $esc($run['course_title']) . '</td></tr></table>'
+                        . '<table class="meta" style="margin-top:0;"><tr><td style="width:36.4pt;"></td><td style="width:95.4pt;">Dates of Training</td><td style="width:13.4pt;">:</td>'
+                        . '<td class="v" style="width:165.4pt;padding-left:6.2pt;">' . $esc($date) . '</td></tr></table>'
+                        . '<table class="list"><thead><tr><th style="width:29pt;">No.</th><th style="width:113.75pt;">Name of Trainee(s)</th>'
+                        . '<th style="width:106.6pt;">Name of Employer(s)</th><th style="width:85.3pt;">NRIC</th><th style="width:78.15pt;">Citizenship</th>'
+                        . '<th style="width:49.85pt;">Sex</th><th style="width:78.2pt;">Signature*</th></tr></thead><tbody>';
                     for ($i = 0; $i < 10; $i++) {
                         $no = $pn * 10 + $i + 1;
                         $t  = isset($page[$i]) ? $page[$i] : null;
-                        $html .= '<tr><td class="no">' . $no . '</td>'
-                            . '<td>' . ($t ? $esc($t['name']) : '') . '</td>'
-                            . '<td class="sm">' . ($t ? $esc($t['employer']) : '') . '</td>'
-                            . '<td class="sm">' . ($t ? $esc($t['nric']) : '') . '</td>'
-                            . '<td class="sm" style="text-align:center;">' . ($t ? $esc($t['cit']) : '') . '</td>'
-                            . '<td class="sm" style="text-align:center;">' . ($t ? $esc($t['sex']) : '') . '</td>'
-                            . '<td class="sg">' . ($t && $t['sig'] ? '<img src="var:' . $t['sig'] . '" style="max-height:11mm;max-width:31mm;" />' : '') . '</td></tr>';
+                        $html .= '<tr><td>' . $no . '</td>'
+                            . '<td class="nm">' . ($t ? $esc($t['name']) : '') . '</td>'
+                            . '<td>' . ($t ? $esc($t['employer']) : '') . '</td>'
+                            . '<td>' . ($t ? $esc($t['nric']) : '') . '</td>'
+                            . '<td class="ct">' . ($t ? $esc($t['cit']) : '') . '</td>'
+                            . '<td class="ct">' . ($t ? $esc($t['sex']) : '') . '</td>'
+                            . '<td class="sg">' . ($t && $t['sig'] ? '<img src="var:' . $t['sig'] . '" style="max-height:21pt;max-width:72pt;" />' : '') . '</td></tr>';
                     }
                     $html .= '</tbody></table>'
                         . '<div class="cert">I certify that all trainees listed above had fully attended the training.</div>'
                         . '<table class="sign">'
-                        . '<tr><td style="width:52mm;">NAME</td><td class="ln"></td><td style="width:8mm;"></td><td style="width:26mm;">SIGNATURE</td><td style="width:6mm;">:</td><td class="ln"></td></tr>'
-                        . '<tr><td>DESIGNATION</td><td class="ln"></td><td></td><td>DATE</td><td>:</td><td class="ln"></td></tr>'
-                        . '<tr><td></td><td class="sub">Managing Director/General<br />Manager/Principal</td><td colspan="4"></td></tr>'
-                        . '<tr><td>TRAINING PROVIDER\'S<br />STAMP</td><td style="vertical-align:top;padding-top:2.5mm;">&nbsp;:</td><td colspan="4"></td></tr>'
+                        . '<tr><td style="width:23.8pt;"></td><td style="width:120.6pt;">NAME</td><td class="ln" style="width:130.6pt;"></td>'
+                        . '<td style="width:18.8pt;"></td><td style="width:72pt;">SIGNATURE</td><td style="width:12.6pt;font-weight:bold;">:</td><td class="ln" style="width:152.4pt;"></td></tr>'
+                        . '<tr><td colspan="7" style="height:12.4pt;"></td></tr>'
+                        . '<tr><td></td><td>DESIGNATION</td><td class="ln"></td><td></td><td>DATE</td><td style="font-weight:bold;">:</td><td class="ln"></td></tr>'
+                        . '<tr><td></td><td></td><td style="text-align:center;line-height:11.4pt;">Managing Director/General<br />Manager/Principal</td><td colspan="4"></td></tr>'
                         . '</table>'
-                        . '<table class="note"><tr><td>* Note:</td><td>1.</td><td>Please make a separate attachment if more space is required</td></tr>'
-                        . '<tr><td></td><td>2.</td><td>This attendance list must be prepared on daily basis and signed by the trainee in <b>each column</b> of the relevant'
-                        . ' date of training if he/she had attended the programme on that day</td></tr></table>';
+                        . '<table class="sign" style="margin-top:0;"><tr><td style="width:23.8pt;"></td><td style="width:108pt;">TRAINING PROVIDER&rsquo;S<br />STAMP</td>'
+                        . '<td style="font-weight:bold;">:</td></tr></table>'
+                        . '<table class="note"><tr><td style="width:36.4pt;"></td><td style="width:60.5pt;">* Note:</td><td style="width:19.1pt;">1.</td>'
+                        . '<td>Please make a separate attachment if more space is required</td></tr>'
+                        . '<tr><td></td><td></td><td>2.</td><td>This attendance list must be prepared on daily basis and signed by the trainee'
+                        . ' <span style="font-style:normal;">in</span> <b>each column</b> of the relevant<br />'
+                        . 'date of training if he/she had attended the programme on that day</td></tr></table>';
                 }
             }
         }
@@ -1303,17 +1313,29 @@ class MMD_Attendance_Helper_Data extends Mage_Core_Helper_Abstract
         }
         $tmp = Mage::getBaseDir('var') . DS . 'tmp' . DS . 'mpdf';
         if (!is_dir($tmp)) @mkdir($tmp, 0777, true);
+        // US Letter like HRD Corp's form; fonts metric-compatible with Arial Narrow / Times New Roman
+        // (lib/LiberationFont). No header or footer: the form has none.
+        $cfg   = (new \Mpdf\Config\ConfigVariables())->getDefaults();
+        $fonts = (new \Mpdf\Config\FontVariables())->getDefaults();
         $mpdf = new \Mpdf\Mpdf(array(
-            'mode' => 'utf-8', 'format' => 'A4', 'tempDir' => $tmp,
-            'margin_left' => 12, 'margin_right' => 12, 'margin_top' => 22, 'margin_bottom' => 14, 'margin_footer' => 6,
+            'mode' => 'utf-8', 'format' => 'Letter', 'tempDir' => $tmp,
+            'margin_left' => 12.56, 'margin_right' => 12.84, 'margin_top' => 30.3, 'margin_bottom' => 10,
+            'shrink_tables_to_fit' => 0,
+            'fontDir'  => array_merge($cfg['fontDir'], array(Mage::getBaseDir('lib') . DS . 'LiberationFont')),
+            'fontdata' => $fonts['fontdata'] + array(
+                'arialnarrow' => array(
+                    'R' => 'LiberationSansNarrow-Regular.ttf', 'B' => 'LiberationSansNarrow-Bold.ttf',
+                    'I' => 'LiberationSansNarrow-Italic.ttf', 'BI' => 'LiberationSansNarrow-BoldItalic.ttf',
+                ),
+                'timesnewroman' => array('R' => 'LiberationSerif-Regular.ttf', 'B' => 'LiberationSerif-Bold.ttf'),
+            ),
+            'default_font' => 'arialnarrow',
         ));
         $mpdf->SetTitle('HRD Corp Attendance List PSMB/SBL-KHAS/T3/01 - ' . $run['class_id']);
         $mpdf->showImageErrors = false;
         foreach ($images as $var => $bytes) {
             $mpdf->imageVars[$var] = $bytes;
         }
-        $mpdf->SetHTMLFooter('<table width="100%" style="font-size:7pt;color:#64748b;"><tr><td>Course Run ID ' . $esc($run['class_id'])
-            . ' · Signatures captured at check-in</td><td align="right">Page {PAGENO} of {nbpg}</td></tr></table>');
         $mpdf->WriteHTML($html);
         $name = 'HRD-Corp-T3-01-Attendance-' . preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) ($run['class_id'] ?: $run['run_id'])) . '.pdf';
         return array($name, $mpdf->Output('', \Mpdf\Output\Destination::STRING_RETURN));
