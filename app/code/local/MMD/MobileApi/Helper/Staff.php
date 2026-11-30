@@ -263,8 +263,9 @@ class MMD_MobileApi_Helper_Staff extends Mage_Core_Helper_Abstract
 
     /**
      * Admin class lists. Without a range: KPIs (running today, starting in the
-     * next 30 days, learners in today's classes) plus `current` (running today)
-     * and `upcoming` (next 30 days). With from/to (Y-m-d): `classes` overlapping
+     * next 30 days, learners in today's classes) plus `current` (running today),
+     * `upcoming` (next 30 days) and `past` (confirmed classes that ended in the
+     * last PAST_DAYS, newest first). With from/to (Y-m-d): `classes` overlapping
      * that range, for the calendar. Non-WSQ (C-prefix) classes only, like the rest of these apps.
      */
     public function adminClasses($from = '', $to = '')
@@ -287,17 +288,44 @@ class MMD_MobileApi_Helper_Staff extends Mage_Core_Helper_Abstract
             'kpis'     => array('running_today' => count($current), 'next_30_days' => count($upcoming), 'learners_today' => $learners),
             'current'  => $current,
             'upcoming' => $upcoming,
+            'past'     => $this->_pastRows($today),
+        );
+    }
+
+    const PAST_DAYS  = 365;   // how far back the admin Past list goes
+    const PAST_LIMIT = 300;
+
+    /**
+     * Confirmed classes (a trainer assigned: the website's "confirmed" rule, as on the
+     * admin dashboard and calendar) that ended before today, newest first.
+     */
+    protected function _pastRows($today)
+    {
+        $since = date('Y-m-d', strtotime($today . ' -' . self::PAST_DAYS . ' days'));
+        return $this->_rows(
+            '(cr.trainer_user_id > 0 OR cr.trainer_option_id > 0)
+             AND COALESCE(cr.course_end_date, cr.course_start_date) < ?
+             AND COALESCE(cr.course_end_date, cr.course_start_date) >= ?',
+            array($today, $since),
+            'COALESCE(cr.course_end_date, cr.course_start_date) DESC, cr.course_start_date DESC, cr.run_id DESC',
+            self::PAST_LIMIT
         );
     }
 
     /** Classes overlapping [from, to]; with $startsInRange only those starting in it. */
     protected function _classRows($from, $to, $startsInRange)
     {
-        $runs  = $this->_t('course_runs');
         $where = $startsInRange
             ? 'cr.course_start_date >= ? AND cr.course_start_date <= ?'
             : 'cr.course_start_date <= ? AND COALESCE(cr.course_end_date, cr.course_start_date) >= ?';
         $bind  = $startsInRange ? array($from, $to) : array($to, $from);
+        return $this->_rows($where, $bind, 'cr.course_start_date, cr.course_start_time, cr.run_id', 600);
+    }
+
+    /** Non-WSQ classes matching $where, as admin class rows. */
+    protected function _rows($where, array $bind, $order, $limit)
+    {
+        $runs  = $this->_t('course_runs');
         $nonWsq = "TRIM(cr.course_sku) REGEXP '" . MMD_MobileApi_Helper_Learner::RUN_SKU_SQL . "'";
         $rows  = $this->_r()->fetchAll(
             "SELECT cr.run_id, cr.class_id, cr.product_id, TRIM(cr.course_sku) AS sku, cr.course_start_date,
@@ -309,8 +337,8 @@ class MMD_MobileApi_Helper_Staff extends Mage_Core_Helper_Abstract
                FROM {$runs} cr
           LEFT JOIN " . $this->_t('admin/user') . " au ON au.user_id = cr.trainer_user_id
           LEFT JOIN " . $this->_t('eav_attribute_option_value') . " tov ON tov.option_id = cr.trainer_option_id AND tov.store_id = 0
-              WHERE cr.course_start_date IS NOT NULL AND {$nonWsq} AND {$where}
-              ORDER BY cr.course_start_date, cr.course_start_time, cr.run_id LIMIT 600",
+              WHERE cr.course_start_date IS NOT NULL AND {$nonWsq} AND ({$where})
+              ORDER BY {$order} LIMIT " . (int) $limit,
             $bind
         );
         $modes = array(1 => 'Classroom', 2 => 'Live Online', 3 => 'Hybrid');
@@ -331,6 +359,71 @@ class MMD_MobileApi_Helper_Staff extends Mage_Core_Helper_Abstract
                 'venue'         => $page->venue($r, $mode),
                 'trainer'       => trim((string) $r['trainer_name']),
                 'learner_count' => (int) $r['n'],
+            );
+        }
+        return $out;
+    }
+
+    /**
+     * One non-WSQ class for the admin class page: the class row, its learners (with
+     * contact details and sessions attended), the Course Feedback summary and each
+     * learner's review. Null when the run is absent or not a non-WSQ class.
+     */
+    public function adminClass($runId)
+    {
+        $runId = (int) $runId;
+        if ($runId <= 0) {
+            return null;
+        }
+        $rows = $this->_rows('cr.run_id = ?', array($runId), 'cr.run_id', 1);
+        if (!$rows) {
+            return null;
+        }
+        $class = $rows[0];
+        $run   = $this->_r()->fetchRow('SELECT * FROM ' . $this->_t('course_runs') . ' WHERE run_id = ?', array($runId));
+        $att   = Mage::helper('mmd_attendance');
+        $page  = Mage::helper('mmd_mobileapi/classPage');
+
+        $sessions = array();
+        foreach ($page->safe(function () use ($att, $run) { return $att->sessionsForRun($run); }, array()) as $s) {
+            $sessions[(string) $s['key']] = true;
+        }
+        $learners = array();
+        foreach ($page->safe(function () use ($att, $run) { return $att->rosterForRun($run); }, array()) as $r) {
+            $present = 0;
+            foreach ((array) $r['att'] as $key => $a) {
+                if (is_array($a) && (int) $a['p'] === 1 && isset($sessions[(string) $key])) $present++;
+            }
+            $email = strtolower(trim((string) $r['learner_email']));
+            $learners[] = array(
+                'name'     => trim((string) $r['learner_name']) !== '' ? trim((string) $r['learner_name']) : $email,
+                'email'    => $email,
+                'phone'    => isset($r['learner_phone']) ? trim((string) $r['learner_phone']) : '',
+                'walkin'   => !empty($r['is_walkin']),
+                'attended' => $present,
+            );
+        }
+        usort($learners, function ($a, $b) { return strcasecmp($a['name'], $b['name']); });
+
+        $class['learner_count']    = count($learners) ?: $class['learner_count'];
+        $class['session_count']    = count($sessions);
+        $class['learners']         = $learners;
+        $class['feedback_summary'] = $page->safe(function () use ($page, $runId) { return $page->feedbackSummary($runId); }, null);
+        $class['reviews']          = $page->safe(function () use ($runId) { return $this->_reviews($runId); }, array());
+        return $class;
+    }
+
+    /** Each Course Feedback response of a class, newest first: who, when, average stars, comment. */
+    protected function _reviews($runId)
+    {
+        $out = array();
+        foreach (array_reverse(Mage::helper('mmd_feedbackform')->responsesForRun((int) $runId)) as $r) {
+            $stars = array_filter(array_map('intval', (array) $r['stars']), function ($v) { return $v >= 1; });
+            $out[] = array(
+                'name'    => trim((string) $r['nickname']),
+                'date'    => substr((string) $r['created_at'], 0, 10),
+                'rating'  => $stars ? round(array_sum($stars) / count($stars), 1) : null,
+                'comment' => (string) $r['detail'],
             );
         }
         return $out;

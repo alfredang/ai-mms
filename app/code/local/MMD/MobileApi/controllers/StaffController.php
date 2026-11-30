@@ -34,6 +34,22 @@ class MMD_MobileApi_StaffController extends MMD_MobileApi_Controller_Base
         });
     }
 
+    /** GET ?role=admin&run_id= — one class: learners, Course Feedback summary and reviews. */
+    public function classAction()
+    {
+        if (!$this->_requireLearner()) return;
+        return $this->_guard(function () {
+            if (!$this->_holds(array('admin', 'franchise_admin'))) {
+                return $this->_error(403, 'This account does not have that role.', 'not_staff');
+            }
+            $class = Mage::helper('mmd_mobileapi/staff')->adminClass((int) $this->_input('run_id'));
+            if ($class === null) {
+                return $this->_error(404, 'Class not found.', 'no_class');
+            }
+            return $this->_ok(array('class' => $class));
+        });
+    }
+
     /** GET ?role=developer — every non-WSQ course with its upcoming classes. */
     public function coursesAction()
     {
