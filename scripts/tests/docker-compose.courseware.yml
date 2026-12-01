@@ -1,0 +1,59 @@
+# Synthetic data only. The fixture network has no outbound connectivity.
+services:
+  mysql:
+    image: mysql:5.7
+    environment:
+      MYSQL_ROOT_PASSWORD: local-test-only
+      MYSQL_DATABASE: mms_handover_test
+    volumes:
+      - ../../seed/country-base.sql.gz:/docker-entrypoint-initdb.d/seed.sql.gz:ro
+    networks:
+      fixture:
+        aliases: [mms-nonfunded-test-mysql]
+    healthcheck:
+      test: [CMD, mysqladmin, ping, -h, 127.0.0.1, -plocal-test-only]
+      interval: 3s
+      retries: 40
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: local-test-only
+      POSTGRES_DB: mms_courseware_test
+    ports: ["127.0.0.1:15461:5432"]
+    networks: [fixture]
+  api:
+    image: ai-mms-web:latest
+    entrypoint: [php]
+    command: [-S, "0.0.0.0:8080", -t, /var/www/html, /var/www/html/index.php]
+    environment:
+      MMS_HANDOVER_ISOLATED_TEST: "1"
+      MMS_SKIP_TOPOLOGY_CHECK: "1"
+    volumes:
+      - ../../:/var/www/html:ro
+      - /var/www/html/vendor
+      - ./fixtures/tms-handover-local.xml:/var/www/html/app/etc/local.xml:ro
+    tmpfs: [/var/www/html/var]
+    ports: ["127.0.0.1:18091:8080"]
+    networks: [fixture]
+    depends_on:
+      mysql:
+        condition: service_healthy
+  tms-tests:
+    image: ai-lms-tms-app:latest
+    profiles: [tests]
+    entrypoint: [node]
+    working_dir: /fixture
+    environment:
+      MMS_COURSEWARE_ISOLATED_TEST: "1"
+      MMS_COURSEWARE_TEST_HOST: postgres
+      MMS_COURSEWARE_HTTP_TEST: "1"
+      NODE_PATH: /app/node_modules
+      MMS_TEST_TYPESCRIPT_PATH: /test-deps/typescript
+    volumes:
+      - ../../../lms:/fixture:ro
+      - ${LMS_COURSEWARE_NODE_MODULES:?Set LMS_COURSEWARE_NODE_MODULES to the local LMS node_modules directory}/typescript:/test-deps/typescript:ro
+    tmpfs: [/fixture/node_modules]
+    networks: [fixture]
+networks:
+  fixture:
+    internal: true
