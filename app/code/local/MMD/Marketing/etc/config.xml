@@ -100,6 +100,13 @@
                 <schedule><cron_expr>*/10 * * * *</cron_expr></schedule>
                 <run><model>mmd_marketing/cron_flyer::syncBlasts</model></run>
             </mmd_marketing_flyer_syncblasts>
+            <!-- Every 5 min: send Hostinger Reach copies whose slot has come
+                 (Reach's API cannot schedule) and refresh their stats. Inert
+                 unless mmd_marketing/reach/mode is set on the site. -->
+            <mmd_marketing_reach_senddue>
+                <schedule><cron_expr>*/5 * * * *</cron_expr></schedule>
+                <run><model>mmd_marketing/cron_reach::sendDue</model></run>
+            </mmd_marketing_reach_senddue>
             <!-- Daily 04:00 — push new order emails into this site's own
                  MailerLite subscriber group. Every parameter (API key, group,
                  store, on/off) is a Company Setting so each franchisee points

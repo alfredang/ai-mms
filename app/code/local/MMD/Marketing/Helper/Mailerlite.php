@@ -547,6 +547,8 @@ class MMD_Marketing_Helper_Mailerlite extends Mage_Core_Helper_Abstract
             $this->addSubscriber($email, $groupId, array('name' => (string) $lead->getName()));
             Mage::log($label . ': subscribed ' . $email . ' to group ' . $groupId, null, 'mailerlite.log');
             $this->_saveLeadStatus($lead, 'sent');
+            // Same lead into Hostinger Reach during the move (no-op unless enabled).
+            Mage::helper('mmd_marketing/reach')->mirrorLead($email, (string) $lead->getName());
         } catch (Exception $e) {
             Mage::logException($e);
             Mage::log($label . ': subscribe failed — ' . $e->getMessage(), null, 'mailerlite.log');

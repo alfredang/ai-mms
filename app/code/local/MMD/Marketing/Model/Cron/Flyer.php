@@ -313,6 +313,8 @@ class MMD_Marketing_Model_Cron_Flyer
             $db->rollBack();
             throw $e;
         }
+        try { Mage::getModel('mmd_marketing/cron_reach')->cancel($newsletterId); }
+        catch (Exception $e) { $this->_log('requestScheduledChanges: Reach cancel error: ' . $e->getMessage()); }
     }
 
     /**
@@ -1123,6 +1125,11 @@ class MMD_Marketing_Model_Cron_Flyer
             'scheduled_send_at' => $slot->format('Y-m-d H:i:s'),
         ), array('newsletter_id = ?' => $newsletterId));
         $this->_log('scheduleApproved: #' . $newsletterId . ' -> MailerLite ' . $mlId . ' for ' . $slot->format('Y-m-d H:i'));
+
+        // Hostinger Reach copy for the same slot (parallel run, Dec 2026). Inert
+        // unless mmd_marketing/reach/mode is set; never touches the MailerLite booking.
+        try { Mage::getModel('mmd_marketing/cron_reach')->mirrorBooking($newsletterId); }
+        catch (Exception $e) { $this->_log('scheduleApproved: Reach copy error: ' . $e->getMessage()); }
 
         // Auto-publish the flyer design to LinkedIn (non-fatal — skips silently if
         // LinkedIn isn't configured; MailerLite scheduling must never depend on it).
