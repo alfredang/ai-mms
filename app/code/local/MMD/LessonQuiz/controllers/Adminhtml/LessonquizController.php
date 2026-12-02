@@ -8,6 +8,7 @@
  *   POST lessonquiz/generate                   -> editor: topic, count, instruction -> AI-drafted questions
  *   GET  lessonquiz/results?quiz_id=&run_id=   -> class: who completed the quiz + scores
  *   GET  lessonquiz/qr?quiz_id=&run_id=        -> class: PNG QR code of the quiz link
+ *   GET  lessonquiz/board?run_id=              -> class: Quiz Results card + Leaderboard (every quiz x every learner)
  */
 class MMD_LessonQuiz_Adminhtml_LessonquizController extends Mage_Adminhtml_Controller_Action
 {
@@ -124,6 +125,31 @@ class MMD_LessonQuiz_Adminhtml_LessonquizController extends Mage_Adminhtml_Contr
             'tally'   => $this->_h()->tally($results),
             'results' => $results,
         ));
+    }
+
+    /** Quiz Results card + Leaderboard of one class: the course's quizzes x the class's learners. */
+    public function boardAction()
+    {
+        $runId = $this->_runId();
+        if ($runId === null) return;
+        if ($runId <= 0) {
+            return $this->_json(array('success' => false, 'error' => 'Open a class to see its quiz results.'), 400);
+        }
+        $run = Mage::helper('mmd_practiceexam')->loadRun($runId);
+        try {
+            $board = $this->_h()->classBoard($run);
+        } catch (Exception $e) {
+            Mage::logException($e);
+            return $this->_json(array('success' => false, 'error' => 'Could not load the quiz results.'), 500);
+        }
+        $name = (string) Mage::getResourceModel('catalog/product')->getAttributeRawValue((int) $run['product_id'], 'name', 0);
+        $this->getResponse()->setHeader('Cache-Control', 'no-store', true);
+        $this->_json(array('success' => true, 'data' => array(
+            'classId'  => (string) $run['class_id'],
+            'title'    => $name !== '' ? $name : (string) $run['course_sku'],
+            'quizzes'  => $board['quizzes'],
+            'learners' => $board['learners'],
+        )));
     }
 
     public function qrAction()

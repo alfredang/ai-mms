@@ -1,0 +1,32 @@
+<?php
+/**
+ * Class page -> Quiz Results (trainer / staff, one class): learners down, the course's quizzes across,
+ * the best score in each cell ("–" when not attempted, last score and attempts on hover), ranked by the
+ * total of best scores as a % of all quiz points. "Leaderboard" opens the full-screen classroom board
+ * (podium + one bar per learner). Ported from ai-lms-tms ClassQuizResultsSection / QuizLeaderboardOverlay.
+ *
+ *   setRunId(int)  the class (course_runs.run_id)
+ *
+ * Data: adminhtml/lessonquiz/board (MMD_LessonQuiz_Helper_Data::classBoard). Behaviour: js/quiz-results.js,
+ * styles: quiz-results.css.
+ */
+$_runId = (int) $this->getRunId();
+if ($_runId <= 0) return;
+$_skin  = Mage::getBaseDir('skin') . '/adminhtml/default/default/';
+?>
+<link rel="stylesheet" href="<?php echo $this->getSkinUrl('quiz-results.css') ?>?v=<?php echo (int) @filemtime($_skin . 'quiz-results.css') ?>" />
+<div class="lcd-section" id="quiz-results" data-mqr
+     data-board-url="<?php echo $this->escapeHtml(Mage::helper('adminhtml')->getUrl('adminhtml/lessonquiz/board', array('run_id' => $_runId))) ?>">
+    <div class="lcd-section-title mqr-head" style="display:flex;align-items:center;gap:10px;padding-bottom:14px;border-bottom:2px solid var(--cyan, #22d3ee);margin-bottom:4px;">
+        <span class="mqr-title">Quiz Results</span>
+        <button type="button" class="mm-btn mm-btn-sm mqr-board-btn" data-mqr-board hidden title="Show the leaderboard full screen">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            Leaderboard
+        </button>
+        <button type="button" class="mqr-refresh" data-mqr-refresh hidden>Refresh</button>
+    </div>
+    <div class="mqr-body" data-mqr-body>
+        <p class="mqr-muted">Loading quiz results…</p>
+    </div>
+</div>
+<script src="<?php echo $this->getSkinUrl('js/quiz-results.js') ?>?v=<?php echo (int) @filemtime($_skin . 'js/quiz-results.js') ?>"></script>

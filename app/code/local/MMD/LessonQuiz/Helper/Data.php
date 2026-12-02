@@ -11,7 +11,7 @@
  */
 class MMD_LessonQuiz_Helper_Data extends Mage_Core_Helper_Abstract
 {
-    const MAX_QUESTIONS = 10;
+    const MAX_QUESTIONS = 15;
     const MIN_OPTIONS   = 2;
     const MAX_OPTIONS   = 4;
 
@@ -391,6 +391,94 @@ class MMD_LessonQuiz_Helper_Data extends Mage_Core_Helper_Abstract
             }
         }
         return array('learners' => count($results), 'average' => $n ? (int) round($sum / $n) : null);
+    }
+
+    /**
+     * Quiz Results card + Leaderboard of one class (same shape as ai-lms-tms
+     * /api/trainer/class-quiz-results): the course's quizzes in Lesson order,
+     * and every learner of the class (roster UNION anyone with an attempt) with,
+     * per quiz, the best score, the last score, the number of attempts and when.
+     *
+     * @return array {quizzes: [{id, title, topic, questionCount}],
+     *                learners: [{userId, name, results: {quizId: {bestScore, bestTotal, lastScore, lastTotal, attempts, lastAt}}}]}
+     */
+    public function classBoard(array $run)
+    {
+        $runId   = (int) $run['run_id'];
+        $quizzes = array();
+        $seen    = array();
+        foreach ($this->productLesson((int) $run['product_id']) as $t) {
+            foreach ($t['subsecs'] as $s) {
+                foreach ($s['links'] as $l) {
+                    if ($l['type'] !== 'qz' || $l['qid'] <= 0 || isset($seen[$l['qid']])) continue;
+                    $quiz = $this->getQuiz($l['qid']);
+                    if (!$quiz || !$quiz['questions']) continue;
+                    $seen[$l['qid']] = true;
+                    $quizzes[] = array(
+                        'id'            => (string) $quiz['quiz_id'],
+                        'title'         => $l['title'] !== '' ? $l['title'] : ($quiz['title'] !== '' ? $quiz['title'] : 'Quiz'),
+                        'topic'         => (string) $t['title'],
+                        'questionCount' => count($quiz['questions']),
+                    );
+                }
+            }
+        }
+
+        $learners = array();   // email => {userId, name, results}
+        try {
+            foreach (Mage::helper('mmd_attendance')->rosterForRun($run) as $r) {
+                $email = strtolower(trim((string) $r['learner_email']));
+                if ($email === '' || isset($learners[$email])) continue;
+                $learners[$email] = array('userId' => $email, 'name' => trim((string) $r['learner_name']), 'results' => array());
+            }
+        } catch (Exception $e) {
+            Mage::logException($e);
+        }
+
+        if ($quizzes) {
+            $ids  = array_map('intval', array_keys($seen));
+            $rows = $this->_read()->fetchAll(
+                'SELECT quiz_id, learner_email, learner_name, score, total, completed_at FROM ' . $this->_table('mmd_lesson_quiz_attempt') .
+                ' WHERE run_id = ? AND quiz_id IN (' . implode(',', $ids) . ') ORDER BY attempt_id',
+                array($runId)
+            );
+            foreach ($rows as $a) {
+                $email = strtolower(trim((string) $a['learner_email']));
+                if ($email === '') continue;
+                if (!isset($learners[$email])) {
+                    $learners[$email] = array('userId' => $email, 'name' => '', 'results' => array());
+                }
+                if ($learners[$email]['name'] === '' && trim((string) $a['learner_name']) !== '') {
+                    $learners[$email]['name'] = trim((string) $a['learner_name']);
+                }
+                $q     = (string) (int) $a['quiz_id'];
+                $score = (int) $a['score'];
+                $total = (int) $a['total'];
+                $at    = str_replace(' ', 'T', (string) $a['completed_at']) . 'Z';
+                $c     = isset($learners[$email]['results'][$q]) ? $learners[$email]['results'][$q] : null;
+                if (!$c) {
+                    $c = array('bestScore' => $score, 'bestTotal' => $total, 'lastScore' => $score, 'lastTotal' => $total, 'attempts' => 0, 'lastAt' => $at);
+                }
+                if ($score > $c['bestScore']) {
+                    $c['bestScore'] = $score;
+                    $c['bestTotal'] = $total;
+                }
+                $c['lastScore'] = $score;
+                $c['lastTotal'] = $total;
+                $c['lastAt']    = $at;
+                $c['attempts']++;
+                $learners[$email]['results'][$q] = $c;
+            }
+        }
+
+        $out = array();
+        foreach ($learners as $email => $l) {
+            if ($l['name'] === '') $l['name'] = $email;
+            $l['results'] = $l['results'] ? $l['results'] : new stdClass();
+            $out[] = $l;
+        }
+        usort($out, function ($a, $b) { return strcasecmp($a['name'], $b['name']); });
+        return array('quizzes' => $quizzes, 'learners' => $out);
     }
 
     /* ------------------------------------------------------ Quiz link + QR */

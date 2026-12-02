@@ -258,7 +258,7 @@
     /* ------------------------------------------------------------ builder */
 
     var TAGS = { qz: 'Quiz', yt: 'Video', web: 'Link', doc: 'Document', act: 'Activity' };
-    var MAX_Q = 10, MIN_OPT = 2, MAX_OPT = 4;
+    var MAX_Q = 15, MIN_OPT = 2, MAX_OPT = 4;
 
     function initBuilder(root) {
         var cfg = JSON.parse(document.getElementById('lsb-seed').textContent || '{}');
