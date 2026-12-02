@@ -60,6 +60,14 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
      */
     public function sync($dryRun = false, $runId = null)
     {
+        // Applies to cron AND direct/manual calls. Explicitly opt in during a
+        // verified SG cutover; other country calendars keep their existing owner.
+        if (strtoupper((string)getenv('MMS_COUNTRY_CODE')) === 'SG'
+            && Mage::getStoreConfigFlag('mmd/gcal_sync/lms_owns_calendar',0)) {
+            $ownedCalendar=trim((string)Mage::getStoreConfig('mmd/gcal_sync/lms_owned_calendar_id',0));
+            if ($ownedCalendar==='') return array('held: LMS ownership calendar ID is missing');
+            if ($ownedCalendar===$this->_calendarId()) return array('skipped: Singapore Calendar is managed by LMS');
+        }
         $gmail = Mage::helper('mmd_email/gmail');
         if (!$gmail->hasServiceAccount()) {
             return array('skipped: no service-account key (mmd_email/google/sa_key)');
