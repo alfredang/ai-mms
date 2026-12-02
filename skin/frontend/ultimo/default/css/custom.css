@@ -989,6 +989,14 @@ li.level2 > a > span > .cat-label,
 .course-policy-card--voucher       .course-policy-card__title { color: #92400e; }
 .course-policy-card--voucher       .course-policy-card__body p { margin: 0 0 10px; }
 .course-policy-card--voucher       .course-policy-card__body p:last-child { margin-bottom: 0; }
+/* "Disclaimer" card (course_<SKU>_disclaimer) — yellow caution notice in the
+   left column under Course Brochure; empty block = no card. */
+.course-policy-card--disclaimer { border-color: #fde047; }
+.course-policy-card--disclaimer    .course-policy-card__header { background: linear-gradient(180deg, #fefce8 0%, #fef9c3 100%); }
+.course-policy-card--disclaimer    .course-policy-card__icon { background: #ca8a04; }
+.course-policy-card--disclaimer    .course-policy-card__title { color: #854d0e; }
+.course-policy-card--disclaimer    .course-policy-card__body p { margin: 0 0 10px; }
+.course-policy-card--disclaimer    .course-policy-card__body p:last-child { margin-bottom: 0; }
 /* "6 Months Free AI Subscription" card — sits directly above WSQ Funding.
    A violet/pink ring + gradient header so it reads as a promotional perk and
    stays distinct from the amber voucher and green practice-exam cards when a

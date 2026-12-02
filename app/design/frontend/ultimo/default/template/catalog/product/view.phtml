@@ -538,6 +538,11 @@
 	// course doesn't include a voucher and the card stays hidden.
 	$_examVoucherHtml = $_courseSectionHtml('exam_voucher');
 
+	// (4d) Disclaimer — a per-course notice (e.g. a third-party tool the
+	// course fee does not cover). Block-only: an empty `course_<sku>_disclaimer`
+	// block hides the card. Renders in the left column under Course Brochure.
+	$_disclaimerHtml = $_courseSectionHtml('disclaimer');
+
 	if ($_isNoFundingCourse) {
 		$shortDescription = preg_replace('#(<p\b[^>]*>\s*)WSQ\s+#iu', '$1', $shortDescription, 1);
 		$shortDescription = preg_replace('#^\s*WSQ\s+#iu', '', $shortDescription, 1);
@@ -1158,6 +1163,18 @@ $_simpleProdPrice = (float) Mage::helper('core')->currency($_simpleProdPrice, fa
 									<?php echo $_courseBrochureHtml; ?>
 								<?php endif; ?>
 							</div>
+						</section>
+					<?php endif; ?>
+
+					<?php if ($_disclaimerHtml !== ''): ?>
+						<section class="course-policy-card course-policy-card--disclaimer">
+							<header class="course-policy-card__header">
+								<span class="course-policy-card__icon" aria-hidden="true">
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+								</span>
+								<h3 class="course-policy-card__title">Disclaimer</h3>
+							</header>
+							<div class="course-policy-card__body std"><?php echo $_disclaimerHtml; ?></div>
 						</section>
 					<?php endif; ?>
 
