@@ -19,7 +19,7 @@ jobs:
         run: |
           node <<'NODE'
           const base = 'http://76.13.180.29:8000/api/v1';
-          const token = process.env.COOLIFY_TOKEN;
+          const token = process.env.COOLIFY_TOKEN?.trim();
           if (!token) throw new Error('Existing deployment credential is unavailable');
           async function read(endpoint) {
             const response = await fetch(base + endpoint, {
@@ -27,15 +27,17 @@ jobs:
               redirect: 'error', signal: AbortSignal.timeout(20000)
             });
             console.log(JSON.stringify({ operation: 'GET ' + endpoint, status: response.status }));
-            if (!response.ok) throw new Error('Deployment API access denied or unavailable');
-            return response.json();
+            if (!response.ok) return null;
+            const text = await response.text();
+            try { return JSON.parse(text); } catch { return text; }
           }
           (async () => {
             const version = await read('/version');
-            console.log(JSON.stringify({ version: typeof version === 'string' ? version : version.version }));
+            if (version) console.log(JSON.stringify({ version: typeof version === 'string' ? version : version.version }));
             const data = await read('/applications');
-            const apps = Array.isArray(data) ? data : data.data;
-            if (!Array.isArray(apps)) throw new Error('Unexpected deployment inventory');
+            const single = await read('/applications/jsw40o4ss4kkowgcc8wo8skg');
+            const apps = Array.isArray(data) ? data : data?.data || (single ? [single] : []);
+            if (!Array.isArray(apps) || !apps.length) throw new Error('Application configuration inspection is unavailable');
             const target = apps.filter(app => /lms-tms\.tertiaryinfotech\.com|(?:^|\/)www\.tertiarycourses\.com\.sg/.test(app.fqdn || '')
               || /alfredang\/(?:AI-LMS-TMS|ai-mms)(?:\.git)?$/.test(app.git_repository || '') && /SG|Singapore|Tertiary/i.test(app.name || ''));
             console.log(JSON.stringify({ applications: target.map(app => ({ uuid: app.uuid, name: app.name,
