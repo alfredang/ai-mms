@@ -13,6 +13,7 @@
  *             └── <YYYY-MM-DD> <Class ID>
  *                 ├── Attendance-Sheet-<Class ID>.pdf
  *                 ├── Attendance_<Class ID>_all-sessions.xlsx
+ *                 ├── HRD-Corp-T3-01-Attendance-<Class ID>.pdf   (Malaysia only: the HRDF submission copy)
  *                 └── <Class ID> Photo <date time>.jpg ...
  *
  * Auth: the site's domain-wide-delegated service account (mmd_email/google/sa_key,
@@ -112,9 +113,10 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
     // ---- Attendance sheets -----------------------------------------------------
 
     /**
-     * Uploads the class's signed attendance PDF and Excel workbook, replacing the
-     * previous copies in place (same Drive files). Skipped when nothing in the
-     * attendance or signatures changed since the last upload, unless $force.
+     * Uploads the class's signed attendance PDF and Excel workbook (and on Malaysia the
+     * HRD Corp T3/01 attendance list), replacing the previous copies in place (same Drive
+     * files). Skipped when nothing in the attendance, signatures or HRD Corp details
+     * changed since the last upload, unless $force.
      * Returns true when the files were uploaded.
      */
     public function syncAttendance($runId, $force = false)
@@ -125,7 +127,9 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
         }
         $fingerprint = $this->attendanceFingerprint($run['run_id']);
         $row = $this->_row($run['run_id']);
-        if (!$force && $row && $row['att_fingerprint'] === $fingerprint && $row['pdf_file_id'] && $row['xlsx_file_id']) {
+        $hrdf = Mage::helper('mmd_attendance')->isMalaysiaSite();
+        if (!$force && $row && $row['att_fingerprint'] === $fingerprint && $row['pdf_file_id'] && $row['xlsx_file_id']
+            && (!$hrdf || !empty($row['hrdf_file_id']))) {
             return false;
         }
         $folder = $this->ensureClassFolder($run['run_id']);
@@ -136,15 +140,20 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
         list($xlsxName, $xlsx) = $att->attendanceWorkbook((int) $run['run_id'], null);
         $pdfId  = $this->_putFile($folder, $row ? $row['pdf_file_id'] : '', $pdfName, 'application/pdf', $pdf);
         $xlsxId = $this->_putFile($folder, $row ? $row['xlsx_file_id'] : '', $xlsxName, self::XLSX_MIME, $xlsx);
+        $data   = array('pdf_file_id' => $pdfId, 'xlsx_file_id' => $xlsxId);
+        if ($hrdf) {
+            list($hrdfName, $hrdfPdf) = $att->psmbAttendancePdf((int) $run['run_id']);
+            $data['hrdf_file_id'] = $this->_putFile($folder, $row && !empty($row['hrdf_file_id']) ? $row['hrdf_file_id'] : '',
+                $hrdfName, 'application/pdf', $hrdfPdf);
+        }
 
-        $this->_save($run['run_id'], array(
-            'pdf_file_id' => $pdfId, 'xlsx_file_id' => $xlsxId, 'att_fingerprint' => $fingerprint,
-            'synced_at' => $this->_h()->utcNow(), 'error' => null,
+        $this->_save($run['run_id'], $data + array(
+            'att_fingerprint' => $fingerprint, 'synced_at' => $this->_h()->utcNow(), 'error' => null,
         ));
         return true;
     }
 
-    /** Changes whenever a mark, a minute count, a learner or a signature of the class changes. */
+    /** Changes whenever a mark, a minute count, a learner, a signature or (Malaysia) a learner's HRD Corp details change. */
     public function attendanceFingerprint($runId)
     {
         $r = $this->_h()->_read();
@@ -155,6 +164,14 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
         $enrol = $r->fetchCol(
             'SELECT LOWER(TRIM(learner_email)) FROM ' . $this->_h()->_table('course_run_enrolments')
             . ' WHERE run_id = ? ORDER BY 1', array($runId));
+        if (Mage::helper('mmd_attendance')->isMalaysiaSite()) {
+            try {
+                $enrol = $r->fetchAll('SELECT LOWER(TRIM(learner_email)) e, learner_name, learner_employer, learner_nric, learner_citizenship, learner_sex FROM '
+                    . $this->_h()->_table('course_run_enrolments') . ' WHERE run_id = ? ORDER BY 1', array($runId));
+            } catch (Exception $e) {
+                // HRD columns not migrated yet: emails only.
+            }
+        }
         $sig = array();
         try {
             $sig = $r->fetchAll(
