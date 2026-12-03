@@ -1151,9 +1151,10 @@ class MMD_Attendance_Helper_Data extends Mage_Core_Helper_Abstract
 
     /**
      * Malaysia: HRD Corp attendance list PSMB/SBL-KHAS/T3/01 (PDF, A4 portrait) in the layout of the
-     * official form. The form is prepared daily and each employer claims separately, so there is one
-     * page set per class day and per employer, ten trainees a page as on the form (numbered on across
-     * a second page). A trainee is listed on a day they checked in or were marked present; Name,
+     * official form. The form is prepared daily: one page set per class day listing every trainee
+     * present that day, ten a page as on the form (numbered on across a second page). Not split by
+     * employer (user 2026-12-03): learners type the same employer many ways, so a per-employer split
+     * scattered one class over many pages. A trainee is listed on a day they checked in or were marked present; Name,
      * Employer, NRIC, Citizenship and Sex come from the MY check-in form (migration 1963), and the
      * Signature column holds their check-in signature of that day (the first session they signed).
      * The certification block (name, designation, signature, date, stamp) is left for the provider.
@@ -1229,8 +1230,8 @@ class MMD_Attendance_Helper_Data extends Mage_Core_Helper_Abstract
         $pi   = 0;
         foreach ($byDay as $chunk) {
             $date = !empty($chunk[0]['date']) ? date('d/m/Y', strtotime($chunk[0]['date'])) : '';
-            // Trainees present this day, grouped by employer (one form per employer).
-            $groups = array();
+            // Every trainee present this day, on one form.
+            $rows = array();
             foreach ($roster as $r) {
                 $email = strtolower((string) $r['learner_email']);
                 $att = (array) $r['att']; $present = false; $var = null;
@@ -1245,20 +1246,17 @@ class MMD_Attendance_Helper_Data extends Mage_Core_Helper_Abstract
                 }
                 if (!$present) continue;
                 $d   = isset($details[$email]) ? $details[$email] : array();
-                $emp = trim((string) (isset($d['learner_employer']) ? $d['learner_employer'] : ''));
-                $gk  = mb_strtolower($emp);
-                $groups[$gk][] = array(
-                    'name' => (string) $r['learner_name'], 'employer' => $emp, 'sig' => $var,
+                $emp = trim($this->halfWidth(isset($d['learner_employer']) ? $d['learner_employer'] : ''));
+                $rows[] = array(
+                    'name' => $this->halfWidth($r['learner_name']), 'employer' => $emp, 'sig' => $var,
                     'nric' => (string) (isset($d['learner_nric']) ? $d['learner_nric'] : ''),
                     'cit'  => (string) (isset($d['learner_citizenship']) ? $d['learner_citizenship'] : ''),
                     'sex'  => (string) (isset($d['learner_sex']) ? $d['learner_sex'] : ''),
                 );
             }
-            uksort($groups, function ($a, $b) { return $a === '' ? 1 : ($b === '' ? -1 : strcmp($a, $b)); });   // no employer last
-            if (!$groups) $groups[''] = array();                                                                  // nobody present: blank form
-            foreach ($groups as $rows) {
+            {
                 usort($rows, function ($a, $b) { return strcasecmp($a['name'], $b['name']); });
-                $pages = $rows ? array_chunk($rows, 10) : array(array());
+                $pages = $rows ? array_chunk($rows, 10) : array(array());                // nobody present: blank form
                 foreach ($pages as $pn => $page) {
                     if ($pi++ > 0) $html .= '<pagebreak />';
                     $html .= '<div class="top">FOR SBL-KHAS SCHEME ONLY</div>'
@@ -1552,6 +1550,12 @@ class MMD_Attendance_Helper_Data extends Mage_Core_Helper_Abstract
         }
     }
 
+    /** Full-width letters, digits, brackets and spaces (typed on some phone keyboards) as plain ASCII; the PDF fonts lack them. */
+    public function halfWidth($v)
+    {
+        return function_exists('mb_convert_kana') ? mb_convert_kana((string) $v, 'as', 'UTF-8') : (string) $v;
+    }
+
     /** True when all four HRD Corp details are present. */
     public function hrdDetailsComplete(array $d)
     {
@@ -1563,16 +1567,16 @@ class MMD_Attendance_Helper_Data extends Mage_Core_Helper_Abstract
 
     /**
      * Check the HRD Corp details from the MY check-in form. Every field is optional (user rule
-     * 2026-12-03: name + email are the only required check-in fields); a value that IS given must be
+     * 2026-12-03: name, email and signature are the only required check-in fields); a value that IS given must be
      * valid. NRIC: 12 digits for Malaysian / PR (MyKad / MyPR), stored as 900101-14-5678; passport
      * number for Non-Malaysian (or any non-12-digit value when no citizenship is given or on file).
      * @return array(error message or '', the submitted values cleaned, blanks dropped)
      */
     public function validateHrdDetails(array $in, array $onFile = array())
     {
-        $emp  = trim(preg_replace('/\s+/', ' ', (string) (isset($in['employer']) ? $in['employer'] : '')));
+        $emp  = trim(preg_replace('/\s+/', ' ', $this->halfWidth(isset($in['employer']) ? $in['employer'] : '')));
         $cit  = trim((string) (isset($in['citizenship']) ? $in['citizenship'] : ''));
-        $nric = strtoupper(preg_replace('/[\s\-\/]+/', '', (string) (isset($in['nric']) ? $in['nric'] : '')));
+        $nric = strtoupper(preg_replace('/[\s\-\/]+/', '', $this->halfWidth(isset($in['nric']) ? $in['nric'] : '')));
         $sex  = trim((string) (isset($in['sex']) ? $in['sex'] : ''));
 
         if ($emp !== '' && (mb_strlen($emp) < 2 || mb_strlen($emp) > 200)) {

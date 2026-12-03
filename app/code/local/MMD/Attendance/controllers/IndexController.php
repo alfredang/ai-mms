@@ -15,8 +15,8 @@
  * check-in on the phone, so the PM form is filled even without localStorage; after a phone-only
  * check-in it holds the name and phone, never the email. Checking in also registers the learner for the course's practice
  * exam, if it has one (no second form). A Learner / Trainer toggle (Learner by default): Trainer saves the
- * class trainer's signature for the session (teaches() check; no roster row; the trainer must sign). Only name +
- * email are required of a learner (user rule 2026-12-03); the finger signature is optional and, when given, is saved
+ * class trainer's signature for the session (teaches() check; no roster row). Name, email and the finger signature
+ * are required on every site (SG, MY, GH; user rule 2026-12-03); every other field is optional. The signature is saved
  * for the session and shows on E-Attendance and on the signed attendance sheet (PDF). Malaysia: a learner may also
  * give employer, citizenship, NRIC/passport and sex (HRD Corp details, optional, in a collapsed section) for the HRD Corp
  * attendance list PSMB/SBL-KHAS/T3/01 (Helper::psmbAttendancePdf). The link's k (HMAC of the run id) stops link guessing; the
@@ -79,7 +79,7 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
                 $msg = '<p class="msg err">Please enter your full name and a valid email address.</p>';
             } elseif ($phone !== '' && !preg_match('/^[0-9+()\-\s]{6,40}$/', $phone)) {
                 $msg = '<p class="msg err">Please enter a valid phone number, or leave it blank.</p>';
-            } elseif (!($png = $this->_postedSignature($sig)) && $role === 'trainer') {
+            } elseif (!($png = $this->_postedSignature($sig))) {
                 $msg = '<p class="msg err">Please sign in the signature box with your finger, then tap Check In.</p>';
             } elseif ($role === 'trainer') {
                 // Trainer: signs this session as the class's trainer (same record as E-Attendance
@@ -143,7 +143,7 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
             . '<label for="ci-sess">Session</label><input id="ci-sess" type="text" readonly value="' . htmlspecialchars($sessLabel) . '">'
             . '<div class="row"><div><label for="ci-date">Date</label><input id="ci-date" type="text" readonly value="' . htmlspecialchars($date) . '"></div>'
             . '<div><label for="ci-time">Time</label><input id="ci-time" type="text" readonly value="' . htmlspecialchars($time) . '"></div></div>'
-            . '<div class="sig-head"><span class="lbl" id="ci-sig-label">Signature <span class="opt" id="ci-sig-opt"' . ($role === 'trainer' ? ' hidden' : '') . '>(optional)</span></span>'
+            . '<div class="sig-head"><span class="lbl" id="ci-sig-label">Signature</span>'
             . '<button type="button" class="link" id="ci-sig-clear">Clear</button></div>'
             . '<canvas id="ci-sig" class="sig" role="img" aria-labelledby="ci-sig-label" aria-describedby="ci-sig-hint" tabindex="0"></canvas>'
             . '<p class="hint" id="ci-sig-hint">Sign inside the box with your finger.</p>'
@@ -163,7 +163,7 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
     if (d && d.found) {
       if (!n.value.trim()) n.value = d.name;
       if (!e.value.trim()) { e.required = false; e.placeholder = d.email; }
-      hint.textContent = "Welcome back, " + d.name + ". Tap Check In.";
+      hint.textContent = "Welcome back, " + d.name + ". Sign below, then tap Check In.";
     } else { e.required = true; e.placeholder = ""; hint.textContent = hint0; }
     hrdFile(d && d.hrd);
   }
@@ -172,7 +172,7 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
   var pw = document.getElementById("ci-phone-wrap");
   function isTrainer(){ var r = document.querySelector("input[name=role]:checked"); return r && r.value === "trainer"; }
   Array.prototype.forEach.call(document.querySelectorAll("input[name=role]"), function(r){
-    r.addEventListener("change", function(){ pw.hidden = isTrainer(); document.getElementById("ci-sig-opt").hidden = isTrainer(); if (isTrainer()) { e.required = true; e.placeholder = ""; } hint.textContent = ""; hrdSync(); });
+    r.addEventListener("change", function(){ pw.hidden = isTrainer(); if (isTrainer()) { e.required = true; e.placeholder = ""; } hint.textContent = ""; hrdSync(); });
   });
   // MY only: HRD Corp details, optional (collapsed); a learner never has to fill them in.
   var hw = document.getElementById("ci-hrd-wrap"), hrdOnFile = false;
@@ -208,7 +208,7 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
     x.open("POST", ' . json_encode($lookupUrl) . ');
     x.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
     x.onload = function(){ try { var d = JSON.parse(x.responseText);
-      if (d && d.found) { if (!n.value.trim()) n.value = d.name; hint.textContent = "Welcome back, " + d.name + ". Tap Check In."; }
+      if (d && d.found) { if (!n.value.trim()) n.value = d.name; hint.textContent = "Welcome back, " + d.name + ". Sign below, then tap Check In."; }
       hrdFile(d && d.hrd);
     } catch (err) {} };
     x.send("email=" + encodeURIComponent(v));
@@ -254,11 +254,7 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
   document.getElementById("ci-sig-clear").addEventListener("click", function(){ cx.clearRect(0, 0, cv.width, cv.height); ink = 0; sd.value = ""; });
   window.addEventListener("orientationchange", function(){ setTimeout(size, 300); });
   cv.closest("form").addEventListener("submit", function(ev){
-    if (ink < 40) {                       // signature optional for a learner, required for the trainer
-      sd.value = "";
-      if (isTrainer()) { ev.preventDefault(); sh.textContent = "Please sign inside the box with your finger."; sh.className = "hint bad"; cv.classList.add("bad"); cv.focus(); }
-      return;
-    }
+    if (ink < 40) { ev.preventDefault(); sh.textContent = "Please sign inside the box with your finger."; sh.className = "hint bad"; cv.classList.add("bad"); cv.focus(); return; }
     sd.value = cv.toDataURL("image/png");
   });
   // Keep the time current while the form is open (server time + elapsed).
