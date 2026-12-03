@@ -15,10 +15,10 @@
  * check-in on the phone, so the PM form is filled even without localStorage; after a phone-only
  * check-in it holds the name and phone, never the email. Checking in also registers the learner for the course's practice
  * exam, if it has one (no second form). A Learner / Trainer toggle (Learner by default): Trainer saves the
- * class trainer's signature for the session (teaches() check; no roster row). The learner signs with a finger in the signature box
- * (required); the signature is saved for the session and shows on E-Attendance and on the
- * signed attendance sheet (PDF). Malaysia: a learner also gives employer, citizenship, NRIC/passport and
- * sex (HRD Corp details, required unless on file from this or their last class) for the HRD Corp
+ * class trainer's signature for the session (teaches() check; no roster row; the trainer must sign). Only name +
+ * email are required of a learner (user rule 2026-12-03); the finger signature is optional and, when given, is saved
+ * for the session and shows on E-Attendance and on the signed attendance sheet (PDF). Malaysia: a learner may also
+ * give employer, citizenship, NRIC/passport and sex (HRD Corp details, optional, in a collapsed section) for the HRD Corp
  * attendance list PSMB/SBL-KHAS/T3/01 (Helper::psmbAttendancePdf). The link's k (HMAC of the run id) stops link guessing; the
  * attendance window (class start to end + 1 day) gates the check-in itself.
  */
@@ -79,7 +79,7 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
                 $msg = '<p class="msg err">Please enter your full name and a valid email address.</p>';
             } elseif ($phone !== '' && !preg_match('/^[0-9+()\-\s]{6,40}$/', $phone)) {
                 $msg = '<p class="msg err">Please enter a valid phone number, or leave it blank.</p>';
-            } elseif (!($png = $sig->decode((string) $req->getPost('signature'))) || !$sig->hasInk($png)) {
+            } elseif (!($png = $this->_postedSignature($sig)) && $role === 'trainer') {
                 $msg = '<p class="msg err">Please sign in the signature box with your finger, then tap Check In.</p>';
             } elseif ($role === 'trainer') {
                 // Trainer: signs this session as the class's trainer (same record as E-Attendance
@@ -98,8 +98,8 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
                         . '<dt>Time</dt><dd>' . htmlspecialchars(Mage::getModel('core/date')->date('d M Y, g:i A')) . '</dd></dl>');
                 }
             } else {
-                // MY: employer, NRIC, citizenship and sex are required unless already on file
-                // (this class or the learner's last class), so a later session needs none of them.
+                // MY: employer, NRIC, citizenship and sex are optional; what is given is checked and
+                // saved, and blanks keep what is already on file (this class or the learner's last class).
                 $hrd = array(); $hrdErr = '';
                 if ($isMy) {
                     $onFile = $h->hrdDetailsOnFile($runId, $email);
@@ -143,7 +143,7 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
             . '<label for="ci-sess">Session</label><input id="ci-sess" type="text" readonly value="' . htmlspecialchars($sessLabel) . '">'
             . '<div class="row"><div><label for="ci-date">Date</label><input id="ci-date" type="text" readonly value="' . htmlspecialchars($date) . '"></div>'
             . '<div><label for="ci-time">Time</label><input id="ci-time" type="text" readonly value="' . htmlspecialchars($time) . '"></div></div>'
-            . '<div class="sig-head"><span class="lbl" id="ci-sig-label">Signature</span>'
+            . '<div class="sig-head"><span class="lbl" id="ci-sig-label">Signature <span class="opt" id="ci-sig-opt"' . ($role === 'trainer' ? ' hidden' : '') . '>(optional)</span></span>'
             . '<button type="button" class="link" id="ci-sig-clear">Clear</button></div>'
             . '<canvas id="ci-sig" class="sig" role="img" aria-labelledby="ci-sig-label" aria-describedby="ci-sig-hint" tabindex="0"></canvas>'
             . '<p class="hint" id="ci-sig-hint">Sign inside the box with your finger.</p>'
@@ -163,7 +163,7 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
     if (d && d.found) {
       if (!n.value.trim()) n.value = d.name;
       if (!e.value.trim()) { e.required = false; e.placeholder = d.email; }
-      hint.textContent = "Welcome back, " + d.name + ". Sign below, then tap Check In.";
+      hint.textContent = "Welcome back, " + d.name + ". Tap Check In.";
     } else { e.required = true; e.placeholder = ""; hint.textContent = hint0; }
     hrdFile(d && d.hrd);
   }
@@ -172,17 +172,16 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
   var pw = document.getElementById("ci-phone-wrap");
   function isTrainer(){ var r = document.querySelector("input[name=role]:checked"); return r && r.value === "trainer"; }
   Array.prototype.forEach.call(document.querySelectorAll("input[name=role]"), function(r){
-    r.addEventListener("change", function(){ pw.hidden = isTrainer(); if (isTrainer()) { e.required = true; e.placeholder = ""; } hint.textContent = ""; hrdSync(); });
+    r.addEventListener("change", function(){ pw.hidden = isTrainer(); document.getElementById("ci-sig-opt").hidden = isTrainer(); if (isTrainer()) { e.required = true; e.placeholder = ""; } hint.textContent = ""; hrdSync(); });
   });
-  // MY only: HRD Corp details. Required for a learner unless the server has them on file.
+  // MY only: HRD Corp details, optional (collapsed); a learner never has to fill them in.
   var hw = document.getElementById("ci-hrd-wrap"), hrdOnFile = false;
   function hrdSync(){
     if (!hw) return;
     hw.hidden = isTrainer();
-    Array.prototype.forEach.call(hw.querySelectorAll("input,select"), function(x){ x.required = !isTrainer() && !hrdOnFile; });
     document.getElementById("ci-hrd-hint").textContent = hrdOnFile
       ? "Your HRD Corp details are on file. Fill in only what has changed."
-      : "For the HRD Corp attendance list (PSMB/SBL-KHAS/T3/01).";
+      : "Optional. For the HRD Corp attendance list (PSMB/SBL-KHAS/T3/01).";
   }
   function hrdFile(f){ hrdOnFile = !!f; hrdSync(); }
   if (hw) {
@@ -209,7 +208,7 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
     x.open("POST", ' . json_encode($lookupUrl) . ');
     x.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
     x.onload = function(){ try { var d = JSON.parse(x.responseText);
-      if (d && d.found) { if (!n.value.trim()) n.value = d.name; hint.textContent = "Welcome back, " + d.name + ". Sign below, then tap Check In."; }
+      if (d && d.found) { if (!n.value.trim()) n.value = d.name; hint.textContent = "Welcome back, " + d.name + ". Tap Check In."; }
       hrdFile(d && d.hrd);
     } catch (err) {} };
     x.send("email=" + encodeURIComponent(v));
@@ -255,7 +254,11 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
   document.getElementById("ci-sig-clear").addEventListener("click", function(){ cx.clearRect(0, 0, cv.width, cv.height); ink = 0; sd.value = ""; });
   window.addEventListener("orientationchange", function(){ setTimeout(size, 300); });
   cv.closest("form").addEventListener("submit", function(ev){
-    if (ink < 40) { ev.preventDefault(); sh.textContent = "Please sign inside the box with your finger."; sh.className = "hint bad"; cv.classList.add("bad"); cv.focus(); return; }
+    if (ink < 40) {                       // signature optional for a learner, required for the trainer
+      sd.value = "";
+      if (isTrainer()) { ev.preventDefault(); sh.textContent = "Please sign inside the box with your finger."; sh.className = "hint bad"; cv.classList.add("bad"); cv.focus(); }
+      return;
+    }
     sd.value = cv.toDataURL("image/png");
   });
   // Keep the time current while the form is open (server time + elapsed).
@@ -332,8 +335,8 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
 
     /**
      * Malaysia: the HRD Corp trainee fields of the check-in form (employer, citizenship, NRIC or
-     * passport, sex), the columns of the PSMB/SBL-KHAS/T3/01 attendance list. Hidden for a trainer;
-     * the page script makes them required unless the learner's details are already on file.
+     * passport, sex), the columns of the PSMB/SBL-KHAS/T3/01 attendance list. All optional, in a
+     * collapsed section (open when the form comes back with values in it); hidden for a trainer.
      * The NRIC is never sent back to the page from the server.
      */
     protected function _hrdFieldsHtml(array $in, $hidden, array $citizenships)
@@ -344,12 +347,20 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
             foreach ($vals as $v) $o .= '<option' . ($v === $cur ? ' selected' : '') . '>' . $e($v) . '</option>';
             return $o;
         };
-        return '<div id="ci-hrd-wrap"' . ($hidden ? ' hidden' : '') . '><p class="sect">HRD Corp details</p>'
-            . '<p class="hint" id="ci-hrd-hint">For the HRD Corp attendance list (PSMB/SBL-KHAS/T3/01).</p>'
+        $open = implode('', array_map('strval', $in)) !== '';
+        return '<details id="ci-hrd-wrap" class="sect"' . ($hidden ? ' hidden' : '') . ($open ? ' open' : '') . '><summary>HRD Corp details <span class="opt">(optional)</span></summary>'
+            . '<p class="hint" id="ci-hrd-hint">Optional. For the HRD Corp attendance list (PSMB/SBL-KHAS/T3/01).</p>'
             . '<label for="ci-emp">Company (employer)</label><input id="ci-emp" name="employer" type="text" maxlength="200" autocomplete="organization" value="' . $e($in['employer']) . '">'
             . '<label for="ci-cit">Citizenship</label><select id="ci-cit" name="citizenship">' . $opt($citizenships, $in['citizenship']) . '</select>'
             . '<label for="ci-nric" id="ci-nric-lbl">NRIC (MyKad) No.</label><input id="ci-nric" name="nric" type="text" maxlength="20" autocomplete="off" value="' . $e($in['nric']) . '">'
-            . '<label for="ci-sex">Sex</label><select id="ci-sex" name="sex">' . $opt(array('Male', 'Female'), $in['sex']) . '</select></div>';
+            . '<label for="ci-sex">Sex</label><select id="ci-sex" name="sex">' . $opt(array('Male', 'Female'), $in['sex']) . '</select></details>';
+    }
+
+    /** The finger signature posted with the form as PNG bytes, or null when none was drawn. */
+    protected function _postedSignature($sig)
+    {
+        $png = $sig->decode((string) $this->getRequest()->getPost('signature'));
+        return ($png && $sig->hasInk($png)) ? $png : null;
     }
 
     /**
@@ -471,6 +482,7 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
                 . 'background:#fff url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2714%27 height=%2714%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%23475569%27 stroke-width=%272.5%27%3E%3Cpolyline points=%276 9 12 15 18 9%27/%3E%3C/svg%3E") no-repeat right 14px center}'
                 . 'select:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}'
                 . '.sect{font-size:15px;font-weight:700;margin:20px 0 0;padding-top:14px;border-top:1px solid #e2e8f0}'
+                . 'summary{font-size:15px;font-weight:700;cursor:pointer;padding:4px 0}summary:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}.sect .hint{font-weight:400}'
                 . 'input[readonly]{background:#f1f5f9;color:#334155;border-color:#cbd5e1}.hint{color:#475569;font-size:13px;margin:6px 0 0}'
                 . '.row{display:flex;gap:12px}.row>div{flex:1;min-width:0}'
                 . 'input:focus-visible,.btn:focus-visible,a:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}'

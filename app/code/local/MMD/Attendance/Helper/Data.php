@@ -1562,9 +1562,10 @@ class MMD_Attendance_Helper_Data extends Mage_Core_Helper_Abstract
     }
 
     /**
-     * Check the HRD Corp details from the MY check-in form. A field left blank is fine when it is
-     * already on file ($onFile, from hrdDetailsOnFile). NRIC: 12 digits for Malaysian / PR (MyKad /
-     * MyPR), stored as 900101-14-5678; passport number for Non-Malaysian.
+     * Check the HRD Corp details from the MY check-in form. Every field is optional (user rule
+     * 2026-12-03: name + email are the only required check-in fields); a value that IS given must be
+     * valid. NRIC: 12 digits for Malaysian / PR (MyKad / MyPR), stored as 900101-14-5678; passport
+     * number for Non-Malaysian (or any non-12-digit value when no citizenship is given or on file).
      * @return array(error message or '', the submitted values cleaned, blanks dropped)
      */
     public function validateHrdDetails(array $in, array $onFile = array())
@@ -1573,30 +1574,27 @@ class MMD_Attendance_Helper_Data extends Mage_Core_Helper_Abstract
         $cit  = trim((string) (isset($in['citizenship']) ? $in['citizenship'] : ''));
         $nric = strtoupper(preg_replace('/[\s\-\/]+/', '', (string) (isset($in['nric']) ? $in['nric'] : '')));
         $sex  = trim((string) (isset($in['sex']) ? $in['sex'] : ''));
-        $have = function ($k) use ($onFile) { return isset($onFile[$k]) && trim((string) $onFile[$k]) !== ''; };
 
-        if ($emp === '' ? !$have('employer') : (mb_strlen($emp) < 2 || mb_strlen($emp) > 200)) {
-            return array('Please enter the name of your employer (company).', array());
+        if ($emp !== '' && (mb_strlen($emp) < 2 || mb_strlen($emp) > 200)) {
+            return array('Please enter the name of your employer (company), or leave it blank.', array());
         }
-        if ($cit === '' ? !$have('citizenship') : !in_array($cit, $this->hrdCitizenships(), true)) {
-            return array('Please choose your citizenship.', array());
+        if ($cit !== '' && !in_array($cit, $this->hrdCitizenships(), true)) {
+            return array('Please choose your citizenship, or leave it blank.', array());
         }
-        $citFor = $cit !== '' ? $cit : (string) $onFile['citizenship'];
-        if ($nric === '') {
-            if (!$have('nric')) {
-                return array($citFor === 'Non-Malaysian' ? 'Please enter your passport number.' : 'Please enter your NRIC (MyKad) number.', array());
+        $citFor = $cit !== '' ? $cit : (isset($onFile['citizenship']) ? (string) $onFile['citizenship'] : '');
+        if ($nric !== '') {
+            if ($citFor === 'Non-Malaysian' || ($citFor === '' && !preg_match('/^\d{12}$/', $nric))) {
+                if (!preg_match('/^[A-Z0-9]{5,20}$/', $nric)) {
+                    return array('Please enter a valid NRIC or passport number, or leave it blank.', array());
+                }
+            } elseif (!preg_match('/^\d{12}$/', $nric)) {
+                return array('Please enter your 12-digit NRIC (MyKad) number, for example 900101-14-5678, or leave it blank.', array());
+            } else {
+                $nric = substr($nric, 0, 6) . '-' . substr($nric, 6, 2) . '-' . substr($nric, 8);
             }
-        } elseif ($citFor === 'Non-Malaysian') {
-            if (!preg_match('/^[A-Z0-9]{5,20}$/', $nric)) {
-                return array('Please enter a valid passport number (letters and digits only).', array());
-            }
-        } elseif (!preg_match('/^\d{12}$/', $nric)) {
-            return array('Please enter your 12-digit NRIC (MyKad) number, for example 900101-14-5678.', array());
-        } else {
-            $nric = substr($nric, 0, 6) . '-' . substr($nric, 6, 2) . '-' . substr($nric, 8);
         }
-        if ($sex === '' ? !$have('sex') : !in_array($sex, array('Male', 'Female'), true)) {
-            return array('Please choose your sex.', array());
+        if ($sex !== '' && !in_array($sex, array('Male', 'Female'), true)) {
+            return array('Please choose your sex, or leave it blank.', array());
         }
         return array('', array_filter(array('employer' => $emp, 'nric' => $nric, 'citizenship' => $cit, 'sex' => $sex), 'strlen'));
     }
