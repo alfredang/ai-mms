@@ -10,6 +10,7 @@ Grouped by topic. Pointers only — full content lives in the linked files.
 
 ## Admin UI / theme
 
+- [Class Meet link before delivery mode](feedback_lms_class_meet_over_mode.md): show a saved class room to both participant roles, including Physical; never inherit a course-wide room for an exact class.
 - [Read-only Class Details layout](feedback_readonly_class_details_layout.md): opt out of card collapsing, use full navigation for route CSS, retain list filters and verify mobile shell width.
 - [<button> as a card row needs text-align:left + inherit](feedback_button_as_card_needs_text_align_left.md) — UA button defaults center the label and override fonts; also force wrapping `<form>` to display:block when it carries width:100%
 - [Chrome icons need !important across the board](feedback_chrome_icons_need_important.md) — bare-glyph topbar icons lose to the generic admin button rule unless every visual property carries !important
