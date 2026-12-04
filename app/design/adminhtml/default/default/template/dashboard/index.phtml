@@ -5720,8 +5720,51 @@ $_dcfScopeLabel = '[' . strtoupper($_seoActiveCountry) . ' STORE]';
                 array($_selectedCourseId)
             ));
         } catch (Exception $_bpEx) { /* blog tables absent on a stripped DB */ }
+        // Article links added by URL (mmd_course_article_link, migration 1975):
+        // any article, e.g. a post on another partner site's blog.
+        $_articleLinks = array();
+        $_articleLinksOk = false;
+        try {
+            $_articleLinks = Mage::getSingleton('core/resource')->getConnection('core_read')->fetchAll(
+                "SELECT link_id, url, title, image_url FROM mmd_course_article_link
+                 WHERE product_id = ? ORDER BY position, link_id",
+                array($_selectedCourseId)
+            );
+            $_articleLinksOk = true;
+        } catch (Exception $_alEx) { /* table absent before migration 1975 */ }
         ?>
         <div class="dcf-tab-panel" data-tab="articles">
+            <?php if ($_articleLinksOk): ?>
+            <div class="dcf-mag">
+                <div class="dcf-mag-bar">Article Links</div>
+                <div class="dcf-mag-body">
+                    <input type="hidden" name="_article_links_loaded" value="1" />
+                    <div style="margin-bottom:10px;color:var(--t4, #94a3b8);font-size:13px;">
+                        Paste the URL of any article, for example a post on another Tertiary Courses site.
+                        On Save the title and picture are read from the page; type a title to use your own.
+                        Linked articles show first on the course page, under the Photo Gallery (3 at most).
+                    </div>
+                    <?php if (!empty($_articleLinks)): ?>
+                    <table class="mm-table" style="margin-bottom:12px;">
+                        <thead><tr><th>Article</th><th>URL</th><th class="center">Remove</th></tr></thead>
+                        <tbody>
+                        <?php foreach ($_articleLinks as $_al): ?>
+                        <tr>
+                            <td class="strong"><?php echo htmlspecialchars($_al['title']) ?></td>
+                            <td class="muted"><a href="<?php echo htmlspecialchars($_al['url']) ?>" target="_blank" rel="noopener"><?php echo htmlspecialchars($_al['url']) ?></a></td>
+                            <td class="center"><input type="checkbox" name="article_link_remove[]" value="<?php echo (int) $_al['link_id'] ?>" aria-label="Remove <?php echo htmlspecialchars($_al['title']) ?>" /></td>
+                        </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                    <?php endif; ?>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <input type="url" class="dcf-input" name="article_link_url" placeholder="https://www.tertiarycourses.com.my/blog/..." style="flex:2 1 320px;" />
+                        <input type="text" class="dcf-input" name="article_link_title" placeholder="Title (optional)" maxlength="255" style="flex:1 1 220px;" />
+                    </div>
+                </div>
+            </div>
+            <?php endif; ?>
             <div class="dcf-mag">
                 <div class="dcf-mag-bar">Related Articles</div>
                 <div class="dcf-mag-body">

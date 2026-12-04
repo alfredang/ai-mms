@@ -977,27 +977,46 @@ HTML;
 	// Renders a random sample of 3 published posts as thumbnail cards in
 	// the right column, directly under the Photo Gallery. Silent no-op if
 	// the table is absent or nothing is linked.
+	// Article links added by URL (mmd_course_article_link, e.g. a post on
+	// another partner site's blog) come first in admin order; this site's
+	// own linked posts fill the remaining slots at random.
 	$relatedArticlesHtml = '';
 	try {
 		$_raRead = Mage::getSingleton('core/resource')->getConnection('core_read');
-		$_raRows = $_raRead->fetchAll(
-			"SELECT p.title, p.url_key, p.hero_image_url
-			 FROM mmd_blog_post_product l
-			 INNER JOIN mmd_blog_post p ON p.post_id = l.post_id AND p.status = 1
-			 WHERE l.product_id = ?
-			 ORDER BY RAND()
-			 LIMIT 3",
-			array((int) $_product->getId())
-		);
+		$_raRows = array();
+		try {
+			$_raRows = $_raRead->fetchAll(
+				"SELECT title, url, image_url AS hero_image_url
+				 FROM mmd_course_article_link
+				 WHERE product_id = ?
+				 ORDER BY position, link_id
+				 LIMIT 3",
+				array((int) $_product->getId())
+			);
+		} catch (Exception $_raLinkEx) { /* table absent before migration 1975 */ }
+		if (count($_raRows) < 3) {
+			$_raRows = array_merge($_raRows, $_raRead->fetchAll(
+				"SELECT p.title, p.url_key, p.hero_image_url
+				 FROM mmd_blog_post_product l
+				 INNER JOIN mmd_blog_post p ON p.post_id = l.post_id AND p.status = 1
+				 WHERE l.product_id = ?
+				 ORDER BY RAND()
+				 LIMIT " . (3 - count($_raRows)),
+				array((int) $_product->getId())
+			));
+		}
 		if (!empty($_raRows)) {
+			$_raHost = parse_url(Mage::getBaseUrl(), PHP_URL_HOST);
 			$relatedArticlesHtml .= '<div class="box-collateral box-related-articles">';
 			$relatedArticlesHtml .= '<h3 class="section-title padding-right">' . $this->__('Related Articles') . '</h3>';
 			$relatedArticlesHtml .= '<ul class="related-articles-list">';
 			foreach ($_raRows as $_ra) {
-				$_raUrl   = $this->escapeHtml(Mage::getUrl('', array('_direct' => 'blog/' . $_ra['url_key'])));
+				$_raHref  = isset($_ra['url']) ? (string) $_ra['url'] : Mage::getUrl('', array('_direct' => 'blog/' . $_ra['url_key']));
+				$_raUrl   = $this->escapeHtml($_raHref);
+				$_raOff   = parse_url($_raHref, PHP_URL_HOST) !== $_raHost ? ' target="_blank" rel="noopener"' : '';
 				$_raTitle = $this->escapeHtml(html_entity_decode((string) $_ra['title'], ENT_QUOTES, 'UTF-8'));
 				$_raHero  = trim((string) $_ra['hero_image_url']);
-				$relatedArticlesHtml .= '<li class="related-article-item"><a href="' . $_raUrl . '">';
+				$relatedArticlesHtml .= '<li class="related-article-item"><a href="' . $_raUrl . '"' . $_raOff . '>';
 				if ($_raHero !== '') {
 					$relatedArticlesHtml .= '<img src="' . $this->escapeHtml($_raHero) . '" alt="' . $_raTitle . '" loading="lazy" />';
 				}

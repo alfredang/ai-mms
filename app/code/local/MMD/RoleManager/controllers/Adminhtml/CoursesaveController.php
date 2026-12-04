@@ -497,6 +497,35 @@ class MMD_RoleManager_Adminhtml_CoursesaveController extends Mage_Adminhtml_Cont
                 } catch (Exception $_artEx) { /* blog link table absent — skip silently */ }
             }
 
+            // === Article Links — articles added by URL (mmd_course_article_link,
+            //     migration 1975). Ticked rows are removed; a new URL is stored
+            //     with the headline + og:image read from the page once, here.
+            //     A URL on this site's own blog becomes a normal post link.
+            $_articleLinkWarning = '';
+            if ($req->getParam('_article_links_loaded')) {
+                try {
+                    $_alWrite = Mage::getSingleton('core/resource')->getConnection('core_write');
+                    $_alRemove = array_filter(array_map('intval', (array) $req->getParam('article_link_remove', array())));
+                    if ($_alRemove) {
+                        $_alWrite->delete('mmd_course_article_link', array(
+                            'product_id = ?' => (int) $courseId,
+                            'link_id IN (?)' => $_alRemove,
+                        ));
+                    }
+                    $_alUrl = trim((string) $req->getParam('article_link_url', ''));
+                    if ($_alUrl !== '') {
+                        $_alWarn = $this->_addCourseArticleLink(
+                            (int) $courseId, $_alUrl, trim((string) $req->getParam('article_link_title', ''))
+                        );
+                        if ($_alWarn !== '') {
+                            $_articleLinkWarning = ' Article link not added: ' . $_alWarn;
+                        }
+                    }
+                } catch (Exception $_alEx) {
+                    $_articleLinkWarning = ' Article link not saved: ' . $_alEx->getMessage();
+                }
+            }
+
             $product->save();
 
             // === Course Schedule tab — edit/remove existing custom_option values
@@ -833,8 +862,8 @@ class MMD_RoleManager_Adminhtml_CoursesaveController extends Mage_Adminhtml_Cont
             $dashboardUrl = Mage::helper('adminhtml')->getUrl('adminhtml/dashboard');
             $ajaxSave = (int) $req->getParam('ajax_save') === 1;
             Mage::getSingleton('adminhtml/session')->setData('dcf_course_save_notice', array(
-                'type' => 'success',
-                'message' => 'Course changes saved successfully.',
+                'type' => $_articleLinkWarning === '' ? 'success' : 'error',
+                'message' => 'Course changes saved successfully.' . $_articleLinkWarning,
             ));
 
             if ($ajaxSave) {
@@ -843,7 +872,7 @@ class MMD_RoleManager_Adminhtml_CoursesaveController extends Mage_Adminhtml_Cont
                     ->setHeader('Content-Type', 'application/json', true)
                     ->setBody(json_encode(array(
                         'success' => true,
-                        'message' => 'Course changes saved successfully.',
+                        'message' => 'Course changes saved successfully.' . $_articleLinkWarning,
                     )));
                 return;
             }
@@ -1123,6 +1152,89 @@ class MMD_RoleManager_Adminhtml_CoursesaveController extends Mage_Adminhtml_Cont
             $result['message'] = $e->getMessage();
         }
         $this->_sendJson($result);
+    }
+
+    /**
+     * Related Articles by URL: link $url to the course. Returns '' on success,
+     * else a short reason for the admin. A post on this site's own blog is
+     * linked through mmd_blog_post_product; any other article is stored in
+     * mmd_course_article_link with the title/picture read from its page.
+     */
+    protected function _addCourseArticleLink($productId, $url, $title)
+    {
+        $parts = parse_url($url);
+        if (!$parts || !in_array(strtolower((string) @$parts['scheme']), array('http', 'https'), true)
+            || empty($parts['host']) || strlen($url) > 500) {
+            return 'enter a full http(s) URL.';
+        }
+        $res   = Mage::getSingleton('core/resource');
+        $write = $res->getConnection('core_write');
+
+        $ownHost = parse_url(Mage::app()->getStore(Mage::app()->getDefaultStoreView()->getId())->getBaseUrl(), PHP_URL_HOST);
+        if (strcasecmp($parts['host'], (string) $ownHost) === 0
+            && preg_match('#^/blog/([a-z0-9-]+)/?$#i', (string) @$parts['path'], $m)) {
+            $postId = (int) $write->fetchOne('SELECT post_id FROM mmd_blog_post WHERE url_key = ?', array($m[1]));
+            if ($postId > 0) {
+                $write->query('INSERT IGNORE INTO mmd_blog_post_product (post_id, product_id) VALUES (?, ?)', array($postId, $productId));
+                return '';
+            }
+        }
+
+        $meta = $this->_readArticleMeta($url);
+        if ($title === '') {
+            $title = $meta['title'];
+        }
+        if ($title === '') {
+            return 'could not read a title from that page; type one in the Title box.';
+        }
+        $write->query(
+            'INSERT INTO mmd_course_article_link (product_id, url, title, image_url, position)
+             SELECT ?, ?, ?, ?, COALESCE(MAX(position) + 1, 0) FROM mmd_course_article_link WHERE product_id = ?
+             ON DUPLICATE KEY UPDATE title = VALUES(title), image_url = VALUES(image_url)',
+            array($productId, $url, mb_substr($title, 0, 255), $meta['image'] !== '' ? $meta['image'] : null, $productId)
+        );
+        return '';
+    }
+
+    /** Headline (JSON-LD > h1 > og:title > title) and og:image of a page. */
+    protected function _readArticleMeta($url)
+    {
+        $out = array('title' => '', 'image' => '');
+        $ch = curl_init($url);
+        curl_setopt_array($ch, array(
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS      => 3,
+            CURLOPT_TIMEOUT        => 10,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_USERAGENT      => 'Mozilla/5.0 (compatible; TertiaryArticleLink/1.0)',
+        ));
+        $html = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if (!is_string($html) || $code !== 200) {
+            return $out;
+        }
+        $clean = function ($s) {
+            return trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags((string) $s), ENT_QUOTES, 'UTF-8')));
+        };
+        if (preg_match('/"headline"\s*:\s*"((?:[^"\\\\]|\\\\.)*)"/', $html, $m)) {
+            $out['title'] = $clean(json_decode('"' . $m[1] . '"'));
+        }
+        if ($out['title'] === '' && preg_match('#<h1[^>]*>(.*?)</h1>#is', $html, $m)) {
+            $out['title'] = $clean($m[1]);
+        }
+        if ($out['title'] === '' && preg_match('#<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']*)#i', $html, $m)) {
+            $out['title'] = $clean($m[1]);
+        }
+        if ($out['title'] === '' && preg_match('#<title[^>]*>(.*?)</title>#is', $html, $m)) {
+            $out['title'] = $clean($m[1]);
+        }
+        if (preg_match('#<meta[^>]+property=["\']og:image["\'][^>]+content=["\'](https?://[^"\']+)#i', $html, $m)) {
+            $out['image'] = html_entity_decode($m[1], ENT_QUOTES, 'UTF-8');
+        }
+        return $out;
     }
 
     protected function _sendJson(array $data)
