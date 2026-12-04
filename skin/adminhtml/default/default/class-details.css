@@ -1,0 +1,20 @@
+.mms-class-details { max-width: 1280px; margin: 0 auto; }
+.mms-class-details .content-buttons-placeholder { margin-left: auto; }
+.mms-class-details .lcd-section { margin: 0 0 14px; padding: 18px; border: 1px solid var(--b1); border-radius: 8px; background: var(--d3); }
+.mms-class-details .lcd-section-title { margin: 0 0 14px; color: var(--t1); }
+.mms-class-caption { color: var(--t4); margin: 0 0 14px; overflow-wrap: anywhere; }
+.mms-class-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 24px; margin: 0 0 10px; }
+.mms-class-fields > div { min-width: 0; }
+.mms-class-fields dt { color: var(--t4); margin: 0 0 4px; }
+.mms-class-fields dd { color: var(--t1); margin: 0; overflow-wrap: anywhere; }
+.mms-class-fields .mms-class-wide { grid-column: 1 / -1; }
+.mms-class-details a { overflow-wrap: anywhere; }
+.mms-class-link-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
+.mms-class-table { overflow-x: auto; }
+.mms-class-details .mm-table { width: 100%; min-width: 520px; }
+.mms-class-details .mm-table td.wrap { overflow-wrap: anywhere; }
+.mms-class-details :focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+@media (max-width: 640px) {
+    .mms-class-fields { grid-template-columns: minmax(0, 1fr); }
+    .mms-class-details .lcd-section { padding: 14px; }
+}

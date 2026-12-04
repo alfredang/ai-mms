@@ -1,0 +1,147 @@
+<?php
+/** @var MMD_RoleManager_Block_Adminhtml_ClassDetails $this */
+$details = $this->getDetails();
+$run = $details['run'];
+$classId = $run['class_id'] ?: $run['run_id'];
+$link = (string) ($run['virtual_link'] ?? '');
+$host = strtolower((string) parse_url($link, PHP_URL_HOST));
+$provider = $link === '' ? '' : ($host === 'meet.google.com' ? 'Google Meet'
+    : (preg_match('/(^|\.)zoom\.us$/', $host) ? 'Zoom' : (strpos($host, 'teams.') === 0 ? 'Microsoft Teams' : 'Virtual meeting')));
+$groups = array(
+    'Basic Class Information' => array('Class ID' => $classId, 'Course Title' => $run['course_title'],
+        'Course Code' => $run['course_code'], 'Country' => $details['country'], 'Site / Store' => $details['website']),
+    'Class Status & Type' => array('Class Status' => $run['class_status'], 'Class Type' => $this->modeLabel($run['mode_of_training']),
+        'Venue' => trim(implode(' ', array_filter(array($run['venue_block'], $run['venue_street'], $run['venue_building'],
+            $run['venue_floor'] ? '#' . $run['venue_floor'] . ($run['venue_unit'] ? '-' . $run['venue_unit'] : '') : '', $run['postal_code'])))),
+        'Room' => $run['room'], 'Course Vacancy' => array('A' => 'Available', 'L' => 'Limited', 'F' => 'Full')[$run['vacancy']] ?? $run['vacancy'],
+        'Admin Email' => $run['admin_email']),
+);
+$renderLink = function ($url) {
+    if ($this->safeUrl($url)) {
+        echo '<a href="' . $this->escapeHtml($url) . '" target="_blank" rel="noopener noreferrer">' . $this->escapeHtml($url) . '</a>';
+    } else {
+        echo $this->displayValue($url);
+    }
+};
+?>
+<div class="mms-class-details">
+    <div class="content-header">
+        <h3><?php echo $this->__('Class Details'); ?></h3>
+        <div class="content-buttons-placeholder"><div class="content-buttons"><?php echo $this->getButtonsHtml(); ?></div></div>
+    </div>
+    <p class="mms-class-caption"><?php echo $this->displayValue($classId); ?> &middot; <?php echo $this->displayValue($run['course_title']); ?></p>
+    <?php foreach ($groups as $title => $fields): ?>
+    <section class="lcd-section" data-lcd-collapsible="static" aria-label="<?php echo $this->escapeHtml($this->__($title)); ?>">
+        <div class="lcd-section-title" role="heading" aria-level="2"><?php echo $this->__($title); ?></div>
+        <dl class="mms-class-fields">
+            <?php foreach ($fields as $label => $value): ?>
+            <div><dt><?php echo $this->__($label); ?></dt><dd><?php echo $this->displayValue($value); ?></dd></div>
+            <?php endforeach; ?>
+        </dl>
+    </section>
+    <?php endforeach; ?>
+    <section class="lcd-section" data-lcd-collapsible="static" aria-label="<?php echo $this->__('Schedule / Sessions'); ?>">
+        <div class="lcd-section-title" role="heading" aria-level="2"><?php echo $this->__('Schedule / Sessions'); ?></div>
+        <dl class="mms-class-fields">
+            <?php foreach (array('Start Date' => 'course_start_date', 'End Date' => 'course_end_date',
+                'Registration Opens' => 'reg_open_date', 'Registration Closes' => 'reg_close_date') as $label => $field): ?>
+            <div><dt><?php echo $this->__($label); ?></dt><dd><?php echo $this->displayDate($run[$field] ?? null); ?></dd></div>
+            <?php endforeach; ?>
+            <div><dt><?php echo $this->__('Start Time'); ?></dt><dd><?php echo $this->displayValue($run['course_start_time'] ?? ''); ?></dd></div>
+            <div><dt><?php echo $this->__('End Time'); ?></dt><dd><?php echo $this->displayValue($run['course_end_time'] ?? ''); ?></dd></div>
+            <div><dt><?php echo $this->__('Recorded Session Count'); ?></dt><dd><?php echo $this->displayValue($run['num_sessions'] ?? ''); ?></dd></div>
+        </dl>
+        <?php if ($details['sessions']): ?>
+        <div class="mms-class-table"><table class="mm-table"><thead><tr>
+            <?php foreach (array('Date', 'End Date', 'Start', 'End', 'Type', 'Venue', 'Meeting Link') as $label): ?><th scope="col"><?php echo $this->__($label); ?></th><?php endforeach; ?>
+        </tr></thead><tbody>
+            <?php foreach ($details['sessions'] as $session): ?>
+            <tr><td><?php echo $this->displayDate($session['date']); ?></td><td><?php echo $this->displayDate($session['end_date'] ?? $session['date']); ?></td>
+                <td><?php echo $this->displayValue($session['start_time']); ?></td><td><?php echo $this->displayValue($session['end_time']); ?></td>
+                <td><?php echo $this->displayValue($session['delivery_mode'] ?? $this->modeLabel($session['mode'] ?? 0)); ?></td><td class="wrap"><?php echo $this->displayValue($session['venue'] ?? ''); ?></td>
+                <td class="wrap"><?php $renderLink($session['virtual_link'] ?? ''); ?></td></tr>
+            <?php endforeach; ?>
+        </tbody></table></div>
+        <?php endif; ?>
+    </section>
+    <section class="lcd-section" data-lcd-collapsible="static" aria-label="<?php echo $this->__('Virtual Meeting'); ?>">
+        <div class="lcd-section-title" role="heading" aria-level="2"><?php echo $this->__('Virtual Meeting'); ?></div>
+        <dl class="mms-class-fields"><div><dt><?php echo $this->__('Provider'); ?></dt><dd><?php echo $this->displayValue($provider); ?></dd></div>
+            <div class="mms-class-wide"><dt><?php echo $this->__('Class Meeting Link'); ?></dt><dd>
+                <?php if ($this->safeUrl($link)): ?>
+                <a id="mms-class-meeting-link" href="<?php echo $this->escapeHtml($link); ?>" target="_blank" rel="noopener noreferrer"><?php echo $this->escapeHtml($link); ?></a>
+                <div class="mms-class-link-actions"><a class="mm-btn mm-btn-sm" href="<?php echo $this->escapeHtml($link); ?>" target="_blank" rel="noopener noreferrer"><?php echo $this->__('Open'); ?></a>
+                    <button type="button" id="mms-class-copy" class="mm-btn mm-btn-sm"><?php echo $this->__('Copy link'); ?></button><span id="mms-class-copy-status" role="status" aria-live="polite"></span></div>
+                <?php else: ?><?php echo $this->displayValue($link); ?><?php endif; ?>
+            </dd></div>
+        </dl>
+    </section>
+    <section class="lcd-section" data-lcd-collapsible="static" aria-label="<?php echo $this->__('Google Calendar'); ?>">
+        <div class="lcd-section-title" role="heading" aria-level="2"><?php echo $this->__('Google Calendar'); ?></div>
+        <?php if (!$details['calendar']): ?><p>&mdash;</p><?php endif; ?>
+        <?php foreach ($details['calendar'] as $event): ?>
+        <dl class="mms-class-fields"><div><dt><?php echo $this->__('Calendar'); ?></dt><dd><?php echo $this->displayValue($event['calendar_id']); ?></dd></div>
+            <div><dt><?php echo $this->__('Event Reference'); ?></dt><dd><?php echo $this->displayValue($event['event_id']); ?></dd></div></dl>
+        <?php if ($this->calendarUrl($event)): ?><a class="mm-btn mm-btn-sm" href="<?php echo $this->escapeHtml($this->calendarUrl($event)); ?>" target="_blank" rel="noopener noreferrer"><?php echo $this->__('Open in Google Calendar'); ?></a><?php endif; ?>
+        <?php endforeach; ?>
+    </section>
+    <section class="lcd-section" data-lcd-collapsible="static" aria-label="<?php echo $this->__('Trainers'); ?>">
+        <div class="lcd-section-title" role="heading" aria-level="2"><?php echo $this->__('Trainers'); ?></div>
+        <div class="mms-class-table"><table class="mm-table"><thead><tr><th scope="col"><?php echo $this->__('Name'); ?></th><th scope="col"><?php echo $this->__('Email'); ?></th><th scope="col"><?php echo $this->__('Telephone'); ?></th></tr></thead><tbody>
+            <?php foreach ($details['trainers'] as $trainer): ?><tr><td><?php echo $this->displayValue($trainer['name']); ?></td><td class="wrap"><?php echo $this->displayValue($trainer['email']); ?></td><td><?php echo $this->displayValue($trainer['tel']); ?></td></tr><?php endforeach; ?>
+            <?php if (!$details['trainers']): ?><tr><td colspan="3" class="mm-table-empty">&mdash;</td></tr><?php endif; ?>
+        </tbody></table></div>
+        <?php if ($details['invitations']): ?>
+        <h4><?php echo $this->__('Recorded Invitations'); ?></h4>
+        <div class="mms-class-table"><table class="mm-table"><thead><tr><?php foreach (array('Trainer', 'Email', 'Status', 'Sent', 'Responded') as $label): ?><th scope="col"><?php echo $this->__($label); ?></th><?php endforeach; ?></tr></thead><tbody>
+            <?php foreach ($details['invitations'] as $invitation): ?><tr><?php foreach (array('trainer_name', 'trainer_email', 'status', 'sent_at', 'responded_at') as $field): ?><td class="wrap"><?php echo $this->displayValue($invitation[$field]); ?></td><?php endforeach; ?></tr><?php endforeach; ?>
+        </tbody></table></div>
+        <?php endif; ?>
+    </section>
+    <section class="lcd-section" data-lcd-collapsible="static" aria-label="<?php echo $this->__('Learners'); ?>">
+        <div class="lcd-section-title" role="heading" aria-level="2"><?php echo $this->__('Learners'); ?> (<?php echo count($details['learners']); ?>)</div>
+        <div class="mms-class-table"><table class="mm-table"><thead><tr><?php foreach (array('Name', 'Email', 'MMS Roster Status', 'Added') as $label): ?><th scope="col"><?php echo $this->__($label); ?></th><?php endforeach; ?></tr></thead><tbody>
+            <?php foreach ($details['learners'] as $learner): ?><tr><td><?php echo $this->displayValue($learner['learner_name']); ?></td><td class="wrap"><?php echo $this->displayValue($learner['learner_email']); ?></td><td><?php echo $this->__('Enrolled'); ?></td><td><?php echo $this->displayValue($learner['created_at']); ?></td></tr><?php endforeach; ?>
+            <?php if (!$details['learners']): ?><tr><td colspan="4" class="mm-table-empty">&mdash;</td></tr><?php endif; ?>
+        </tbody></table></div>
+    </section>
+    <section class="lcd-section" data-lcd-collapsible="static" aria-label="<?php echo $this->__('Course Resources'); ?>">
+        <div class="lcd-section-title" role="heading" aria-level="2"><?php echo $this->__('Course Resources'); ?></div>
+        <dl class="mms-class-fields">
+            <?php foreach ($details['resources'] as $item): ?><div><dt><?php echo $this->__($item['label']); ?></dt><dd><?php $renderLink($item['url']); ?></dd></div><?php endforeach; ?>
+        </dl>
+        <?php if (!$details['resources']): ?><p>&mdash;</p><?php endif; ?>
+    </section>
+</div>
+<script>
+(function () {
+    // The existing mobile header wraps; keep the information below its actual height.
+    var topbar = document.querySelector('.admin-topbar');
+    if (topbar) {
+        var sizeHeader = function () {
+            document.documentElement.style.setProperty('--mms-class-header-height', topbar.getBoundingClientRect().height + 'px');
+        };
+        sizeHeader();
+        if (window.ResizeObserver) new ResizeObserver(sizeHeader).observe(topbar);
+        else window.addEventListener('resize', sizeHeader);
+    }
+    var button = document.getElementById('mms-class-copy');
+    if (!button) return;
+    button.addEventListener('click', function () {
+        var link = document.getElementById('mms-class-meeting-link');
+        var status = document.getElementById('mms-class-copy-status');
+        if (!navigator.clipboard || !navigator.clipboard.writeText) {
+            var selection = window.getSelection();
+            var range = document.createRange(); range.selectNodeContents(link);
+            selection.removeAllRanges(); selection.addRange(range);
+            status.textContent = <?php echo Mage::helper('core')->jsonEncode($this->__('Link selected. Copy using your browser.')); ?>;
+            return;
+        }
+        navigator.clipboard.writeText(link.textContent).then(function () {
+            status.textContent = <?php echo Mage::helper('core')->jsonEncode($this->__('Link copied.')); ?>;
+        }, function () {
+            status.textContent = <?php echo Mage::helper('core')->jsonEncode($this->__('Select the link and copy using your browser.')); ?>;
+        });
+    });
+})();
+</script>

@@ -17,6 +17,25 @@
  */
 class MMD_RoleManager_Adminhtml_ClassesController extends Mage_Adminhtml_Controller_Action
 {
+    public function viewAction()
+    {
+        $this->getResponse()->setHeader('Cache-Control', 'private, no-store', true);
+        $runId = (string) $this->getRequest()->getParam('run_id', '');
+        $details = preg_match('/^[1-9][0-9]*$/D', $runId)
+            ? Mage::getModel('mmd_rolemanager/classDetails')->loadDetails((int) $runId) : null;
+        if (!$details) {
+            $this->getResponse()->setHttpResponseCode(404)->setBody($this->__('Class not found.'));
+            return;
+        }
+        $this->loadLayout();
+        $this->_setActiveMenu('catalog');
+        $this->_title($this->__('Class Details'));
+        $this->getLayout()->getBlock('head')->addCss('class-details.css');
+        $block = $this->getLayout()->createBlock('mmd_rolemanager/adminhtml_classDetails')->setDetails($details);
+        $this->getLayout()->getBlock('content')->append($block);
+        $this->renderLayout();
+    }
+
     public function indexAction()
     {
         $bucket = (string) $this->getRequest()->getParam('bucket', 'all');

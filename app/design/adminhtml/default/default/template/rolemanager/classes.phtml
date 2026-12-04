@@ -341,7 +341,7 @@ $assignBase = Mage::helper('adminhtml')->getUrl('adminhtml/dashboard', array('_q
                 data-title="<?php echo strtolower(htmlspecialchars($r['course_title'])) ?>"
                 data-state="<?php echo $state ?>">
                 <td><span class="rm-name" style="font-variant-numeric:tabular-nums"><?php echo htmlspecialchars($classId) ?></span></td>
-                <td><span class="rm-name"><?php echo htmlspecialchars($r['course_title']) ?></span></td>
+                <td><a class="rm-name mms-class-details-link" data-no-pjax href="<?php echo $this->escapeHtml($this->getUrl('adminhtml/classes/view', array('run_id' => (int) $r['run_id'], 'bucket' => $_bucket, '_query' => array('page' => $_curPage)))); ?>"><?php echo htmlspecialchars($r['course_title']) ?></a></td>
                 <td><span class="rm-email" style="font-variant-numeric:tabular-nums"><?php echo htmlspecialchars($r['course_sku']) ?></span></td>
                 <td><span class="rm-email" style="font-variant-numeric:tabular-nums"><?php echo $startStr ?></span></td>
                 <td><span class="rm-email" style="font-variant-numeric:tabular-nums"><?php echo $endStr ?></span></td>
@@ -372,6 +372,7 @@ $assignBase = Mage::helper('adminhtml')->getUrl('adminhtml/dashboard', array('_q
                 <td><span class="rm-email" style="font-size:11px;"><?php echo !empty($r['created_by']) ? htmlspecialchars($r['created_by']) : '<span style="color:var(--t5, #475569)">—</span>' ?></span></td>
                 <td>
                     <div class="rm-actions">
+                        <a class="mm-btn mm-btn-sm mms-class-details-link" data-no-pjax href="<?php echo $this->escapeHtml($this->getUrl('adminhtml/classes/view', array('run_id' => (int) $r['run_id'], 'bucket' => $_bucket, '_query' => array('page' => $_curPage)))); ?>" title="<?php echo $this->__('View Class Details'); ?>"><?php echo $this->__('Details'); ?></a>
                         <a href="<?php echo htmlspecialchars($editUrl) ?>" class="rm-icon rm-icon-edit" title="View roster" aria-label="View roster">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                         </a>
@@ -499,6 +500,16 @@ var CLS_SEND_INVITE_URL  = '<?php echo $this->jsQuoteEscape($_sendInviteUrl) ?>'
 var CLS_UPDATE_FLAGS_URL = '<?php echo $this->jsQuoteEscape($_updateFlagsUrl) ?>';
 var CLS_AUTO_INV_URL     = '<?php echo $this->jsQuoteEscape($_autoInviteUrl) ?>';
 var CLS_WINDOW_URL       = '<?php echo $this->jsQuoteEscape($_autoWindowUrl) ?>';
+
+// Carry the current page's client-side filters into the read-only details link.
+document.querySelectorAll('a.mms-class-details-link').forEach(function (link) {
+    link.addEventListener('click', function () {
+        var url = new URL(link.href, window.location.href);
+        url.searchParams.set('class_search', (document.getElementById('rm-search').value || '').slice(0, 255));
+        url.searchParams.set('class_state', document.getElementById('rm-state-filter').value || '');
+        link.href = url.toString();
+    });
+});
 
 // Save the auto-invite look-ahead window (days). Shares the spinner/result UI.
 function autoInvWindowSet(inp) {
@@ -688,6 +699,14 @@ function rmFilter() {
 // ignores autocomplete=off on username-shaped fields); re-check twice
 // because autofill can land after DOM ready.
 (function() {
+    var initialSearch = <?php echo Mage::helper('core')->jsonEncode(substr((string) Mage::app()->getRequest()->getParam('class_search', ''), 0, 255)); ?>;
+    var initialState = <?php echo Mage::helper('core')->jsonEncode((string) Mage::app()->getRequest()->getParam('class_state', '')); ?>;
+    if (initialSearch || initialState) {
+        document.getElementById('rm-search').value = initialSearch;
+        document.getElementById('rm-state-filter').value = initialState;
+        rmFilter();
+        return;
+    }
     function rmClearAutofill() {
         var s = document.getElementById('rm-search');
         if (s && s.value !== '') { s.value = ''; rmFilter(); }

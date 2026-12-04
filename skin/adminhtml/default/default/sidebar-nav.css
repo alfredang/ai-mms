@@ -4895,6 +4895,20 @@ body .admin-main .main-col { padding-left: 0 !important; margin-left: 0 !importa
 body .admin-main .main-col-inner { padding-left: 0 !important; }
 body .admin-main #anchor-content { padding-left: 0 !important; }
 
+/* The read-only class page uses the full phone viewport after the sidebar hides. */
+@media (max-width: 768px) {
+    body.adminhtml-classes-view .admin-main {
+        margin-left: 0 !important;
+        max-width: 100% !important;
+        padding-left: 12px !important;
+        padding-top: var(--mms-class-header-height, 56px) !important;
+    }
+    body.adminhtml-classes-view .content-header {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+}
+
 /* === New / Edit Customer → Addresses tab ===
    boxes.css §1190 paints the "Add New Address" placeholder card and
    each saved-address `<li>` with a light-gray GIF stripe pattern
