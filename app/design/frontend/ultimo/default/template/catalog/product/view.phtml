@@ -743,23 +743,30 @@
 	}
 	unset($_fgExtracted);
 
-	// (6b) Funding Validity — renders as its own card right after the funding
-	// card(s). A per-course cms/block override wins (legacy CASL
-	// re-registrations); otherwise every WSQ course (TGS- SKU) builds the card
-	// from the Funding Validity Start/End Date attributes (news_from_date /
-	// news_to_date, repurposed + seeded from the SSG TPG master list by
-	// migrations 875/876). Partner sites carry no TGS- SKUs, so this is
-	// SG-only by construction.
+	// (6b) Funding Validity — Singapore TGS courses follow the support period
+	// synchronized from TMS, the same source used by isFundingExpired(). Old
+	// CMS text / catalogue dates are fallbacks only, not renewal overrides.
 	$_fundingValidityHtml = $_courseSectionHtml('funding_validity');
-	if ($_fundingValidityHtml === '' && stripos((string)$_product->getSku(), 'TGS-') === 0) {
-		$_fvStartTs = $_product->getData('news_from_date') ? strtotime($_product->getData('news_from_date')) : 0;
-		$_fvEndTs   = $_product->getData('news_to_date')   ? strtotime($_product->getData('news_to_date'))   : 0;
-		if ($_fvStartTs && $_fvEndTs) {
-			$_fundingValidityHtml = '<p>Funding for this course is valid from <strong>' . date('j M Y', $_fvStartTs)
-				. '</strong> to <strong>' . date('j M Y', $_fvEndTs)
-				. '</strong>. Register and complete the course within this period to qualify for funding support.</p>';
+	if (stripos((string)$_product->getSku(), 'TGS-') === 0) {
+		$_fvTms = Mage::app()->getStore()->getCode() === 'singapore'
+			? Mage::helper('courses')->getCourseAvailability($_product) : null;
+		$_fvTmsEndTs = !empty($_fvTms['support_to']) && $_fvTms['support_to'] !== '0000-00-00'
+			? strtotime($_fvTms['support_to']) : 0;
+		$_fvStart = $_fvTmsEndTs ? ($_fvTms['support_from'] ?? null) : $_product->getData('news_from_date');
+		$_fvEnd = $_fvTmsEndTs ? $_fvTms['support_to'] : $_product->getData('news_to_date');
+		$_fvStartTs = $_fvStart && $_fvStart !== '0000-00-00' ? strtotime($_fvStart) : 0;
+		$_fvEndTs = $_fvEnd ? strtotime($_fvEnd) : 0;
+		if ($_fvTmsEndTs || $_fundingValidityHtml === '') {
+			if ($_fvStartTs && $_fvEndTs) {
+				$_fundingValidityHtml = '<p>Funding for this course is valid from <strong>' . date('j M Y', $_fvStartTs)
+					. '</strong> to <strong>' . date('j M Y', $_fvEndTs)
+					. '</strong>. Register and complete the course within this period to qualify for funding support.</p>';
+			} elseif ($_fvTmsEndTs) {
+				$_fundingValidityHtml = '<p>Funding for this course is valid until <strong>' . date('j M Y', $_fvTmsEndTs)
+					. '</strong>. Register and complete the course by this date to qualify for funding support.</p>';
+			}
 		}
-		unset($_fvStartTs, $_fvEndTs);
+		unset($_fvTms, $_fvTmsEndTs, $_fvStart, $_fvEnd, $_fvStartTs, $_fvEndTs);
 	}
 
 	//Rich snippets

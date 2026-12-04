@@ -74,3 +74,4 @@ Grouped by topic. Pointers only — full content lives in the linked files.
 ## External references
 
 - [Magento.md — site customization playbook](../../../../../projects/tertiary/ai-mms/Magento.md) — repo-root field notebook on the non-obvious parts of this OpenMage install
+- [Funding validity follows TMS](../storefront-funding-validity.md) - Singapore TGS storefront dates must prefer synchronized support dates over stale CMS and catalogue values.

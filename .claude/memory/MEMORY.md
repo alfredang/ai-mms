@@ -19,3 +19,4 @@
 - [EAV multiselect needs source_model](feedback_eav_multiselect_source_model.md) — set source_model='eav/entity_attribute_source_table' or getSource() throws and admin dropdown is empty
 - ["Edit Course" page is NOT standard product-edit](feedback_dcf_editor_not_standard_product_edit.md) — dcf editor in dashboard/index.phtml hand-renders fields; EAV migration alone won't surface them
 - [Magento.md — site customization playbook](../../Magento.md) — repo-root field notebook on the non-obvious parts of this OpenMage install
+- [Funding validity follows TMS](../../docs/storefront-funding-validity.md) - Singapore TGS storefront dates must prefer synchronized support dates over stale CMS and catalogue values.
