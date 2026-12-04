@@ -166,14 +166,14 @@ class MMD_Courses_Model_TmsRegistrationFeed
         else $select->where('('.$changed.' > '.$read->quote($modified).' OR ('.$changed.' = '.$read->quote($modified).' AND i.item_id > '.(int)$after['itemId'].'))')
             ->where($changed.' <= ?',$through)->order(new Zend_Db_Expr($changed.' ASC'))->order('i.item_id ASC');
         $select->limit($limit+1);$rows=$read->fetchAll($select);$more=count($rows)>$limit;if ($more) array_pop($rows);
-        $receipts=array();foreach ($rows as $row) $receipts[]=$this->receipt($read,$row,$target);
+        $receipts=array();foreach ($rows as $row) $receipts[]=$this->receipt($read,$row,$target,($input['purpose']??'')==='calendar');
         $last=$rows?end($rows):null;
         return array('schemaVersion'=>1,'mode'=>'feed','target'=>$target,'scan'=>$scan,'through'=>$through,'throughItemId'=>$throughItem,
             'complete'=>true,'hasMore'=>$more,'next'=>$last?array('modifiedAt'=>$last['modified_at'],'itemId'=>(int)$last['item_id']):$after,
             'receipts'=>$receipts,'capturedAt'=>gmdate('Y-m-d\TH:i:s\Z'))+($observation!==null?array('observationId'=>$observation):array());
     }
 
-    private function receipt($read,array $row,array $target)
+    private function receipt($read,array $row,array $target,$calendarPurpose=false)
     {
         $resource=Mage::getSingleton('core/resource');$issues=array();
         $currentAssignment=null;
@@ -201,7 +201,7 @@ class MMD_Courses_Model_TmsRegistrationFeed
         $dates=$this->dates($parser,$labels['Course Date']??'');$times=$this->singleTimeSpan($labels['Course Time']??'');
         if (!$dates) $issues[]='course_dates_missing_or_unreadable';
         if (!$times) $issues[]='course_times_missing_or_unreadable';
-        $quantity=(float)$row['qty_ordered'];if ($quantity!==1.0) $issues[]='individual_learner_identity_required';
+        $quantity=(float)$row['qty_ordered'];if ($quantity!==1.0) $issues[]=$calendarPurpose?'group_booking_address_used':'individual_learner_identity_required';
         $email=strtolower(trim((string)$row['customer_email']));
         $nativeProof=null;
         if (preg_match('/^C[A-Z0-9-]+$/D',$row['sku']) && $quantity===1.0 && $dates && $times
@@ -286,7 +286,7 @@ class MMD_Courses_Model_TmsRegistrationFeed
             'productId'=>(int)$row['product_id'],'courseCode'=>(string)$row['sku'],'courseTitle'=>(string)$row['name'],
             'sourceStatus'=>$cancelled?'Cancelled':'Received','paymentStatus'=>$payment,'emailSent'=>(bool)$row['email_sent'],
             'startDate'=>$dates?$dates[0]:null,'endDate'=>$dates?$dates[1]:null,'externalRunId'=>$runId,'sessions'=>$sessions,
-            'person'=>array('email'=>$quantity===1.0?$email:null,'name'=>trim($row['customer_firstname'].' '.$row['customer_lastname']),
+            'person'=>array('email'=>$quantity===1.0 || $calendarPurpose?$email:null,'name'=>trim($row['customer_firstname'].' '.$row['customer_lastname']),
                 'phone'=>$billing?(string)$billing['telephone']:null),
             'orderDetails'=>$billing?array('firstname'=>(string)$billing['firstname'],'lastname'=>(string)$billing['lastname'],
                 'telephone'=>(string)$billing['telephone'],'billing_street'=>(string)$billing['street'],'billing_city'=>(string)$billing['city'],

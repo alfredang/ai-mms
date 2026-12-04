@@ -2,6 +2,13 @@
 
 Guidance for Codex when working in this repository.
 
+Calendar application invitations (user rule, 3 December 2026): Calendar-purpose
+registration feed reads must expose the supplied booking email even for group
+quantities. TMS creates/reuses the course event and invites that address, leaving
+mode/schedule/enrichment discrepancies for human rectification. Preserve the
+individual-only email contract for non-Calendar consumers. This read-only feed
+must not write sales, enrolments or trigger business emails.
+
 ## Behavioral Guidelines
 
 Four core principles for reducing coding mistakes (adapted from

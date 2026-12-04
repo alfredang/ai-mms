@@ -60,7 +60,7 @@ $db->query('CREATE TABLE IF NOT EXISTS course_learner_excludes(product_id int,le
 foreach(array('sales_flat_order_item','sales_flat_order_address','sales_flat_order','course_runs','course_learner_excludes') as $table)$db->query('DELETE FROM '.$table);
 $db->insert('sales_flat_order',array('entity_id'=>1,'increment_id'=>'SG-FIXTURE-1','store_id'=>1,'status'=>'pending','state'=>'new','customer_email'=>'synthetic@example.test','customer_firstname'=>'Synthetic','customer_lastname'=>'Learner','grand_total'=>100,'total_paid'=>0,'total_due'=>100,'total_refunded'=>0,'email_sent'=>1,'created_at'=>'2026-12-01 00:00:00','updated_at'=>'2026-12-01 00:00:00'));
 $options=array('options'=>array(array('label'=>'Course Date','value'=>'9 Dec 2026'),array('label'=>'Course Time','value'=>'10am - 4:30pm'),array('label'=>'Mode of Training','value'=>'Physical'),array('label'=>'Venue','value'=>'Fixture Room')));
-foreach(array(1=>'C1097',2=>'TGS-2023036653',3=>'P123',4=>'K456') as $id=>$sku)$db->insert('sales_flat_order_item',array('item_id'=>$id,'order_id'=>1,'product_id'=>100+$id,'sku'=>$sku,'name'=>'Synthetic Course '.$id,'qty_ordered'=>1,'qty_canceled'=>0,'product_options'=>serialize($options),'parent_item_id'=>null,'created_at'=>'2026-12-01 00:00:00','updated_at'=>'2026-12-01 00:00:00'));
+foreach(array(1=>'C1097',2=>'TGS-2023036653',3=>'P123',4=>'K456') as $id=>$sku)$db->insert('sales_flat_order_item',array('item_id'=>$id,'order_id'=>1,'product_id'=>100+$id,'sku'=>$sku,'name'=>$id===1?'Power Query':($id===2?'Synthetic Funded Course':'Synthetic Course '.$id),'qty_ordered'=>1,'qty_canceled'=>0,'product_options'=>serialize($options),'parent_item_id'=>null,'created_at'=>'2026-12-01 00:00:00','updated_at'=>'2026-12-01 00:00:00'));
 $db->insert('course_runs',array('run_id'=>11,'class_id'=>'C004124','product_id'=>101,'course_start_date'=>'2026-12-09','course_end_date'=>'2026-12-09','course_start_time'=>'10:00:00','course_end_time'=>'16:30:00','gcal_event_id'=>'existing-fixture-event'));
 putenv('MMS_COUNTRY_CODE=SG');putenv('MMS_REGISTRATION_FEED_ENABLED=1');
 $service=new MMD_Courses_Model_TmsRegistrationFeed();
@@ -80,6 +80,8 @@ $wrong=$request;$wrong['target']['storeId']=2;
 try{$service->page($wrong);throw new RuntimeException('Cross-store read allowed');}catch(MMD_Courses_Model_TmsRegistrationException $error){check($error->getCode()===403,'Store scope gate');}
 $db->update('sales_flat_order_item',array('qty_ordered'=>3),'item_id=1');$group=$service->page($request)['receipts'][0];
 check($group['person']['email']===null && in_array('individual_learner_identity_required',$group['issues'],true),'Group identity held');
+$calendarRequest=$request;$calendarRequest['purpose']='calendar';$calendarGroup=$service->page($calendarRequest)['receipts'][0];
+check($calendarGroup['person']['email']==='synthetic@example.test' && in_array('group_booking_address_used',$calendarGroup['issues'],true),'Calendar invites the supplied booking email for group quantities');
 $db->update('sales_flat_order_item',array('qty_ordered'=>1,'qty_canceled'=>1),'item_id=1');
 check($service->page($request)['receipts'][0]['sourceStatus']==='Cancelled','Explicit cancellation');
 $controller=new MMD_Courses_Api_Tms_Registration_FeedController();$controller->request=new CalendarFixtureRequest();$controller->response=new CalendarFixtureResponse();$controller->request->body=json_encode($request);
