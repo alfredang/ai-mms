@@ -1,8 +1,8 @@
 <?php
 /**
- * Google Calendar sync — every 15 min, links each upcoming class (course_runs)
- * to an event on this site's class calendar, creating the event when none
- * exists.
+ * Google Calendar sync — every 15 min. First refreshes existing MMS classes'
+ * Calendar references and Meet links in every delivery mode (GoogleCalendarRefresh).
+ * Then retains the existing upcoming-class Calendar creation/adoption process.
  *
  * Calendar = the src= of the site's Credentials → Calendar Embed URL
  * (mmd_company/google/calendar_url), else the site mailbox's primary calendar
@@ -47,6 +47,8 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
             return;
         }
         try {
+            // Calendar ownership fences below apply to writers, not this read-back.
+            Mage::getModel('mmd_rolemanager/cron_googleCalendarRefresh')->refresh();
             $this->sync();
         } catch (Exception $e) {
             Mage::log('sync error: ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);

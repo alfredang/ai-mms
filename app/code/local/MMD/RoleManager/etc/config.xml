@@ -205,7 +205,8 @@
                 <schedule><cron_expr>* * * * *</cron_expr></schedule>
                 <run><model>mmd_rolemanager/cron_classFormation::run</model></run>
             </mmd_rolemanager_class_formation>
-            <!-- Google Calendar sync — every 15 min. Links each upcoming class
+            <!-- Google Calendar sync — every 15 min. Reads Calendar references
+                 and Meet links back into all MMS class modes, then links each upcoming class
                  to its site-calendar event, creating it (with a Meet link for a
                  virtual class that has none) when missing. No-op without the
                  service-account key. Kill switch: mmd/gcal_sync/enabled = 0. -->

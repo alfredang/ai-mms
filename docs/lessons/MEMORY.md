@@ -58,6 +58,7 @@ Grouped by topic. Pointers only — full content lives in the linked files.
 
 ## Ops / dev workflow
 
+- [Calendar read-back and writer fences](feedback_calendar_readback_writer_fences.md): refresh class links before writer ownership guards; verify credentials and dated cron execution separately.
 - [Preserve unified-account passwords during learner provisioning](feedback_accountsync_existing_password.md) — customer-save observers copy the storefront password back to the dashboard; new customers for existing trainers must inherit the existing hash. Same-process fixtures also need store-level config cache updates.
 
 - [Repo root must stay clean](feedback_repo_root_must_be_clean.md) — no screenshots, scratch scripts, tmp/ dirs, or stale duplicates in repo root; save Playwright PNGs to /tmp not project root
