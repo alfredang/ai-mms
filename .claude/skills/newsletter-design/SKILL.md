@@ -72,6 +72,13 @@ pitch, change the colour/logo, or run the improvement loop.
    requirement and the repair pass prints it into the hook (#92, 2026-11-27). Run
    `qaGate($nid)` (no email) and read the checks before `sendForReview`.
 
+10. **Readable with every background stripped.** The Gmail connector (approval emails) and some clients
+   drop CSS backgrounds. Never put white or pale text, or a white-text button, on a dark panel. Use a white
+   body with dark text. A tint is decorative only: set it with `bgcolor` plus `background-color` (never the
+   `background:` shorthand), give it a border, and keep its text dark. Buttons are outlined. Before any
+   approval email, render once normally and once with backgrounds regexed out, and attach the stripped
+   render. (The ad-hoc SFEC "Funding Update" was rejected as "not visible", 2026-11-30.)
+
 ## Copy philosophy — make the pitch appealing
 
 - **Benefit-driven, pain-point-led, plain English.** Each line is a tangible

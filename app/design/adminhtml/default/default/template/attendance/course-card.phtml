@@ -1,0 +1,142 @@
+<?php
+/**
+ * E-Attendance card on the admin course page (dashboard ?course_id=…, course-manager view).
+ * Lists every class of the course, newest first: present / roster per session, a learner x
+ * session grid, and the same downloads as the E-Attendance page (.xlsx of all sessions, the
+ * signed sheet PDF and, on Malaysia, the HRD Corp T3/01 signed sheet). Read-only; marking
+ * attendance stays on the E-Attendance page ("Open E-Attendance"). Each class also links to its
+ * Certificate of Achievement page (view + send) and, when the course has a quiz, switches the page's
+ * Certificate / Quiz Results cards to that class (?run=).
+ *
+ * @var Mage_Core_Block_Template $this  setProductId(int), setSelectedRunId(int), setHasQuiz(bool)
+ */
+$_ecProductId = (int) $this->getProductId();
+if ($_ecProductId <= 0) return;
+
+$_ecH   = Mage::helper('mmd_attendance');
+$_ecRes = Mage::getSingleton('core/resource');
+$_ecRuns = array();
+try {
+    $_ecRuns = $_ecRes->getConnection('core_read')->fetchAll(
+        "SELECT run_id, class_id, course_sku, product_id, course_start_date, course_end_date,
+                course_start_time, course_end_time, trainer_user_id, trainer_option_id
+           FROM `" . $_ecRes->getTableName('course_runs') . "`
+          WHERE product_id = ?
+          ORDER BY course_start_date DESC, run_id DESC",
+        array($_ecProductId)
+    );
+} catch (Exception $e) { Mage::logException($e); }
+
+$_ecIsMy  = $_ecH->isMalaysiaSite();
+$_ecToday = Mage::getModel('core/date')->date('Y-m-d');
+$_ecUrl   = function ($action, array $p) { return Mage::helper('adminhtml')->getUrl('adminhtml/attendance/' . $action, $p); };
+$_ecFmt   = function ($d) { return ($d && $d !== '0000-00-00') ? date('j M Y', strtotime($d)) : ''; };
+$_ecSelRun = (int) $this->getSelectedRunId(); // the class the Certificate / Quiz Results cards below show
+$_ecHasQuiz = (bool) $this->getHasQuiz();
+$_ecCertName = Mage::helper('mmd_certificate')->certificateName();
+$_ecOpened = false; // open the selected class, else the first class that has started
+?>
+<div class="lcd-section" id="eattendance">
+    <div class="lcd-section-title">E-Attendance</div>
+    <?php if (empty($_ecRuns)): ?>
+    <div class="lcd-empty-box">
+        <div class="lcd-empty-title">No classes yet</div>
+        <div style="color:var(--t5, #64748b);font-size:12px;margin-top:4px;">Attendance appears here once a class of this course is formed.</div>
+    </div>
+    <?php else: ?>
+    <div style="color:var(--t4, #94a3b8);font-size:13px;margin-bottom:12px;">Attendance per session for every class of this course. Open a class to see each learner, or download its attendance sheets.</div>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+    <?php foreach ($_ecRuns as $_ecRun):
+        $_ecRunId = (int) $_ecRun['run_id'];
+        try {
+            $_ecSess   = $_ecH->sessionsForRun($_ecRun);
+            $_ecRoster = $_ecH->rosterForRun($_ecRun);
+        } catch (Exception $e) { Mage::logException($e); continue; }
+        $_ecTotal = count($_ecRoster);
+        $_ecPresent = array();
+        foreach ($_ecSess as $_s) {
+            $_n = 0;
+            foreach ($_ecRoster as $_l) {
+                $_a = (array) $_l['att'];
+                if (isset($_a[$_s['key']]) && (int) $_a[$_s['key']]['p'] === 1) $_n++;
+            }
+            $_ecPresent[$_s['key']] = $_n;
+        }
+        $_ecTrainer = Mage::helper('mmd_rolemanager/trainer')->resolveRunTrainer($_ecRun);
+        $_ecStart = $_ecFmt($_ecRun['course_start_date']);
+        $_ecEnd   = $_ecFmt($_ecRun['course_end_date']);
+        $_ecDates = $_ecStart . ($_ecEnd && $_ecEnd !== $_ecStart ? ' – ' . $_ecEnd : '');
+        $_ecOpen  = $_ecSelRun > 0 ? ($_ecRunId === $_ecSelRun) : (!$_ecOpened && (string) $_ecRun['course_start_date'] <= $_ecToday);
+        if ($_ecOpen) $_ecOpened = true;
+    ?>
+        <details<?php echo $_ecOpen ? ' open' : '' ?> style="border:1px solid var(--b1, #334155);border-radius:10px;padding:12px 16px;">
+            <summary style="cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;list-style:none;">
+                <strong style="color:var(--t1, #f1f5f9);font-size:14px;"><?php echo htmlspecialchars($_ecRun['class_id'] ?: ('#' . $_ecRunId)) ?></strong>
+                <span style="color:var(--t3, #cbd5e1);font-size:13px;"><?php echo htmlspecialchars($_ecDates ?: 'No date') ?></span>
+                <?php if ($_ecTrainer && trim((string) $_ecTrainer['name']) !== ''): ?>
+                <span style="color:var(--t4, #94a3b8);font-size:12px;">Trainer: <?php echo htmlspecialchars($_ecTrainer['name']) ?></span>
+                <?php endif; ?>
+                <?php if ($_ecRunId === $_ecSelRun): ?>
+                <span style="color:var(--blue, #60a5fa);font-size:12px;">Shown in the cards below</span>
+                <?php endif; ?>
+                <span style="color:var(--t4, #94a3b8);font-size:12px;"><?php echo (int) $_ecTotal ?> learner<?php echo $_ecTotal === 1 ? '' : 's' ?></span>
+                <span style="display:flex;flex-wrap:wrap;gap:6px;width:100%;">
+                    <?php foreach ($_ecSess as $_s):
+                        $_p = $_ecPresent[$_s['key']]; ?>
+                    <span title="<?php echo htmlspecialchars($_ecH->sessionShortLabel($_s)) ?>" style="font-size:11.5px;padding:2px 9px;border-radius:999px;border:1px solid <?php echo ($_ecTotal > 0 && $_p >= $_ecTotal) ? 'var(--green, #10b981)' : ($_p > 0 ? 'var(--yellow, #f5c451)' : 'var(--b2, #475569)') ?>;color:var(--t2, #e2e8f0);font-variant-numeric:tabular-nums;">
+                        D<?php echo (int) $_s['day'] ?> <?php echo htmlspecialchars($_s['ampm']) ?>: <?php echo (int) $_p ?>/<?php echo (int) $_ecTotal ?>
+                    </span>
+                    <?php endforeach; ?>
+                </span>
+            </summary>
+
+            <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;">
+                <a class="mm-btn mm-btn-sm" href="<?php echo $_ecUrl('index', array('run_id' => $_ecRunId, 'bucket' => ((string) $_ecRun['course_end_date'] !== '' && $_ecRun['course_end_date'] < $_ecToday) ? 'completed' : 'active')) ?>">Open E-Attendance</a>
+                <a class="mm-btn mm-btn-sm" href="<?php echo $_ecUrl('export', array('run_id' => $_ecRunId, 'session' => 'all')) ?>">Download Attendance (.xlsx)</a>
+                <a class="mm-btn mm-btn-sm" href="<?php echo $_ecUrl('exportSigned', array('run_id' => $_ecRunId)) ?>">Download Signed Sheet (PDF)</a>
+                <?php if ($_ecIsMy): ?>
+                <a class="mm-btn mm-btn-sm" href="<?php echo $_ecUrl('exportPsmb', array('run_id' => $_ecRunId)) ?>">Download HRDF Signed Sheet (PDF)</a>
+                <?php endif; ?>
+                <a class="mm-btn mm-btn-sm" href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/certificate/class', array('run' => $_ecRunId)) ?>"><?php echo htmlspecialchars($_ecCertName) ?></a>
+                <?php if ($_ecHasQuiz): ?>
+                <a class="mm-btn mm-btn-sm" href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/dashboard', array('course_id' => $_ecProductId, '_query' => array('run' => $_ecRunId))) ?>#quiz-results">Quiz Results</a>
+                <?php endif; ?>
+            </div>
+
+            <?php if ($_ecTotal > 0): ?>
+            <div style="overflow-x:auto;margin-top:12px;">
+                <table class="mm-table ec-att-table" style="width:100%;">
+                    <thead><tr>
+                        <th>Learner</th><th>Email</th>
+                        <?php foreach ($_ecSess as $_s): ?>
+                        <th class="center" title="<?php echo htmlspecialchars($_ecH->sessionShortLabel($_s)) ?>">D<?php echo (int) $_s['day'] ?> <?php echo htmlspecialchars($_s['ampm']) ?><?php if (!empty($_s['date'])): ?><br><span style="font-weight:400;text-transform:none;"><?php echo date('j M', strtotime($_s['date'])) ?></span><?php endif; ?></th>
+                        <?php endforeach; ?>
+                    </tr></thead>
+                    <tbody>
+                    <?php foreach ($_ecRoster as $_l): $_a = (array) $_l['att']; ?>
+                    <tr>
+                        <td class="strong"><?php echo htmlspecialchars($_l['learner_name']) ?><?php if (!empty($_l['is_walkin'])): ?> <span style="color:var(--t5, #64748b);font-size:11px;">(walk-in)</span><?php endif; ?></td>
+                        <td class="muted"><?php echo htmlspecialchars($_l['learner_email']) ?></td>
+                        <?php foreach ($_ecSess as $_s):
+                            $_m = isset($_a[$_s['key']]) ? $_a[$_s['key']] : null; ?>
+                        <?php if ($_m && (int) $_m['p'] === 1): ?>
+                        <td class="center" style="color:var(--green, #10b981);font-weight:600;">Present</td>
+                        <?php elseif ($_m): ?>
+                        <td class="center" style="color:var(--red, #ef4444);"<?php if ($_m['r'] !== ''): ?> title="<?php echo htmlspecialchars($_m['r']) ?>"<?php endif; ?>>Absent</td>
+                        <?php else: ?>
+                        <td class="center faint">–</td>
+                        <?php endif; ?>
+                        <?php endforeach; ?>
+                    </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <?php else: ?>
+            <div style="color:var(--t5, #64748b);font-size:12px;margin-top:10px;">No learners in this class yet.</div>
+            <?php endif; ?>
+        </details>
+    <?php endforeach; ?>
+    </div>
+    <?php endif; ?>
+</div>

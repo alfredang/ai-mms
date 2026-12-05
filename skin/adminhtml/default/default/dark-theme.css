@@ -5848,6 +5848,7 @@ html body[class*="customoptions-options-edit"] [id^="option_"] table textarea {
     background-image: none !important;
     transition: background-color .12s ease, border-color .12s ease, color .12s ease !important;
     white-space: nowrap !important;
+    text-decoration: none !important; /* a.mm-btn: no link underline */
 }
 
 /* Per request: the solid-blue MMD primary buttons (.mm-btn-primary,
@@ -5926,6 +5927,7 @@ html body[class*="customoptions-options-edit"] [id^="option_"] table textarea {
 }
 
 .admin-main button.mm-btn-sm,
+.admin-main a.mm-btn-sm,
 .admin-main button.at-action-btn,
 .admin-main button.al-action-btn {
     height: 28px !important;
