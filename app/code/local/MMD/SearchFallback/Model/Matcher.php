@@ -9,6 +9,11 @@
  * CASL, SG only) -> a category (catalog) page -> a non-funded course -> the
  * site's catalog fallback page. Nothing ends on a zero-result page.
  *
+ * A site that sells funded courses (SG) never sends a search to a non-WSQ
+ * (C-prefix) course page: only a TGS- course or a category (user rule
+ * 2026-12-05). Course-code searches ("C138") are handled before the matcher
+ * and still open that course. MY / GH have no funded courses, so courses stay.
+ *
  * The matcher is deliberately strict. The old fuzzy script
  * (scripts/maintenance/autopopulate-search-redirects.php) scored by loose
  * containment and wrote ~10k wrong redirects. Here a course is chosen only
@@ -171,7 +176,7 @@ class MMD_SearchFallback_Model_Matcher
         $best  = array(0 => array(), 1 => array());
         $fulls = array(0 => 0, 1 => 0); // how many courses contain the whole query
         foreach ($index['products'] as $p) {
-            if (isset($exclude[$base . $p['u']])) {
+            if (isset($exclude[$base . $p['u']]) || (!$p['f'] && $index['fundedOnly'])) {
                 continue;
             }
             $hit = 0;
@@ -466,6 +471,14 @@ class MMD_SearchFallback_Model_Matcher
         if (!is_array($index)) {
             $index = $this->_buildIndex($storeId);
             Mage::app()->saveCache(serialize($index), $key, array(self::CACHE_TAG), self::CACHE_LIFETIME);
+        }
+        // A site with funded courses (SG) only redirects to them or to a category.
+        $index['fundedOnly'] = false;
+        foreach ($index['products'] as $p) {
+            if ($p['f']) {
+                $index['fundedOnly'] = true;
+                break;
+            }
         }
         return $this->_index[$storeId] = $index;
     }

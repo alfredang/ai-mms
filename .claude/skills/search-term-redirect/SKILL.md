@@ -50,7 +50,8 @@ needed to **correct** a pick.
 
 - **Runtime:** `MMD_SearchFallback_ResultController` asks `MMD_SearchFallback_Model_Matcher`
   on the first search of a term, stores the pick on the row (`num_results = 1`) and 302s.
-  Order: funded course (`TGS-`) -> category page -> course -> the catalog fallback page
+  Order: funded course (`TGS-`) -> category page -> course (**MY/GH only**: on SG a search
+  never lands on a non-WSQ `C` course, user rule 2026-12-05) -> the catalog fallback page
   (`wsq-funded-courses.html` on SG, `adult-training-courses.html` on MY/GH; override with
   config `mmd_searchfallback/auto_redirect/fallback_path`). Off switch:
   `mmd_searchfallback/auto_redirect/enabled = 0`.
@@ -163,8 +164,11 @@ done
 Every one must be **302 → target**. Test the user's literal query verbatim,
 including odd punctuation — that is the case most likely to be missing.
 A variant your verify curl searches for the first time is **created by that
-curl** with an empty redirect (first hit = 200): re-run the step-3 UPDATE after
-verifying, then re-curl until every variant 302s (2026-11-08 `ai for e-commerce`).
+curl**, and since 2026-11-14 the auto-matcher gives it a redirect at once, so the
+first hit is a **302 to the WRONG page** (e.g. `wsq-funded-courses.html`), not a 200.
+Check the target URL, not just the code. Re-run the step-3 UPDATE after verifying,
+then re-curl until every variant 302s to the target (2026-11-08 `ai for e-commerce`,
+2026-12-03 `higgs field` / `higgsfield ai`).
 Match variants with `REPLACE(REPLACE(LOWER(TRIM(query_text)),'-',''),' ','') IN (...)`
 so the migration covers them too.
 
@@ -228,8 +232,14 @@ ship a NEW numbered file rather than editing it.
 
 ## Choosing which terms to redirect
 
-- **Default target (SG, user rule, re-confirmed 2026-11-14):** the WSQ (`TGS-`) course first, then a
-  category (catalog) page, and a non-WSQ `C` course only when neither fits. Zero-result spam or
+- **Target (SG, user rule 2026-12-05):** a WSQ / funded (`TGS-`) course or a category (catalog)
+  page, **never a non-WSQ `C` course page**. Only a course-code search (`C138`, also zero-padded
+  `c0138`) opens its C course. Audit + repair the whole table with
+  `scripts/audit/check-search-redirects-funded-only.php` (report; `--fix` re-matches, backs up old
+  values to `var/`); run it after any hand-written redirect batch. 2026-12-05: 5,730 SG rows fixed.
+  Prod opcache has `validate_timestamps = 0`: a docker-cp'd Matcher.php is NOT live until a deploy
+  or Apache reload, and the old matcher rewrites fallback rows meanwhile, so re-run `--fix` after
+  the deploy. Zero-result spam or
   off-catalog noise (`fashion`): DELETE the row instead of redirecting it (migration 1927).
 - **Exact / branded terms** (course code, full title) — always safe.
 - **Generic terms** (e.g. `yellow belt`) — these also match sibling courses. If
