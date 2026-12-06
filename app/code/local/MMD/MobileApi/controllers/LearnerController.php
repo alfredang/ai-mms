@@ -138,6 +138,59 @@ class MMD_MobileApi_LearnerController extends MMD_MobileApi_Controller_Base
         });
     }
 
+    /**
+     * GET → {count, ids[], courses[]}: the courses the learner starred, on the
+     * website's Browse Courses page or in the app (one list, mmd_learner_favourite_course).
+     * Every course type the learner starred (on SG also funded TGS- courses).
+     */
+    public function favouritesAction()
+    {
+        if (!$this->_requireLearner()) return;
+        return $this->_guard(function () {
+            return $this->_ok($this->_favourites());
+        });
+    }
+
+    /** POST {product_id, on: 1|0} → star / unstar a course; answers like GET favourites. */
+    public function favouriteAction()
+    {
+        if (!$this->_requirePost() || !$this->_requireLearner()) return;
+        return $this->_guard(function () {
+            $pid = (int) $this->_input('product_id');
+            $on  = in_array((string) $this->_input('on'), array('1', 'true'), true);
+            $browse = Mage::getModel('mmd_rolemanager/browseCourses');
+            if ($pid <= 0 || ($on && !$browse->courses(array($pid)))) {
+                return $this->_error(404, 'This course could not be found.', 'not_found');
+            }
+            $browse->setFavourite($this->_email(), $pid, $on);
+            return $this->_ok(array('on' => $on) + $this->_favourites());
+        });
+    }
+
+    protected function _favourites()
+    {
+        $browse = Mage::getModel('mmd_rolemanager/browseCourses');
+        $ids = $browse->favouriteIds($this->_email());
+        $courses = array();
+        foreach ($browse->courses($ids) as $c) {
+            $courses[] = array(
+                'id'         => $c['id'],
+                'sku'        => $c['sku'],
+                'title'      => $c['name'],
+                'image'      => $c['image'],
+                'url'        => $c['url'],   // course page (register); '' when no longer offered
+                'duration'   => $c['duration'],
+                'active'     => $c['active'],
+                'funded'     => $c['funded'],
+                'badges'     => isset($c['badges']) ? array_map(function ($b) { return $b['label']; }, $c['badges']) : array(),
+                'validity'   => isset($c['validity']) ? $c['validity'] : '',
+                'direct_url' => isset($c['direct_url']) ? $c['direct_url'] : '',
+                'schedules'  => $c['schedules'],
+            );
+        }
+        return array('count' => count($courses), 'ids' => array_map('intval', $ids), 'courses' => $courses);
+    }
+
     /** @return MMD_MobileApi_Helper_Learner */
     protected function _learner()
     {

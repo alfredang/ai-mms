@@ -1,0 +1,98 @@
+/* Browse Courses (learner) — rolemanager/browse-courses.phtml.
+   Linked by the template with ?v=<filemtime> so a deploy is never hidden by a
+   cached copy. KPI tiles, tabs, search and pager reuse the My Classes .lmc-*
+   rules in admin-dashboard.css. Dark theme first, light-theme pairs at the end. */
+
+.bc-hint{font-size:13px;color:var(--t4, #94a3b8);margin:-4px 0 14px}
+.bc-hint strong{color:#fbbf24}
+
+/* ---- List rows ---- */
+.bc-list{display:flex;flex-direction:column;gap:10px}
+.bc-row{background:var(--d3, #1e293b);border:1px solid var(--b1, #334155);border-radius:12px;overflow:hidden;transition:border-color .15s}
+.bc-row:hover,.bc-row.open{border-color:rgba(96,165,250,.45)}
+.bc-row-head{display:flex;align-items:center;gap:14px;padding:12px 14px;cursor:pointer}
+.bc-thumb{width:128px;min-width:128px;height:72px;border-radius:8px;object-fit:cover;display:block;background:linear-gradient(135deg,#1e3a5f,#0f172a)}
+.bc-main{flex:1;min-width:0}
+.bc-title{font-size:15px;font-weight:700;color:#fff;line-height:1.35;margin:0 0 4px}
+.bc-row-head:hover .bc-title{color:var(--blue, #60a5fa)}
+.bc-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:12.5px;color:var(--t4, #94a3b8)}
+.bc-meta>span:not(.lmc-badge)+span:not(.lmc-badge)::before{content:"";display:inline-block;width:3px;height:3px;border-radius:50%;background:var(--t5, #64748b);vertical-align:middle;margin-right:10px}
+.bc-badge-started{background:rgba(59,130,246,.15);color:var(--blue-soft, #93c5fd)}
+.bc-retired{color:var(--t5, #6b7280)}
+.bc-row-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+
+/* Favourite: a labelled button on every row, so starring is one tap. */
+button.bc-fav,button.bc-fav:hover,button.bc-fav:focus,button.bc-fav:active{display:inline-flex !important;align-items:center;gap:6px;height:36px !important;min-width:0 !important;padding:0 14px !important;border-radius:999px !important;border:1px solid var(--b1, #475569) !important;background:transparent !important;background-image:none !important;color:var(--t2, #e5e7eb) !important;font-size:13px !important;font-weight:600 !important;line-height:1 !important;cursor:pointer !important;box-shadow:none !important;text-shadow:none !important;text-transform:none !important}
+button.bc-fav svg{fill:none;color:#fbbf24}
+button.bc-fav:hover{border-color:#fbbf24 !important;background:rgba(251,191,36,.10) !important}
+button.bc-fav.on,button.bc-fav.on:hover{border-color:rgba(251,191,36,.7) !important;background:rgba(251,191,36,.16) !important;color:#fcd34d !important}
+button.bc-fav.on svg{fill:currentColor}
+
+button.bc-toggle,button.bc-toggle:hover,button.bc-toggle:focus,button.bc-toggle:active{display:inline-flex !important;align-items:center;gap:6px;height:36px !important;min-width:0 !important;padding:0 12px !important;border-radius:8px !important;border:1px solid transparent !important;background:transparent !important;background-image:none !important;color:var(--blue, #60a5fa) !important;font-size:13px !important;font-weight:600 !important;line-height:1 !important;cursor:pointer !important;box-shadow:none !important;text-shadow:none !important;text-transform:none !important}
+button.bc-toggle:hover{background:rgba(96,165,250,.10) !important}
+button.bc-toggle svg{transition:transform .15s}
+.bc-row.open button.bc-toggle svg{transform:rotate(180deg)}
+button.bc-fav:focus-visible,button.bc-toggle:focus-visible,a.bc-btn:focus-visible{outline:2px solid #60a5fa !important;outline-offset:2px}
+
+/* ---- Funding pills: same palette as the storefront .course-badge--* (custom.css) ---- */
+.bc-pills{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.bc-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:700;color:#fff;line-height:1.5;background:#64748b}
+.bc-pill--wsq{background:#1d4ed8}.bc-pill--casl{background:#0369a1}.bc-pill--sfc{background:#f97316}.bc-pill--psea{background:#0d9488}
+.bc-pill--utap{background:#dc2626}.bc-pill--ibf{background:#0f172a}.bc-pill--hrdf{background:#16a34a}.bc-pill--sfec{background:#ca8a04}
+.bc-pill--funding-expired{background:#b91c1c}.bc-pill--ap{background:#475569}.bc-pill--mces{background:#7c3aed}
+.bc-pill--aitools{background:linear-gradient(135deg,#db2777 0%,#7c3aed 100%)}
+
+/* ---- Expanded details ---- */
+.bc-detail{border-top:1px solid var(--b1, #334155);padding:14px 16px 16px 156px}
+.bc-detail-grid{display:grid;grid-template-columns:minmax(220px,340px) 1fr;gap:20px}
+.bc-dl{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:5px 0;font-size:12.5px}
+.bc-dl span{color:var(--t4, #94a3b8);font-weight:600}
+.bc-dl strong{color:var(--t2, #e5e7eb);font-weight:600;text-align:right}
+.bc-sub{font-size:12.5px;font-weight:600;color:var(--t4, #94a3b8);margin:5px 0 8px}
+.bc-dates{display:flex;flex-wrap:wrap;gap:6px}
+.bc-date{display:inline-block;padding:4px 10px;border-radius:7px;font-size:12px;font-weight:500;color:var(--t2, #e5e7eb);background:rgba(96,165,250,.10);border:1px solid rgba(96,165,250,.25)}
+.bc-muted{font-size:12.5px;color:var(--t5, #6b7280)}
+.bc-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+a.bc-btn,a.bc-btn:visited{display:inline-flex !important;align-items:center;padding:8px 14px !important;border-radius:7px !important;font-size:13px !important;font-weight:600 !important;border:1px solid var(--b1, #475569) !important;color:var(--t2, #e5e7eb) !important;background:transparent !important;text-decoration:none !important}
+a.bc-btn:hover{border-color:var(--blue, #60a5fa) !important;color:#fff !important}
+a.bc-btn.bc-btn-primary,a.bc-btn.bc-btn-primary:visited{background:#2563eb !important;border-color:#2563eb !important;color:#fff !important}
+a.bc-btn.bc-btn-primary:hover{background:#1d4ed8 !important;border-color:#1d4ed8 !important}
+
+/* ---- Toast (favourite saved) ---- */
+.bc-toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);opacity:0;pointer-events:none;z-index:10000;padding:10px 18px;border-radius:10px;background:#0f172a;color:#fff;font-size:13px;font-weight:600;box-shadow:0 10px 30px rgba(0,0,0,.35);transition:opacity .2s,transform .2s}
+.bc-toast.show{opacity:1;transform:translate(-50%,0)}
+
+@media (max-width:760px){
+  .bc-row-head{flex-wrap:wrap}
+  .bc-thumb{width:96px;min-width:96px;height:54px}
+  .bc-main{flex-basis:calc(100% - 110px)}
+  .bc-row-actions{width:100%;justify-content:flex-end}
+  .bc-detail{padding:14px}
+  .bc-detail-grid{grid-template-columns:1fr}
+}
+
+/* ---- Light theme ---- */
+:root[data-theme="light"] .bc-hint{color:var(--t4) !important}
+:root[data-theme="light"] .bc-hint strong{color:#92400e !important}
+:root[data-theme="light"] .bc-row{background:var(--d5) !important;border-color:var(--b2) !important}
+:root[data-theme="light"] .bc-row:hover,:root[data-theme="light"] .bc-row.open{border-color:rgba(37,99,235,.4) !important}
+:root[data-theme="light"] .bc-thumb{background:linear-gradient(135deg,#e6ecf9,#d3dcee) !important}
+:root[data-theme="light"] .bc-title{color:var(--t1) !important}
+:root[data-theme="light"] .bc-row-head:hover .bc-title{color:var(--blue2) !important}
+:root[data-theme="light"] .bc-meta{color:var(--t4) !important}
+:root[data-theme="light"] .bc-badge-started{background:rgba(37,99,235,.10) !important;color:var(--blue2) !important}
+:root[data-theme="light"] .bc-retired,:root[data-theme="light"] .bc-muted{color:var(--t5) !important}
+:root[data-theme="light"] button.bc-fav,:root[data-theme="light"] button.bc-fav:focus,:root[data-theme="light"] button.bc-fav:active{border-color:var(--b2) !important;color:var(--t2) !important;background:#fff !important}
+:root[data-theme="light"] button.bc-fav svg{color:#d97706 !important}
+:root[data-theme="light"] button.bc-fav:hover{border-color:#d97706 !important;background:#fffbeb !important}
+:root[data-theme="light"] button.bc-fav.on,:root[data-theme="light"] button.bc-fav.on:hover{border-color:#d97706 !important;background:#fef3c7 !important;color:#92400e !important}
+:root[data-theme="light"] button.bc-fav.on svg{color:#d97706 !important}
+:root[data-theme="light"] button.bc-toggle,:root[data-theme="light"] button.bc-toggle:focus,:root[data-theme="light"] button.bc-toggle:active{color:var(--blue2) !important}
+:root[data-theme="light"] button.bc-toggle:hover{background:rgba(37,99,235,.08) !important}
+:root[data-theme="light"] .bc-detail{border-top-color:var(--b2) !important}
+:root[data-theme="light"] .bc-dl span,:root[data-theme="light"] .bc-sub{color:var(--t4) !important}
+:root[data-theme="light"] .bc-dl strong{color:var(--t2) !important}
+:root[data-theme="light"] .bc-date{color:var(--t2) !important;background:rgba(37,99,235,.06) !important;border-color:rgba(37,99,235,.22) !important}
+:root[data-theme="light"] a.bc-btn,:root[data-theme="light"] a.bc-btn:visited{border-color:var(--b2) !important;color:var(--t2) !important}
+:root[data-theme="light"] a.bc-btn:hover{border-color:var(--blue2) !important;color:var(--blue2) !important}
+:root[data-theme="light"] a.bc-btn.bc-btn-primary,:root[data-theme="light"] a.bc-btn.bc-btn-primary:visited,:root[data-theme="light"] a.bc-btn.bc-btn-primary:hover{color:#fff !important;border-color:#2563eb !important;background:#2563eb !important}

@@ -1361,36 +1361,6 @@ a.lmc-card,a.lmc-card:hover,a.lmc-card:focus,a.lmc-card:active{text-decoration:n
 .lmc-card:hover .lmc-arrow{background:#1d4ed8}
 .lmc-empty{text-align:center;padding:60px 20px;color:var(--t5, #6b7280)}
 .lmc-empty svg{margin-bottom:12px;opacity:.5}
-/* Browse Courses (learner, rolemanager/browse-courses.phtml) — reuses the .lmc-* cards. */
-.bc-card{cursor:default}
-.bc-card a{text-decoration:none !important}
-a.lmc-card-title{display:-webkit-box}
-.bc-card:hover .lmc-card-img{transform:none}
-button.bc-star,button.bc-star:hover,button.bc-star:focus,button.bc-star:active{position:absolute !important;top:10px !important;right:10px !important;width:34px !important;height:34px !important;min-width:0 !important;padding:0 !important;border-radius:50% !important;border:1px solid rgba(255,255,255,.25) !important;background:rgba(15,23,42,.65) !important;background-image:none !important;color:#e2e8f0 !important;display:flex !important;align-items:center;justify-content:center;cursor:pointer !important;box-shadow:none !important;z-index:2}
-button.bc-star svg{fill:none}
-button.bc-star:hover{background:rgba(15,23,42,.85) !important;color:#fde68a !important}
-button.bc-star.on,button.bc-star.on:hover{color:#fbbf24 !important;border-color:rgba(251,191,36,.6) !important}
-button.bc-star.on svg{fill:currentColor}
-button.bc-star:focus-visible{outline:2px solid #60a5fa !important;outline-offset:2px}
-.bc-badge-started{background:rgba(59,130,246,.15);color:var(--blue-soft, #93c5fd)}
-.bc-sched-label{color:var(--t4, #94a3b8);font-size:12px;font-weight:600;margin:8px 0 4px}
-ul.bc-sched{list-style:none !important;margin:0 !important;padding:0 !important}
-ul.bc-sched li{color:var(--t2, #e5e7eb);font-size:12px;font-weight:500;padding:2px 0 2px 12px;position:relative;list-style:none !important}
-ul.bc-sched li::before{content:"";position:absolute;left:0;top:9px;width:5px;height:5px;border-radius:50%;background:var(--blue, #60a5fa)}
-.bc-sched-more,.bc-sched-none{color:var(--t5, #6b7280);font-size:12px;padding-top:2px}
-.lmc-card-footer span.bc-retired{color:var(--t5, #6b7280)}
-.bc-pills{display:flex;flex-wrap:wrap;gap:4px;margin:-4px 0 10px}
-/* Funding pills: same palette as the storefront .course-badge--* (skin/frontend/ultimo/default/css/custom.css). */
-.bc-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:700;color:#fff;line-height:1.5;background:#64748b}
-.bc-pill--wsq{background:#1d4ed8}.bc-pill--casl{background:#0369a1}.bc-pill--sfc{background:#f97316}.bc-pill--psea{background:#0d9488}
-.bc-pill--utap{background:#dc2626}.bc-pill--ibf{background:#0f172a}.bc-pill--hrdf{background:#16a34a}.bc-pill--sfec{background:#ca8a04}
-.bc-pill--funding-expired{background:#b91c1c}.bc-pill--ap{background:#475569}.bc-pill--mces{background:#7c3aed}.bc-pill--aitools{background:linear-gradient(135deg,#db2777 0%,#7c3aed 100%)}
-.lmc-card-footer.bc-actions{justify-content:flex-start;gap:8px;flex-wrap:wrap}
-a.bc-btn,a.bc-btn:visited{display:inline-flex !important;align-items:center;padding:7px 12px !important;border-radius:7px !important;font-size:12.5px !important;font-weight:600 !important;border:1px solid var(--b1, #334155) !important;color:var(--t2, #e5e7eb) !important;background:transparent !important;text-decoration:none !important;transition:background .15s,border-color .15s}
-a.bc-btn:hover{border-color:var(--blue, #60a5fa) !important;color:#fff !important}
-a.bc-btn.bc-btn-primary,a.bc-btn.bc-btn-primary:visited{background:#2563eb !important;border-color:#2563eb !important;color:#fff !important}
-a.bc-btn.bc-btn-primary:hover{background:#1d4ed8 !important;border-color:#1d4ed8 !important}
-a.bc-btn:focus-visible{outline:2px solid #60a5fa;outline-offset:2px}
 @media(max-width:1024px){.lmc-grid{grid-template-columns:repeat(2,1fr)}.lmc-kpi{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:640px){.lmc-grid{grid-template-columns:1fr}.lmc-kpi{grid-template-columns:1fr}}
 @media(max-width:1024px){.lmc-grid{grid-template-columns:repeat(2,1fr)}}
@@ -2980,23 +2950,6 @@ button.mn-vp-btn.active,button.mn-vp-btn.active:hover,button.mn-vp-btn.active:fo
 :root[data-theme="light"] .lmc-card-footer { border-top-color:rgba(15,23,42,0.08) !important }
 :root[data-theme="light"] .lmc-card-footer span { color:var(--blue) !important }
 :root[data-theme="light"] .lmc-grid-list .lmc-card-row:not(:first-of-type)::before { background:var(--d6) !important }
-:root[data-theme="light"] button.bc-star,
-:root[data-theme="light"] button.bc-star:hover { background:rgba(255,255,255,0.92) !important; border-color:var(--b2) !important; color:var(--t4) !important }
-:root[data-theme="light"] button.bc-star.on,
-:root[data-theme="light"] button.bc-star.on:hover { color:#d97706 !important; border-color:rgba(217,119,6,0.5) !important }
-:root[data-theme="light"] .bc-badge-started { background:rgba(37,99,235,0.10) !important; color:var(--blue2) !important }
-:root[data-theme="light"] .bc-sched-label { color:var(--t4) !important }
-:root[data-theme="light"] ul.bc-sched li { color:var(--t2) !important }
-:root[data-theme="light"] ul.bc-sched li::before { background:var(--blue2) !important }
-:root[data-theme="light"] .bc-sched-more,
-:root[data-theme="light"] .bc-sched-none,
-:root[data-theme="light"] .lmc-card-footer span.bc-retired { color:var(--t5) !important }
-:root[data-theme="light"] a.bc-btn,
-:root[data-theme="light"] a.bc-btn:visited { border-color:var(--b2) !important; color:var(--t2) !important }
-:root[data-theme="light"] a.bc-btn:hover { border-color:var(--blue2) !important; color:var(--blue2) !important }
-:root[data-theme="light"] a.bc-btn.bc-btn-primary,
-:root[data-theme="light"] a.bc-btn.bc-btn-primary:visited,
-:root[data-theme="light"] a.bc-btn.bc-btn-primary:hover { color:#fff !important; border-color:#2563eb !important; background:#2563eb !important }
 
 /* Generic dashboard KPI cards used elsewhere (dash-kpi-card) — same
    hardcoded slate. */

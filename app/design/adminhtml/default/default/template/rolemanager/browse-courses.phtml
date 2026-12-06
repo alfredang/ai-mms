@@ -2,7 +2,9 @@
 /**
  * Browse Courses (learner role) — adminhtml/browsecourses/index.
  *
- * Every active course on this site (enabled + "Catalog, Search") as a card:
+ * Every active course on this site (enabled + "Catalog, Search") as a list
+ * row (cover, title, code, duration, next date, status, funding pills and a
+ * one-tap Favourite button) that expands to the details:
  * title, course code, duration and its upcoming schedules (the storefront's
  * "Course Date" options from today on), and a Register link to the course
  * page. Funded courses also show the website's funding badges, the funding
@@ -41,8 +43,13 @@ foreach ($_courses as $_pid => $_c) {
     $_c['fav']      = isset($_favs[$_pid]);
     $_rows[] = $_c;
 }
+// Own stylesheet with a file-time version: admin skin CSS is otherwise linked
+// without cache-busting, so a browser keeps an old copy after a deploy.
+$_cssFile = Mage::getBaseDir('skin') . '/adminhtml/default/default/browse-courses.css';
+$_cssUrl  = $this->getSkinUrl('browse-courses.css') . '?v=' . (is_file($_cssFile) ? filemtime($_cssFile) : 0);
 $_json = json_encode($_rows, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE);
 ?>
+<link rel="stylesheet" type="text/css" href="<?php echo $this->escapeHtml($_cssUrl) ?>" />
 <div class="lmc-wrap bc-wrap">
     <h2 class="lmc-title">Browse Courses</h2>
 
@@ -74,13 +81,15 @@ $_json = json_encode($_rows, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_
             <input type="search" id="bc-search" placeholder="Search courses by keyword, title or course code..." autocomplete="off" aria-label="Search courses" style="padding-left:48px !important;">
         </div>
     </div>
+    <div class="bc-hint">Tap <strong>&#9734; Favourite</strong> on any course to save it to your Favourites. Tap a course to see its details.</div>
 
-    <div class="lmc-grid" id="bc-grid"></div>
+    <div class="bc-list" id="bc-list"></div>
     <div class="lmc-empty" id="bc-empty" style="display:none;"></div>
     <div class="dash-pager" id="bc-pager" style="display:none;">
         <div class="dash-pager-info" id="bc-pager-info"></div>
         <div class="lmc-pager-ctrls" id="bc-pager-ctrls"></div>
     </div>
+    <div class="bc-toast" id="bc-toast" role="status" aria-live="polite"></div>
 </div>
 
 <script type="text/javascript">
@@ -89,12 +98,15 @@ $_json = json_encode($_rows, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_
     var FAV_URL  = <?php echo json_encode($this->getUrl('adminhtml/browsecourses/favourite')) ?>;
     var FORM_KEY = <?php echo json_encode(Mage::getSingleton('core/session')->getFormKey()) ?>;
     var IS_SG    = <?php echo $_isSg ? 'true' : 'false' ?>;
-    var PER_PAGE = 24;
+    var PER_PAGE = 20;
     var state = { tab: 'all', fund: IS_SG ? 'nonfunded' : 'all', q: [], page: 1 };
+    var open = {}; // product id => expanded
+    var byId = {};
 
     for (var i = 0; i < COURSES.length; i++) {
         var c = COURSES[i];
         c.hay = (c.name + ' ' + c.sku + ' ' + c.keywords).toLowerCase();
+        byId[c.id] = c;
     }
 
     function esc(s) {
@@ -116,58 +128,82 @@ $_json = json_encode($_rows, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_
         return true;
     }
 
-    var STAR = '<svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+    var STAR = '<svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+    var CHEVRON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
 
-    function card(c) {
-        var link = c.url ? ' href="' + esc(c.url) + '" target="_blank" rel="noopener"' : '';
-        var img = c.image
-            ? '<img class="lmc-card-img" loading="lazy" src="' + esc(c.image) + '" alt="">'
-            : '<div class="lmc-card-img-placeholder"></div>';
-        var status = c.attended ? '<span class="lmc-badge lmc-badge-confirmed">Attended</span>'
-                   : c.started  ? '<span class="lmc-badge bc-badge-started">In Progress</span>'
-                   : c.upcoming ? '<span class="lmc-badge lmc-badge-pending">Registered</span>' : '';
-        var sch = c.schedules || [], schHtml;
-        if (!c.active) {
-            schHtml = '';
-        } else if (!sch.length) {
-            schHtml = '<div class="bc-sched-none">No upcoming dates yet</div>';
-        } else {
-            schHtml = '<ul class="bc-sched">';
-            for (var s = 0; s < sch.length && s < 3; s++) schHtml += '<li>' + esc(sch[s]) + '</li>';
-            schHtml += '</ul>' + (sch.length > 3 ? '<div class="bc-sched-more">+' + (sch.length - 3) + ' more date' + (sch.length - 3 > 1 ? 's' : '') + '</div>' : '');
+    function statusBadge(c) {
+        return c.attended ? '<span class="lmc-badge lmc-badge-confirmed">Attended</span>'
+             : c.started  ? '<span class="lmc-badge bc-badge-started">In Progress</span>'
+             : c.upcoming ? '<span class="lmc-badge lmc-badge-pending">Registered</span>' : '';
+    }
+    function favBtn(c) {
+        return '<button type="button" class="bc-fav' + (c.fav ? ' on' : '') + '" data-id="' + c.id + '" aria-pressed="' + (c.fav ? 'true' : 'false') + '"'
+             + ' title="' + (c.fav ? 'Remove from favourites' : 'Add to favourites') + '">' + STAR
+             + '<span>' + (c.fav ? 'Favourited' : 'Favourite') + '</span></button>';
+    }
+    function pills(c) {
+        if (!c.funded || !c.badges || !c.badges.length) return '';
+        var h = '<div class="bc-pills">';
+        for (var b = 0; b < c.badges.length; b++) {
+            h += '<span class="bc-pill bc-pill--' + esc(c.badges[b].css) + '">' + esc(c.badges[b].label) + '</span>';
         }
-        var pills = '';
-        if (c.funded && c.badges && c.badges.length) {
-            pills = '<div class="bc-pills">';
-            for (var b = 0; b < c.badges.length; b++) {
-                pills += '<span class="bc-pill bc-pill--' + esc(c.badges[b].css) + '">' + esc(c.badges[b].label) + '</span>';
-            }
-            pills += '</div>';
-        }
-        var foot;
-        if (!c.url) {
-            foot = '<div class="lmc-card-footer"><span class="bc-retired">No longer offered</span></div>';
-        } else {
-            foot = '<div class="lmc-card-footer bc-actions">'
-                 + '<a class="bc-btn bc-btn-primary"' + link + '>Register on Course Page</a>'
-                 + (c.direct_url ? '<a class="bc-btn" href="' + esc(c.direct_url) + '" target="_blank" rel="noopener" title="Direct Application on SkillsFuture Portal">Direct Application</a>' : '')
-                 + '</div>';
-        }
-        var h = '<div class="lmc-card bc-card">'
-              + '<div class="lmc-card-img-wrap">' + (c.url ? '<a' + link + ' tabindex="-1">' + img + '</a>' : img)
-              + '<button type="button" class="bc-star' + (c.fav ? ' on' : '') + '" data-id="' + c.id + '" aria-pressed="' + (c.fav ? 'true' : 'false') + '" title="' + (c.fav ? 'Remove from favourites' : 'Add to favourites') + '" aria-label="' + (c.fav ? 'Remove from favourites' : 'Add to favourites') + '">' + STAR + '</button></div>'
-              + '<div class="lmc-card-body">'
-              + (c.url ? '<a class="lmc-card-title"' + link + '>' + esc(c.name) + '</a>' : '<div class="lmc-card-title">' + esc(c.name) + '</div>')
-              + pills
-              + '<div class="lmc-card-row"><span class="lmc-card-label">Course Code</span><span class="lmc-card-value">' + esc(c.sku || '-') + '</span></div>'
-              + '<div class="lmc-card-row"><span class="lmc-card-label">Duration</span><span class="lmc-card-value">' + esc(c.duration || 'TBC') + '</span></div>'
-              + (c.funded && c.validity ? '<div class="lmc-card-row"><span class="lmc-card-label">Funding Validity</span><span class="lmc-card-value">' + esc(c.validity) + '</span></div>' : '')
-              + (status ? '<div class="lmc-card-row"><span class="lmc-card-label">My Status</span>' + status + '</div>' : '')
-              + (c.active ? '<div class="bc-sched-label">Upcoming Schedules</div>' + schHtml : '')
+        return h + '</div>';
+    }
+
+    function row(c) {
+        var isOpen = !!open[c.id];
+        var sch = c.schedules || [];
+        var meta = '<span>' + esc(c.sku || '-') + '</span>'
+                 + (c.duration ? '<span>' + esc(c.duration) + '</span>' : '')
+                 + (!c.active ? '<span class="bc-retired">No longer offered</span>'
+                    : sch.length ? '<span>Next: ' + esc(sch[0]) + '</span>' : '<span>No upcoming dates yet</span>');
+        var thumb = c.image ? '<img class="bc-thumb" loading="lazy" src="' + esc(c.image) + '" alt="">' : '<div class="bc-thumb bc-thumb-empty"></div>';
+        var h = '<div class="bc-row' + (isOpen ? ' open' : '') + '" data-id="' + c.id + '">'
+              + '<div class="bc-row-head" data-toggle="' + c.id + '">'
+              + thumb
+              + '<div class="bc-main">'
+              + '<div class="bc-title">' + esc(c.name) + '</div>'
+              + '<div class="bc-meta">' + meta + statusBadge(c) + '</div>'
+              + pills(c)
               + '</div>'
-              + foot
-              + '</div>';
-        return h;
+              + '<div class="bc-row-actions">' + favBtn(c)
+              + '<button type="button" class="bc-toggle" data-toggle="' + c.id + '" aria-expanded="' + (isOpen ? 'true' : 'false') + '" aria-controls="bc-detail-' + c.id + '">'
+              + '<span>' + (isOpen ? 'Hide' : 'Details') + '</span>' + CHEVRON + '</button>'
+              + '</div></div>';
+        if (isOpen) h += detail(c);
+        return h + '</div>';
+    }
+
+    function detail(c) {
+        var sch = c.schedules || [];
+        var rows = '<div class="bc-dl"><span>Course Code</span><strong>' + esc(c.sku || '-') + '</strong></div>'
+                 + '<div class="bc-dl"><span>Duration</span><strong>' + esc(c.duration || 'TBC') + '</strong></div>'
+                 + (IS_SG ? '<div class="bc-dl"><span>Course Type</span><strong>' + (c.funded ? 'Funded' : 'Non-funded') + '</strong></div>' : '')
+                 + (c.funded && c.validity ? '<div class="bc-dl"><span>Funding Validity</span><strong>' + esc(c.validity) + '</strong></div>' : '')
+                 + (statusBadge(c) ? '<div class="bc-dl"><span>My Status</span>' + statusBadge(c) + '</div>' : '');
+        var dates = '';
+        if (c.active) {
+            dates = '<div class="bc-sub">Upcoming Schedules' + (sch.length ? ' (' + sch.length + ')' : '') + '</div>';
+            if (sch.length) {
+                dates += '<div class="bc-dates">';
+                for (var s = 0; s < sch.length; s++) dates += '<span class="bc-date">' + esc(sch[s]) + '</span>';
+                dates += '</div>';
+            } else {
+                dates += '<div class="bc-muted">No upcoming dates yet</div>';
+            }
+        }
+        var actions = '';
+        if (c.url) {
+            actions = '<div class="bc-actions">'
+                    + '<a class="bc-btn bc-btn-primary" href="' + esc(c.url) + '" target="_blank" rel="noopener">Register on Course Page</a>'
+                    + (c.direct_url ? '<a class="bc-btn" href="' + esc(c.direct_url) + '" target="_blank" rel="noopener" title="Direct Application on SkillsFuture Portal">Direct Application</a>' : '')
+                    + '</div>';
+        } else {
+            actions = '<div class="bc-actions"><span class="bc-retired">No longer offered</span></div>';
+        }
+        return '<div class="bc-detail" id="bc-detail-' + c.id + '">'
+             + '<div class="bc-detail-grid"><div>' + rows + '</div><div>' + dates + '</div></div>'
+             + actions + '</div>';
     }
 
     function render() {
@@ -189,17 +225,16 @@ $_json = json_encode($_rows, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_
         if (state.page > pages) state.page = pages;
         var start = (state.page - 1) * PER_PAGE, end = Math.min(start + PER_PAGE, total);
         var html = '';
-        for (var j = start; j < end; j++) html += card(list[j]);
-        document.getElementById('bc-grid').innerHTML = html;
+        for (var j = start; j < end; j++) html += row(list[j]);
+        document.getElementById('bc-list').innerHTML = html;
 
         var empty = document.getElementById('bc-empty');
         if (total === 0) {
-            var msg = state.q.length ? 'No courses match your search.'
-                    : state.tab === 'fav' ? 'No favourites yet. Tap the star on a course to save it here.'
-                    : state.tab === 'started' ? 'No course in progress.'
-                    : state.tab === 'attended' ? 'No attended course yet.'
-                    : 'No courses to show.';
-            empty.textContent = msg;
+            empty.textContent = state.q.length ? 'No courses match your search.'
+                : state.tab === 'fav' ? 'No favourites yet. Tap Favourite on a course to save it here.'
+                : state.tab === 'started' ? 'No course in progress.'
+                : state.tab === 'attended' ? 'No attended course yet.'
+                : 'No courses to show.';
             empty.style.display = '';
         } else {
             empty.style.display = 'none';
@@ -262,28 +297,51 @@ $_json = json_encode($_rows, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_
         }, 150);
     });
 
-    document.getElementById('bc-grid').addEventListener('click', function (e) {
-        var b = e.target.closest ? e.target.closest('button.bc-star') : null;
-        if (!b) return;
-        e.preventDefault();
-        var id = parseInt(b.getAttribute('data-id'), 10), c = null;
-        for (var i = 0; i < COURSES.length; i++) if (COURSES[i].id === id) { c = COURSES[i]; break; }
-        if (!c || b.disabled) return;
+    var toastTimer = null;
+    function toast(msg) {
+        var t = document.getElementById('bc-toast');
+        t.textContent = msg;
+        t.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2200);
+    }
+
+    function toggleFav(c) {
         var on = !c.fav;
         c.fav = on; // optimistic; reverted below if the save fails
-        b.disabled = true;
         render();
-        var body = 'form_key=' + encodeURIComponent(FORM_KEY) + '&product_id=' + id + '&on=' + (on ? 1 : 0);
+        toast(on ? 'Added to Favourites' : 'Removed from Favourites');
+        var body = 'form_key=' + encodeURIComponent(FORM_KEY) + '&product_id=' + c.id + '&on=' + (on ? 1 : 0);
         var xhr = new XMLHttpRequest();
         xhr.open('POST', FAV_URL, true);
         xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+        var fail = function (msg) { c.fav = !on; render(); toast(msg || 'Could not save the favourite. Please try again.'); };
         xhr.onload = function () {
             var res = null;
             try { res = JSON.parse(xhr.responseText); } catch (err) {}
-            if (!res || !res.ok) { c.fav = !on; render(); alert((res && res.error) || 'Could not save the favourite.'); }
+            if (!res || !res.ok) fail(res && res.error);
         };
-        xhr.onerror = function () { c.fav = !on; render(); alert('Could not save the favourite.'); };
+        xhr.onerror = function () { fail(); };
         xhr.send(body);
+    }
+
+    document.getElementById('bc-list').addEventListener('click', function (e) {
+        if (!e.target.closest) return;
+        var fav = e.target.closest('button.bc-fav');
+        if (fav) {
+            e.preventDefault();
+            var c = byId[parseInt(fav.getAttribute('data-id'), 10)];
+            if (c) toggleFav(c);
+            return;
+        }
+        if (e.target.closest('a')) return; // Register / Direct Application links
+        var tg = e.target.closest('[data-toggle]');
+        if (!tg) return;
+        var id = parseInt(tg.getAttribute('data-toggle'), 10);
+        open[id] = !open[id];
+        render();
+        var btn = document.querySelector('.bc-row[data-id="' + id + '"] button.bc-toggle');
+        if (btn && e.target.closest('button.bc-toggle')) btn.focus();
     });
 
     render();

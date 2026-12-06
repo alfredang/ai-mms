@@ -32,6 +32,20 @@ class MMD_RoleManager_Model_BrowseCourses
     {
         if ($ids !== null && empty($ids)) return array();
         $store = $this->store();
+        // Full EAV, never the flat table: storefront-context callers (the
+        // mobile API) would otherwise get a flat collection without sku /
+        // duration / course_image_url. Reset in the finally below.
+        $flat = Mage::helper('catalog/product_flat');
+        $flat->disableFlatCollection();
+        try {
+            return $this->_courses($store, $ids);
+        } finally {
+            $flat->resetFlatCollection();
+        }
+    }
+
+    protected function _courses(Mage_Core_Model_Store $store, array $ids = null)
+    {
         $col = Mage::getResourceModel('catalog/product_collection')
             ->setStoreId($store->getId())
             ->addStoreFilter($store)

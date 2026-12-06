@@ -34,6 +34,8 @@ Authenticated calls send `Authorization: Bearer <token>`.
 | POST | `/mobileapi/learner/survey` | ✓ | `{run_id, answers:{field_id:value}}` — once per learner per class |
 | GET | `/mobileapi/learner/quiz?quiz_id=&run_id=` | ✓ | a lesson quiz: `{quiz:{quiz_id,title,questions:[{id,question,options[]}]}, previous}`; correct answers are never sent |
 | POST | `/mobileapi/learner/quiz` | ✓ | `{quiz_id, run_id, answers:{question id: option index}}` → `{score, total, breakdown[]}`; scored on the server, one row per attempt |
+| GET | `/mobileapi/learner/favourites` | ✓ | `{count, ids[], courses[{id, sku, title, image, url, duration, active, funded, badges[], validity, direct_url, schedules[]}]}`: the courses the learner starred, one list shared with the website's **Browse Courses** page (`mmd_learner_favourite_course`, migration 1978). Every course type the learner starred (SG: funded TGS- too, with the website's funding badge labels, funding validity and, for WSQ/CASL, the MySkillsFuture `direct_url`). `url` = the course page (register), empty when the course is no longer offered; `schedules` = upcoming Course Date labels, earliest first |
+| POST | `/mobileapi/learner/favourite` | ✓ | `{product_id, on: true\|false}` stars / unstars a course (catalog `id`) → `{on}` + the same body as `learner/favourites`; 404 `not_found` for an unknown course |
 | GET | `/mobileapi/learner/certificates` | ✓ | issued/sent certificates with the token download link |
 | GET | `/mobileapi/learner/billing` | ✓ | orders with C-prefix items: status, totals, currency, invoices |
 | GET | `/mobileapi/profile` | ✓ | `{learner}`: name, `phone`, `theme` (`system`/`light`/`dark`), `roles` (`learner`, plus `trainer` when the account teaches) |
