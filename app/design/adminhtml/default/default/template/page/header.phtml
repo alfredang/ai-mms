@@ -206,9 +206,9 @@ foreach (array_keys($helper->getAllRoles()) as $_rc) {
 
 <?php /* Learner top tabs — added 2026-05-07. Mirror the 4 sidebar
             items in the header bar so the learner can jump between them
-            without using the sidebar. My Classes / Billing / Certificate
-            route through showTrainerSubPanel(); My Profile is a real
-            page (adminhtml/system_account) so it follows its href. */ ?>
+            without using the sidebar. My Classes routes through
+            showTrainerSubPanel(); Browse Courses (replaced Certificate
+            2026-12-07) is a real page (adminhtml/browsecourses). */ ?>
     <?php if ($activeRole === 'learner'): ?>
     <?php
     $_lnrDashUrl    = $this->getUrl('adminhtml/dashboard');
@@ -219,9 +219,9 @@ foreach (array_keys($helper->getAllRoles()) as $_rc) {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
             <span>My Classes</span>
         </a>
-        <a href="<?php echo $_lnrDashUrl ?>#certhistory" class="header-lnr-tab" data-lnr-tab="certhistory" onclick="if(document.getElementById('dash-panel-certhistory') && window.showTrainerSubPanel && !document.getElementById('dash-panel-course-detail')){event.preventDefault();window.showTrainerSubPanel('certhistory');hsLnrSetActive('certhistory');if(window.mmdSyncActiveNav)mmdSyncActiveNav('certhistory');}">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><circle cx="12" cy="15" r="2"/><path d="M10 17l-1 4 3-2 3 2-1-4"/></svg>
-            <span>Certificate</span>
+        <a href="<?php echo $this->getUrl('adminhtml/browsecourses/index') ?>" class="header-lnr-tab" data-lnr-tab="browse">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><path d="M8 11h6M11 8v6"/></svg>
+            <span>Browse Courses</span>
         </a>
     </div>
     <script type="text/javascript">
