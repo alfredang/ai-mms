@@ -1,0 +1,291 @@
+<?php
+/**
+ * Browse Courses (learner role) — adminhtml/browsecourses/index.
+ *
+ * Every active course on this site (enabled + "Catalog, Search") as a card:
+ * title, course code, duration and its upcoming schedules (the storefront's
+ * "Course Date" options from today on), and a Register link to the course
+ * page. Funded courses also show the website's funding badges, the funding
+ * validity period and (WSQ / CASL) the SkillsFuture Direct Application link. Searchable by keyword; the learner stars favourites (mmd_learner_favourite_course,
+ * migration 1978) and sees the courses they have started / attended
+ * (MMD_RoleManager_Model_BrowseCourses::history). A started / attended /
+ * starred course that is no longer active still shows under its own tab.
+ *
+ * Same code on SG / MY / GH. SG only: a course-type filter All / Funded /
+ * Non-funded, default Non-funded (Funded = TGS- or legacy CRS- code), the
+ * same rule as the My Classes filter. MY/GH sell no funded course.
+ */
+$_model = Mage::getModel('mmd_rolemanager/browseCourses');
+$_user  = Mage::getSingleton('admin/session')->getUser();
+$_email = $_user ? strtolower((string) $_user->getEmail()) : '';
+$_store = $_model->store();
+$_isSg  = $_store && $_store->getCode() === 'singapore';
+
+$_courses = $_model->courses();
+$_hist    = $_model->history($_email);
+$_favs    = array_flip($_model->favouriteIds($_email));
+
+// Started / attended / starred courses that are no longer active.
+$_missing = array();
+foreach (array_keys($_hist + $_favs) as $_pid) {
+    if (!isset($_courses[$_pid])) $_missing[] = $_pid;
+}
+$_courses += $_model->courses($_missing);
+
+$_rows = array();
+foreach ($_courses as $_pid => $_c) {
+    $_h = isset($_hist[$_pid]) ? $_hist[$_pid] : array('attended' => false, 'started' => false, 'upcoming' => false);
+    $_c['attended'] = $_h['attended'];
+    $_c['started']  = $_h['started'];
+    $_c['upcoming'] = $_h['upcoming'];
+    $_c['fav']      = isset($_favs[$_pid]);
+    $_rows[] = $_c;
+}
+$_json = json_encode($_rows, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE);
+?>
+<div class="lmc-wrap bc-wrap">
+    <h2 class="lmc-title">Browse Courses</h2>
+
+    <div class="lmc-kpi">
+        <div class="lmc-kpi-card"><div class="lmc-kpi-num blue" id="bc-kpi-started">0</div><div class="lmc-kpi-lbl">Courses Started</div></div>
+        <div class="lmc-kpi-card"><div class="lmc-kpi-num green" id="bc-kpi-attended">0</div><div class="lmc-kpi-lbl">Courses Attended</div></div>
+        <div class="lmc-kpi-card"><div class="lmc-kpi-num gray" id="bc-kpi-fav">0</div><div class="lmc-kpi-lbl">Favourites</div></div>
+    </div>
+
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;">
+        <div class="lmc-tabs" id="bc-tabs" role="group" aria-label="Show">
+            <button type="button" class="lmc-tab active" data-tab="all">All Courses</button>
+            <button type="button" class="lmc-tab" data-tab="fav">Favourites</button>
+            <button type="button" class="lmc-tab" data-tab="started">Started</button>
+            <button type="button" class="lmc-tab" data-tab="attended">Attended</button>
+        </div>
+        <?php if ($_isSg): ?>
+        <div class="lmc-tabs" id="bc-fund-tabs" role="group" aria-label="Course type">
+            <button type="button" class="lmc-tab" data-fund="all">All</button>
+            <button type="button" class="lmc-tab" data-fund="funded">Funded</button>
+            <button type="button" class="lmc-tab active" data-fund="nonfunded">Non-funded</button>
+        </div>
+        <?php endif; ?>
+    </div>
+
+    <div class="lmc-search">
+        <div class="lmc-search-input-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="bc-search" placeholder="Search courses by keyword, title or course code..." autocomplete="off" aria-label="Search courses" style="padding-left:48px !important;">
+        </div>
+    </div>
+
+    <div class="lmc-grid" id="bc-grid"></div>
+    <div class="lmc-empty" id="bc-empty" style="display:none;"></div>
+    <div class="dash-pager" id="bc-pager" style="display:none;">
+        <div class="dash-pager-info" id="bc-pager-info"></div>
+        <div class="lmc-pager-ctrls" id="bc-pager-ctrls"></div>
+    </div>
+</div>
+
+<script type="text/javascript">
+(function () {
+    var COURSES  = <?php echo $_json ?>;
+    var FAV_URL  = <?php echo json_encode($this->getUrl('adminhtml/browsecourses/favourite')) ?>;
+    var FORM_KEY = <?php echo json_encode(Mage::getSingleton('core/session')->getFormKey()) ?>;
+    var IS_SG    = <?php echo $_isSg ? 'true' : 'false' ?>;
+    var PER_PAGE = 24;
+    var state = { tab: 'all', fund: IS_SG ? 'nonfunded' : 'all', q: [], page: 1 };
+
+    for (var i = 0; i < COURSES.length; i++) {
+        var c = COURSES[i];
+        c.hay = (c.name + ' ' + c.sku + ' ' + c.keywords).toLowerCase();
+    }
+
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+        });
+    }
+    function fundOk(c) {
+        return state.fund === 'all' || (state.fund === 'funded') === !!c.funded;
+    }
+    function tabOk(c) {
+        if (state.tab === 'fav')      return c.fav;
+        if (state.tab === 'started')  return c.started;
+        if (state.tab === 'attended') return c.attended;
+        return c.active;
+    }
+    function searchOk(c) {
+        for (var k = 0; k < state.q.length; k++) if (c.hay.indexOf(state.q[k]) < 0) return false;
+        return true;
+    }
+
+    var STAR = '<svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+
+    function card(c) {
+        var link = c.url ? ' href="' + esc(c.url) + '" target="_blank" rel="noopener"' : '';
+        var img = c.image
+            ? '<img class="lmc-card-img" loading="lazy" src="' + esc(c.image) + '" alt="">'
+            : '<div class="lmc-card-img-placeholder"></div>';
+        var status = c.attended ? '<span class="lmc-badge lmc-badge-confirmed">Attended</span>'
+                   : c.started  ? '<span class="lmc-badge bc-badge-started">In Progress</span>'
+                   : c.upcoming ? '<span class="lmc-badge lmc-badge-pending">Registered</span>' : '';
+        var sch = c.schedules || [], schHtml;
+        if (!c.active) {
+            schHtml = '';
+        } else if (!sch.length) {
+            schHtml = '<div class="bc-sched-none">No upcoming dates yet</div>';
+        } else {
+            schHtml = '<ul class="bc-sched">';
+            for (var s = 0; s < sch.length && s < 3; s++) schHtml += '<li>' + esc(sch[s]) + '</li>';
+            schHtml += '</ul>' + (sch.length > 3 ? '<div class="bc-sched-more">+' + (sch.length - 3) + ' more date' + (sch.length - 3 > 1 ? 's' : '') + '</div>' : '');
+        }
+        var pills = '';
+        if (c.funded && c.badges && c.badges.length) {
+            pills = '<div class="bc-pills">';
+            for (var b = 0; b < c.badges.length; b++) {
+                pills += '<span class="bc-pill bc-pill--' + esc(c.badges[b].css) + '">' + esc(c.badges[b].label) + '</span>';
+            }
+            pills += '</div>';
+        }
+        var foot;
+        if (!c.url) {
+            foot = '<div class="lmc-card-footer"><span class="bc-retired">No longer offered</span></div>';
+        } else {
+            foot = '<div class="lmc-card-footer bc-actions">'
+                 + '<a class="bc-btn bc-btn-primary"' + link + '>Register on Course Page</a>'
+                 + (c.direct_url ? '<a class="bc-btn" href="' + esc(c.direct_url) + '" target="_blank" rel="noopener" title="Direct Application on SkillsFuture Portal">Direct Application</a>' : '')
+                 + '</div>';
+        }
+        var h = '<div class="lmc-card bc-card">'
+              + '<div class="lmc-card-img-wrap">' + (c.url ? '<a' + link + ' tabindex="-1">' + img + '</a>' : img)
+              + '<button type="button" class="bc-star' + (c.fav ? ' on' : '') + '" data-id="' + c.id + '" aria-pressed="' + (c.fav ? 'true' : 'false') + '" title="' + (c.fav ? 'Remove from favourites' : 'Add to favourites') + '" aria-label="' + (c.fav ? 'Remove from favourites' : 'Add to favourites') + '">' + STAR + '</button></div>'
+              + '<div class="lmc-card-body">'
+              + (c.url ? '<a class="lmc-card-title"' + link + '>' + esc(c.name) + '</a>' : '<div class="lmc-card-title">' + esc(c.name) + '</div>')
+              + pills
+              + '<div class="lmc-card-row"><span class="lmc-card-label">Course Code</span><span class="lmc-card-value">' + esc(c.sku || '-') + '</span></div>'
+              + '<div class="lmc-card-row"><span class="lmc-card-label">Duration</span><span class="lmc-card-value">' + esc(c.duration || 'TBC') + '</span></div>'
+              + (c.funded && c.validity ? '<div class="lmc-card-row"><span class="lmc-card-label">Funding Validity</span><span class="lmc-card-value">' + esc(c.validity) + '</span></div>' : '')
+              + (status ? '<div class="lmc-card-row"><span class="lmc-card-label">My Status</span>' + status + '</div>' : '')
+              + (c.active ? '<div class="bc-sched-label">Upcoming Schedules</div>' + schHtml : '')
+              + '</div>'
+              + foot
+              + '</div>';
+        return h;
+    }
+
+    function render() {
+        var kpi = { started: 0, attended: 0, fav: 0 };
+        var list = [];
+        for (var i = 0; i < COURSES.length; i++) {
+            var c = COURSES[i];
+            if (!fundOk(c)) continue;
+            if (c.started) kpi.started++;
+            if (c.attended) kpi.attended++;
+            if (c.fav) kpi.fav++;
+            if (tabOk(c) && searchOk(c)) list.push(c);
+        }
+        document.getElementById('bc-kpi-started').textContent = kpi.started;
+        document.getElementById('bc-kpi-attended').textContent = kpi.attended;
+        document.getElementById('bc-kpi-fav').textContent = kpi.fav;
+
+        var total = list.length, pages = Math.max(1, Math.ceil(total / PER_PAGE));
+        if (state.page > pages) state.page = pages;
+        var start = (state.page - 1) * PER_PAGE, end = Math.min(start + PER_PAGE, total);
+        var html = '';
+        for (var j = start; j < end; j++) html += card(list[j]);
+        document.getElementById('bc-grid').innerHTML = html;
+
+        var empty = document.getElementById('bc-empty');
+        if (total === 0) {
+            var msg = state.q.length ? 'No courses match your search.'
+                    : state.tab === 'fav' ? 'No favourites yet. Tap the star on a course to save it here.'
+                    : state.tab === 'started' ? 'No course in progress.'
+                    : state.tab === 'attended' ? 'No attended course yet.'
+                    : 'No courses to show.';
+            empty.textContent = msg;
+            empty.style.display = '';
+        } else {
+            empty.style.display = 'none';
+        }
+        pager(total, pages, start, end);
+    }
+
+    function pager(total, pages, start, end) {
+        var pg = document.getElementById('bc-pager'), info = document.getElementById('bc-pager-info'), ctrls = document.getElementById('bc-pager-ctrls');
+        if (total <= PER_PAGE) { pg.style.display = 'none'; return; }
+        pg.style.display = '';
+        info.textContent = 'Showing ' + (start + 1) + '-' + end + ' of ' + total + ' courses';
+        ctrls.innerHTML = '';
+        var cur = state.page;
+        function btn(label, page, active, disabled) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'lmc-pg-btn' + (active ? ' active' : '') + (disabled ? ' disabled' : '');
+            b.textContent = label;
+            if (!disabled) b.onclick = function () { state.page = page; render(); window.scrollTo(0, 0); };
+            ctrls.appendChild(b);
+        }
+        var nums = [1];
+        for (var p = cur - 2; p <= cur + 2; p++) if (p > 1 && p < pages) nums.push(p);
+        if (pages > 1) nums.push(pages);
+        btn('← Prev', cur - 1, false, cur <= 1);
+        var prev = 0;
+        for (var n = 0; n < nums.length; n++) {
+            if (nums[n] - prev > 1) { var s = document.createElement('span'); s.className = 'lmc-pg-ellipsis'; s.textContent = '…'; ctrls.appendChild(s); }
+            btn(String(nums[n]), nums[n], nums[n] === cur, false);
+            prev = nums[n];
+        }
+        btn('Next →', cur + 1, false, cur >= pages);
+    }
+
+    function bindTabs(id, attr, key) {
+        var group = document.getElementById(id);
+        if (!group) return;
+        group.addEventListener('click', function (e) {
+            var b = e.target.closest ? e.target.closest('button.lmc-tab') : null;
+            if (!b) return;
+            var bs = group.querySelectorAll('button.lmc-tab');
+            for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('active', bs[i] === b);
+            state[key] = b.getAttribute(attr);
+            state.page = 1;
+            render();
+        });
+    }
+    bindTabs('bc-tabs', 'data-tab', 'tab');
+    bindTabs('bc-fund-tabs', 'data-fund', 'fund');
+
+    var timer = null;
+    document.getElementById('bc-search').addEventListener('input', function () {
+        var v = this.value;
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+            state.q = v.toLowerCase().split(/\s+/).filter(function (t) { return t !== ''; });
+            state.page = 1;
+            render();
+        }, 150);
+    });
+
+    document.getElementById('bc-grid').addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('button.bc-star') : null;
+        if (!b) return;
+        e.preventDefault();
+        var id = parseInt(b.getAttribute('data-id'), 10), c = null;
+        for (var i = 0; i < COURSES.length; i++) if (COURSES[i].id === id) { c = COURSES[i]; break; }
+        if (!c || b.disabled) return;
+        var on = !c.fav;
+        c.fav = on; // optimistic; reverted below if the save fails
+        b.disabled = true;
+        render();
+        var body = 'form_key=' + encodeURIComponent(FORM_KEY) + '&product_id=' + id + '&on=' + (on ? 1 : 0);
+        var xhr = new XMLHttpRequest();
+        xhr.open('POST', FAV_URL, true);
+        xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+        xhr.onload = function () {
+            var res = null;
+            try { res = JSON.parse(xhr.responseText); } catch (err) {}
+            if (!res || !res.ok) { c.fav = !on; render(); alert((res && res.error) || 'Could not save the favourite.'); }
+        };
+        xhr.onerror = function () { c.fav = !on; render(); alert('Could not save the favourite.'); };
+        xhr.send(body);
+    });
+
+    render();
+})();
+</script>

@@ -349,6 +349,7 @@ class MMD_RoleManager_Model_Observer
         return array_merge($this->_aclWhitelist(), array(
             'adminhtml_selfmark', // learner attendance self check-in (confirm + submit)
             'adminhtml_calendar', // My Calendar — learner's own enrolled classes
+            'adminhtml_browsecourses', // Browse Courses — active courses, favourites, started / attended
             // change-password is adminhtml_system_account, already in the whitelist
         ));
     }
