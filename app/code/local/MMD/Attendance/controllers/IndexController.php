@@ -115,7 +115,7 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
                 }
                 Mage::log(sprintf('QR check-in class %s %s: %s signed %s', $classId, $markKey, $email, $r['success'] ? ('ok' . (!empty($r['registered']) ? ' (registered)' : '')) : 'FAILED ' . $r['message']), null, 'attendance.log', true);
                 if ($r['success']) {
-                    return $this->_success($title, $head, $run, $r, $email, $phone, $sKey, $byPhone);
+                    return $this->_success($title, $head, $run, $r, $email, $phone, $sKey, $byPhone, $markKey);
                 }
                 $msg = '<p class="msg err">' . htmlspecialchars($r['message']) . '</p>';
             }
@@ -300,7 +300,7 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
             ->setHeader('Cache-Control', 'no-store', true)->setBody(json_encode($out));
     }
 
-    protected function _success($title, $head, array $run, array $r, $email, $phone, $sKey = '', $byPhone = false)
+    protected function _success($title, $head, array $run, array $r, $email, $phone, $sKey = '', $byPhone = false, $markKey = '')
     {
         // Found by phone alone: remember the name and phone only, so the email stays off the page.
         $this->_saveProfile((string) $r['name'], $byPhone ? '' : $email, $phone);
@@ -313,6 +313,7 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
             . '<dt>Class</dt><dd>' . htmlspecialchars((string) $run['class_id']) . '</dd>'
             . ($r['session_label'] !== '' ? '<dt>Session</dt><dd>' . htmlspecialchars($r['session_label']) . '</dd>' : '')
             . '<dt>Time</dt><dd>' . htmlspecialchars($when) . '</dd></dl>'
+            . $this->_whatsappHtml($run, $markKey)
             . (!empty($r['registered']) ? '<p>You are now registered for this class. Sign in to the learning portal with <strong>'
                 . htmlspecialchars($email) . '</strong> and an email code to get the course material.</p>'
                 . '<p><a class="btn" href="' . htmlspecialchars($this->_portalUrl($run, $byPhone ? '' : $email)) . '">Open the learning portal</a></p>' : '')
@@ -327,6 +328,29 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
 })();
 </script>');
         $this->_page($title, $body);
+    }
+
+    /**
+     * The class WhatsApp group (set by the trainer on the class page, MMD_Attendance_Helper_Whatsapp):
+     * offered after a check-in to the class's FIRST session (Day 1) only; later sessions do not show it.
+     * Join opens the group's invite link, which takes the phone straight to WhatsApp's Join screen.
+     */
+    protected function _whatsappHtml(array $run, $sessionKey)
+    {
+        try {
+            $wa   = Mage::helper('mmd_attendance/whatsapp');
+            $link = $wa->getLink((int) $run['run_id']);
+            if ($link === '' || !$wa->isFirstSession($run, (string) $sessionKey)) return '';
+        } catch (Exception $e) {
+            Mage::logException($e);
+            return '';
+        }
+        $l = htmlspecialchars($link);
+        return '<div class="wa"><h2>Join the class WhatsApp group</h2>'
+            . '<p>Your trainer shares class updates and materials in this group.</p>'
+            . '<a class="btn" href="' . $l . '" target="_blank" rel="noopener noreferrer">Join WhatsApp Group</a>'
+            . '<img src="' . htmlspecialchars($wa->qrSrc($link, 360)) . '" width="180" height="180" alt="QR code of the class WhatsApp group">'
+            . '<p class="hint">Or scan the QR code with another phone</p></div>';
     }
 
     /**
@@ -492,6 +516,9 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
                 . '.sig.bad{border:2px solid #b91c1c}.hint.bad{color:#b91c1c;font-weight:600}.sig:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}'
                 . '.pe{margin:20px 0 0;padding:16px;border:1px solid #bfdbfe;border-radius:10px;background:#eff6ff}'
                 . '.pe h2{font-size:17px;margin:0 0 6px}.pe p{font-size:14px;color:#334155;margin:0}.pe .btn{margin-top:14px}'
+                . '.wa{margin:20px 0 0;padding:16px;border:2px solid #22c55e;border-radius:10px;background:#f0fdf4;text-align:center}'
+                . '.wa h2{font-size:17px;margin:0 0 6px}.wa p{font-size:14px;color:#334155;margin:0}.wa .btn{margin-top:14px;background:#15803d}'
+                . '.wa img{display:block;margin:14px auto 6px;padding:6px;background:#fff;border:1px solid #cbd5e1;border-radius:8px}'
                 . '</style></head><body><main class="card"><h1>' . $t . '</h1>' . $body . '</main></body></html>');
     }
 }

@@ -1,0 +1,212 @@
+<?php
+/**
+ * Class WhatsApp Group card on the class page (dashboard "View Course", trainer + learner),
+ * after the Virtual Class Link card. Rendered by dashboard/index.phtml with setRunId().
+ * Port of ai-lms-tms WhatsappGroupPanel / LearnerWhatsappGroup.
+ *
+ * Trainer (and staff): paste the group's invite link, see it with its QR code, Show QR full
+ * screen, Copy link, Edit / Remove (POST adminhtml/whatsapp/save).
+ * Learner: Join WhatsApp Group button, QR code and link; a note while there is no group yet.
+ * Plain .lcd-section markup: lcd-collapsible-sections.js adds the caret and the collapse.
+ * Drawn from JSON with text nodes only.
+ */
+$_cwaH     = Mage::helper('mmd_attendance/whatsapp');
+$_cwaRunId = (int) $this->getRunId();
+if ($_cwaRunId <= 0 || !$_cwaH->canView($_cwaRunId)) {
+    return;
+}
+$_cwaCanEdit = $_cwaH->canEdit($_cwaRunId);
+$_cwaCfg = array(
+    'runId'   => $_cwaRunId,
+    'canEdit' => $_cwaCanEdit,
+    'link'    => $_cwaH->getLink($_cwaRunId),
+    'saveUrl' => $_cwaCanEdit ? Mage::helper('adminhtml')->getUrl('adminhtml/whatsapp/save') : '',
+    'formKey' => Mage::getSingleton('core/session')->getFormKey(),
+);
+?>
+<div class="lcd-section" id="whatsapp-group">
+    <div class="lcd-section-title">WhatsApp Group</div>
+    <?php if ($_cwaCanEdit): ?>
+    <p class="cwa-lead">Learners see this group's link and QR code on their class page, and on the check-in form after they check in to the first session on Day 1. During that session its QR also shows beside the Take Attendance QR.</p>
+    <?php endif; ?>
+    <div id="cwa-body"></div>
+</div>
+<script>
+(function () {
+    var cfg = <?php echo json_encode($_cwaCfg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    var body = document.getElementById('cwa-body');
+    if (!body) return;
+    var link = cfg.link || '', editing = false, saving = false, error = '';
+
+    function el(tag, cls, text) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text != null) n.appendChild(document.createTextNode(text));
+        return n;
+    }
+    function qrSrc(url, size) {
+        return 'https://api.qrserver.com/v1/create-qr-code/?size=' + size + 'x' + size + '&margin=0&data=' + encodeURIComponent(url);
+    }
+    function btn(cls, text, onClick) {
+        var b = el('button', cls, text);
+        b.type = 'button';
+        b.onclick = onClick;
+        return b;
+    }
+    function anchor(cls, text, href) {
+        var a = el('a', cls, text);
+        a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        return a;
+    }
+
+    function render() {
+        body.innerHTML = '';
+        if (editing) {
+            body.appendChild(editor());
+        } else if (link) {
+            body.appendChild(panel());
+        } else if (cfg.canEdit) {
+            body.appendChild(btn('cwa-add', '+ Add WhatsApp group link', function () { error = ''; editing = true; render(); }));
+        } else {
+            body.appendChild(el('p', 'cwa-empty', 'Your trainer has not added a WhatsApp group for this class yet. When they do, the link and QR code to join it will appear here.'));
+        }
+        if (error) {
+            var e = el('p', 'cwa-error', error);
+            e.setAttribute('role', 'alert');
+            body.appendChild(e);
+        }
+    }
+
+    function panel() {
+        var box = el('div', 'cwa-panel');
+        var img = el('img', 'cwa-qr');
+        img.src = qrSrc(link, 320); img.width = 140; img.height = 140;
+        img.alt = 'QR code of the class WhatsApp group';
+        if (cfg.canEdit) {
+            var zb = btn('cwa-qr-btn', null, zoom);
+            zb.title = 'Show the QR code full screen';
+            zb.appendChild(img);
+            box.appendChild(zb);
+        } else {
+            box.appendChild(img);
+        }
+        var info = el('div', 'cwa-info');
+        info.appendChild(el('div', 'cwa-title', 'Class WhatsApp Group'));
+        if (!cfg.canEdit) {
+            info.appendChild(el('p', 'cwa-sub', 'Your trainer shares class updates and materials in this group.'));
+            var acts = el('div', 'cwa-actions');
+            acts.appendChild(anchor('mm-btn-primary', 'Join WhatsApp Group', link));
+            info.appendChild(acts);
+        }
+        info.appendChild(anchor('cwa-link', link, link));
+        if (cfg.canEdit) {
+            var row = el('div', 'cwa-actions');
+            row.appendChild(btn('mm-btn-primary', 'Show QR', zoom));
+            row.appendChild(btn('mm-btn-ghost', 'Copy link', function () { copy(this); }));
+            row.appendChild(btn('cwa-text-btn', 'Edit', function () { error = ''; editing = true; render(); }));
+            info.appendChild(row);
+        }
+        box.appendChild(info);
+        return box;
+    }
+
+    function editor() {
+        var wrap = el('div', 'cwa-edit');
+        var lbl = el('label', 'cwa-label', 'WhatsApp group invite link');
+        lbl.htmlFor = 'cwa-input';
+        wrap.appendChild(lbl);
+        var row = el('div', 'cwa-edit-row');
+        var inp = el('input', 'input-text cwa-input');
+        inp.id = 'cwa-input'; inp.type = 'url'; inp.value = link;
+        inp.placeholder = 'https://chat.whatsapp.com/…';
+        inp.disabled = saving;
+        inp.onkeydown = function (e) { if (e.key === 'Enter' && !saving) save(inp.value); if (e.key === 'Escape') { editing = false; error = ''; render(); } };
+        row.appendChild(inp);
+        var sb = btn('mm-btn-primary', saving ? 'Saving…' : 'Save', function () { save(inp.value); });
+        sb.disabled = saving;
+        row.appendChild(sb);
+        var cb = btn('mm-btn-ghost', 'Cancel', function () { editing = false; error = ''; render(); });
+        cb.disabled = saving;
+        row.appendChild(cb);
+        wrap.appendChild(row);
+        wrap.appendChild(el('p', 'cwa-hint', 'In WhatsApp: open the group, tap Invite via link, then Copy link.'));
+        if (link) {
+            var rb = btn('cwa-remove', 'Remove link', function () {
+                if (confirm('Remove the WhatsApp group link from this class?')) save('');
+            });
+            rb.disabled = saving;
+            wrap.appendChild(rb);
+        }
+        setTimeout(function () { inp.focus(); }, 0);
+        return wrap;
+    }
+
+    // POST; a non-JSON reply means the admin session or form key expired.
+    function save(value) {
+        saving = true; error = ''; render();
+        var fd = new FormData();
+        fd.append('run_id', cfg.runId);
+        fd.append('link', String(value || '').replace(/^\s+|\s+$/g, ''));
+        fd.append('form_key', cfg.formKey);
+        fetch(cfg.saveUrl, { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function (r) { return r.text(); })
+            .then(function (t) {
+                var d;
+                try { d = JSON.parse(t); } catch (e) { d = { success: false, message: 'Your session has expired. Reload the page and try again.' }; }
+                saving = false;
+                if (!d.success) { error = d.message || 'Could not save the link.'; render(); return; }
+                link = d.link || ''; editing = false; render();
+            })
+            .catch(function () { saving = false; error = 'Network error. Please try again.'; render(); });
+    }
+
+    function copy(b) {
+        var done = function (ok) { var t = b.textContent; b.textContent = ok ? 'Copied' : 'Copy failed'; setTimeout(function () { b.textContent = t; }, 1500); };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(link).then(function () { done(true); }, function () { done(false); });
+        } else {
+            done(false);
+        }
+    }
+
+    // Full screen QR (same layer as the Take Attendance / Lesson quiz QR). Esc, X or a click outside closes.
+    function zoom() {
+        if (!link) return;
+        var opener = document.activeElement, overflow = document.body.style.overflow;
+        var layer = el('div', 'admin-main lsx-layer lsx-dark cwa-fs');
+        layer.setAttribute('role', 'dialog');
+        layer.setAttribute('aria-modal', 'true');
+        layer.setAttribute('aria-label', 'Class WhatsApp group QR code');
+        layer.style.zIndex = '10000';
+        var close = btn('lsx-close', null, null);
+        close.setAttribute('aria-label', 'Close');
+        close.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
+        layer.appendChild(close);
+        var q = el('div', 'lsx-qr');
+        q.appendChild(el('h2', 'lsx-qr-name', 'Join the Class WhatsApp Group'));
+        var box = el('div', 'lsx-qr-img');
+        var img = el('img');
+        img.alt = 'QR code of the class WhatsApp group';
+        img.src = qrSrc(link, 800);
+        box.appendChild(img);
+        q.appendChild(box);
+        q.appendChild(el('p', 'lsx-qr-link', link));
+        layer.appendChild(q);
+        function shut() {
+            document.removeEventListener('keydown', onKey);
+            document.body.style.overflow = overflow;
+            if (layer.parentNode) layer.parentNode.removeChild(layer);
+            if (opener && opener.focus) opener.focus();
+        }
+        function onKey(e) { if (e.key === 'Escape') { e.stopPropagation(); shut(); } }
+        close.onclick = shut;
+        layer.addEventListener('mousedown', function (e) { if (e.target === layer) shut(); });
+        document.addEventListener('keydown', onKey);
+        document.body.style.overflow = 'hidden';
+        document.body.appendChild(layer);
+        close.focus();
+    }
+
+    render();
+})();
+</script>

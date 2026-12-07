@@ -167,6 +167,25 @@ $certCanToggle = Mage::helper('mmd_rolemanager')->isRoleAllowed(array('admin', '
 .att-qr-run-lbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--t3, #cbd5e1);}
 .att-qr-run-id{font-size:22px;font-weight:800;letter-spacing:.04em;line-height:1.15;color:var(--t1, #f1f5f9);}
 .att-qr-sess{margin:0 0 12px;font-size:15px;font-weight:700;color:var(--blue, #60a5fa);}
+/* Class WhatsApp group QR beside the check-in QR, first session (Day 1) only: .has-wa on the card / full-screen layer. */
+.att-qr-pair{display:flex;align-items:flex-end;justify-content:center;gap:18px;}
+.att-qr-col{display:flex;flex-direction:column;align-items:center;gap:6px;}
+.att-qr-wa-on{display:none !important;}
+.has-wa .att-qr-wa-on{display:flex !important;}
+.att-qr-card.has-wa{max-width:600px !important;}
+.att-qr-cap{font-size:13px;font-weight:700;color:var(--t1, #f1f5f9);}
+.att-qr-cap-wa{color:#4ade80;}
+.att-qr-wa-box{background:#fff !important;border:3px solid #2f7d55 !important;border-radius:12px;padding:10px;}
+.att-qr-wa-box img{display:block;width:180px;height:180px;image-rendering:pixelated;}
+:root[data-theme="light"] .att-qr-cap-wa{color:#2f7d55;}
+.admin-main.att-qr-fs .att-qr-pair{align-items:center;gap:clamp(20px,4vw,56px);}
+.admin-main.att-qr-fs .att-qr-cap{font-size:clamp(16px,1.8vw,26px);color:#fff;}
+.admin-main.att-qr-fs .att-qr-cap-wa{color:#86efac;}
+.admin-main.att-qr-fs.has-wa .lsx-qr-img img{width:min(46vh,40vw);height:min(46vh,40vw);}
+.admin-main.att-qr-fs .att-qr-wa-box{padding:14px;border-width:4px !important;border-radius:16px;}
+.admin-main.att-qr-fs .att-qr-wa-box img{width:min(36vh,28vw);height:min(36vh,28vw);}
+:root[data-theme="light"] body .admin-main.lsx-layer.att-qr-fs .att-qr-cap{color:var(--t1);}
+:root[data-theme="light"] body .admin-main.lsx-layer.att-qr-fs .att-qr-cap-wa{color:#2f7d55;}
 .admin-main.att-qr-fs .lsx-qr,.admin-main.att-qr-fs .lsx-qr > *{text-align:center !important;}
 .admin-main.att-qr-fs .att-fs-title{align-self:stretch;margin:0 56px 2px;font-size:clamp(18px,2.6vw,30px);font-weight:700;line-height:1.25;color:#fff;}
 .admin-main.att-qr-fs .att-fs-code{margin:0 0 6px;font-size:clamp(14px,1.6vw,20px);color:#cbd5e1;}
@@ -501,8 +520,17 @@ $certCanToggle = Mage::helper('mmd_rolemanager')->isRoleAllowed(array('admin', '
         <div id="att-qr-title" class="att-qr-title"></div>
         <div id="att-qr-code" class="att-qr-code"></div>
         <div id="att-qr-sess" class="att-qr-sess"></div>
-        <div style="background:#fff;border-radius:12px;padding:14px;display:inline-block;">
-            <img id="att-qr-img" width="220" height="220" alt="Check-in QR" style="display:block;" />
+        <div class="att-qr-pair">
+            <div class="att-qr-col">
+                <div class="att-qr-cap att-qr-wa-on">Scan to Check In</div>
+                <div style="background:#fff;border-radius:12px;padding:14px;display:inline-block;">
+                    <img id="att-qr-img" width="220" height="220" alt="Check-in QR" style="display:block;" />
+                </div>
+            </div>
+            <div class="att-qr-col att-qr-wa-on">
+                <div class="att-qr-cap att-qr-cap-wa">Join Class WhatsApp Group</div>
+                <div class="att-qr-wa-box"><img id="att-qr-wa-img" alt="Class WhatsApp group QR code" /></div>
+            </div>
         </div>
         <div class="att-qr-run"><span class="att-qr-run-lbl">Course Run ID</span><span id="att-qr-run" class="att-qr-run-id"></span></div>
         <div style="margin-top:14px;">
@@ -519,6 +547,9 @@ $certCanToggle = Mage::helper('mmd_rolemanager')->isRoleAllowed(array('admin', '
 var ATT_LOAD_URL   = '<?php echo $this->jsQuoteEscape($loadUrl) ?>';
 var attAutoSess    = '';    // short label of the session the class-wide QR marks right now ('' = none open)
 var attCheckinUrl  = '';    // signed public check-in link for the class (QR target; session picked by the clock)
+var attAutoSessKey = '';    // key of that session ('d1am'), from the server
+var attWaLink      = '';    // class WhatsApp group invite link ('' = none), shown beside the QR in the first session
+var _attClockKey   = '';    // key of the session the clock picks (attClockSession)
 var ATT_SIG_URL = '<?php echo $this->jsQuoteEscape($sigUrl) ?>';
 var ATT_SIGN_TRAINER_URL = '<?php echo $this->jsQuoteEscape($signTrainerUrl) ?>';
 var ATT_ME = <?php echo json_encode(array('name' => $meName, 'email' => $meEmail), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
@@ -599,15 +630,30 @@ function attClockSession() {
     var now = attSiteNow();
     if (!now || !attSessions.length || !attSessions.every(function (s) { return /^d\d+(am|pm)$/.test(s.key); })) return null;
     var part = (now.t >= '08:00' && now.t < '12:00') ? 'AM' : ((now.t >= '12:00' && now.t < '18:00') ? 'PM' : '');
+    _attClockKey = '';
     if (!part) return '';
     var dated = false, hit = null;
     attSessions.forEach(function (s) { if (s.date) dated = true; if (!hit && s.date === now.d && s.ampm === part) hit = s; });
-    if (!hit) return dated ? '' : 'Day 1 ' + part;                       // legacy run without dates
+    if (!hit) { if (dated) return ''; _attClockKey = 'd1' + part.toLowerCase(); return 'Day 1 ' + part; }  // legacy run without dates
+    _attClockKey = hit.key;
     var dt = hit.date.split('-'), w = new Date(+dt[0], +dt[1] - 1, +dt[2]);
     return 'Day ' + hit.day + ' ' + hit.ampm + ' · ' + ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][w.getDay()] + ' ' + (+dt[2])
         + ' ' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+dt[1] - 1];
 }
-function attQrRefreshTitle() { var c = attClockSession(); attQrTitle(c === null ? attAutoSess : c); }
+function attQrRefreshTitle() { var c = attClockSession(); attQrTitle(c === null ? attAutoSess : c); attQrWa(c === null ? attAutoSessKey : _attClockKey); }
+// The class WhatsApp group QR stands beside the check-in QR while the open session is the class's
+// first session (Day 1); learners also get its Join button on the check-in form after checking in.
+function attQrWa(key) {
+    var on = !!(attWaLink && key && attSessions.length && key === attSessions[0].key);
+    var card = document.querySelector('#att-qr-modal .att-qr-card'), fs = document.querySelector('.att-qr-fs');
+    if (card) card.classList.toggle('has-wa', on);
+    if (fs) fs.classList.toggle('has-wa', on);
+    if (!on) return;
+    var src = 'https://api.qrserver.com/v1/create-qr-code/?size=800x800&margin=0&data=' + encodeURIComponent(attWaLink);
+    [document.getElementById('att-qr-wa-img'), fs && fs.querySelector('.att-qr-wa-box img')].forEach(function (img) {
+        if (img && img.getAttribute('src') !== src) img.setAttribute('src', src);
+    });
+}
 // While the QR is open: re-read the clock every 10 s, and the server (roster, imported timetables)
 // on opening and then every minute.
 var _attQrTimer = null;
@@ -617,7 +663,11 @@ function attQrTick(fetchNow) {
     var poll = function () {
         fetch(ATT_LOAD_URL + '?run_id=' + attRunId, { credentials: 'same-origin', cache: 'no-store' })
             .then(function (r) { return r.json(); })
-            .then(function (d) { if (d && d.success) { attAutoSess = d.auto_session || ''; attQrRefreshTitle(); } })
+            .then(function (d) {
+                if (!d || !d.success) return;
+                attAutoSess = d.auto_session || ''; attAutoSessKey = d.auto_session_key || ''; attWaLink = d.whatsapp_link || '';
+                attQrRefreshTitle();
+            })
             .catch(function () {});
     };
     if (fetchNow) poll();
@@ -657,7 +707,12 @@ function attZoomQr() {
         +   '<div class="att-fs-title">' + esc(m.title) + '</div>'
         +   (m.code ? '<div class="att-fs-code">Course Code: ' + esc(m.code) + '</div>' : '')
         +   '<h2 class="lsx-qr-name">' + esc(document.getElementById('att-qr-sess').textContent) + '</h2>'
-        +   '<div class="lsx-qr-img"><img alt="Check-in QR code" src="https://api.qrserver.com/v1/create-qr-code/?size=800x800&margin=0&data=' + encodeURIComponent(url) + '"></div>'
+        +   '<div class="att-qr-pair">'
+        +     '<div class="att-qr-col"><div class="att-qr-cap att-qr-wa-on">Scan to Check In</div>'
+        +       '<div class="lsx-qr-img"><img alt="Check-in QR code" src="https://api.qrserver.com/v1/create-qr-code/?size=800x800&margin=0&data=' + encodeURIComponent(url) + '"></div></div>'
+        +     '<div class="att-qr-col att-qr-wa-on"><div class="att-qr-cap att-qr-cap-wa">Join Class WhatsApp Group</div>'
+        +       '<div class="att-qr-wa-box"><img alt="Class WhatsApp group QR code"></div></div>'
+        +   '</div>'
         +   '<div class="att-qr-run"><span class="att-qr-run-lbl">Course Run ID</span><span class="att-qr-run-id">' + esc(m.run) + '</span></div>'
         +   '<p class="lsx-qr-link">' + esc(url) + '</p>'
         + '</div>';
@@ -673,6 +728,7 @@ function attZoomQr() {
     document.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
     document.body.appendChild(layer);
+    attQrRefreshTitle();
     layer.querySelector('.lsx-close').focus();
 }
 
@@ -749,6 +805,8 @@ function attSelectClass(runId, keepSess) {
             attRoster   = d.roster || [];
             attCheckinUrl = d.checkin_url || '';
             attAutoSess   = d.auto_session || '';
+            attAutoSessKey = d.auto_session_key || '';
+            attWaLink     = d.whatsapp_link || '';
             attSigs = d.signatures || { learner: {}, trainer: {} };
             attSessions = d.sessions && d.sessions.length ? d.sessions : [{key:'d1am', day:1, ampm:'AM', date:'', label:'Day 1 · AM'}];
             attSel = {};

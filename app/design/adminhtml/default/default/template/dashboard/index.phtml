@@ -6766,6 +6766,13 @@ if ($_lcdRunId > 0 && in_array($activeRole, array('trainer', 'learner'), true)) 
             . '<span>Announcements</span></a>';
     }
 }
+// WhatsApp Group card (trainer + learner): echoed after the Virtual Class Link
+// card in both role branches. Empty when this user may not see the class.
+$_cwaHtml = '';
+if ($_lcdRunId > 0 && in_array($activeRole, array('trainer', 'learner'), true)) {
+    $_cwaHtml = $this->getLayout()->createBlock('core/template')
+        ->setTemplate('attendance/whatsapp-group.phtml')->setRunId($_lcdRunId)->toHtml();
+}
 ?>
 <?php
         /* The "Course Menu" slide-out drawer was removed: it duplicated the
@@ -7484,6 +7491,8 @@ if ($_lcdRunId > 0 && in_array($activeRole, array('trainer', 'learner'), true)) 
         <?php endif; ?>
     </div>
 
+    <?php echo $_cwaHtml ?>
+
     <!-- TRAINER: Courseware -->
     <?php
     // Mirror of the developer Courseware fix (4fd06468): the trainer view
@@ -7602,6 +7611,8 @@ if ($_lcdRunId > 0 && in_array($activeRole, array('trainer', 'learner'), true)) 
         </div>
         <?php endif; ?>
     </div>
+
+    <?php echo $_cwaHtml ?>
 
     <!-- LEARNER: Courseware — added 2026-05-07. Same tile set + label
          map as the developer / trainer views so a learner sees every
