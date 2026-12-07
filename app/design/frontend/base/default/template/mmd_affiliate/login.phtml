@@ -1,0 +1,42 @@
+<?php
+/** Affiliate portal sign-in: email -> emailed 6-digit code. MMD_Affiliate_AccountController::loginAction(). */
+$_step = $this->getStep();
+$_fk   = Mage::getSingleton('core/session')->getFormKey();
+$_act  = $this->getUrl('affiliate/account/login');
+?>
+<style>
+.aff-portal{max-width:440px;margin:30px auto 50px;font-size:14px;color:#1f2937}
+.aff-portal h1{font-size:24px;margin:0 0 6px;color:#0f1d47}
+.aff-portal p.aff-lead{color:#4b5563;margin:0 0 18px}
+.aff-portal .aff-card{border:1px solid #d3dcee;border-radius:10px;padding:22px;background:#fff}
+.aff-portal label{display:block;font-weight:600;margin:0 0 6px}
+.aff-portal input.input-text{width:100%;box-sizing:border-box;height:40px;padding:8px 12px;font-size:15px}
+.aff-portal input.aff-code{letter-spacing:6px;font-size:20px;text-align:center}
+.aff-portal .aff-btn{display:inline-block;width:100%;margin-top:14px;height:42px;border:0;border-radius:6px;background:#2563eb;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+.aff-portal .aff-btn:hover{background:#1d4ed8}
+.aff-portal .aff-alt{margin-top:14px;font-size:13px;color:#4b5563;text-align:center}
+</style>
+<div class="aff-portal">
+    <h1>Affiliate Portal</h1>
+    <p class="aff-lead">See the learners you referred, their status and your payout history.</p>
+    <div class="aff-card">
+    <?php if ($_step === 'code'): ?>
+        <form method="post" action="<?php echo $_act ?>">
+            <input type="hidden" name="form_key" value="<?php echo $_fk ?>">
+            <input type="hidden" name="step" value="code">
+            <label for="aff-code">Enter the 6-digit code sent to <?php echo $this->escapeHtml($this->getEmail()) ?></label>
+            <input id="aff-code" class="input-text aff-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required autofocus>
+            <button type="submit" class="aff-btn">Sign in</button>
+        </form>
+        <div class="aff-alt"><a href="<?php echo $_act ?>">Use a different email or send a new code</a></div>
+    <?php else: ?>
+        <form method="post" action="<?php echo $_act ?>">
+            <input type="hidden" name="form_key" value="<?php echo $_fk ?>">
+            <input type="hidden" name="step" value="email">
+            <label for="aff-email">Your affiliate email</label>
+            <input id="aff-email" class="input-text" name="email" type="email" autocomplete="email" required autofocus value="<?php echo $this->escapeHtml($this->getEmail()) ?>">
+            <button type="submit" class="aff-btn">Email me a sign-in code</button>
+        </form>
+    <?php endif; ?>
+    </div>
+</div>

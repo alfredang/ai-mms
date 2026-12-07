@@ -54,6 +54,13 @@ button.bc-fav:focus-visible,button.bc-toggle:focus-visible,a.bc-btn:focus-visibl
 .bc-dates{display:flex;flex-wrap:wrap;gap:6px}
 .bc-date{display:inline-block;padding:4px 10px;border-radius:7px;font-size:12px;font-weight:500;color:var(--t2, #e5e7eb);background:rgba(96,165,250,.10);border:1px solid rgba(96,165,250,.25)}
 .bc-muted{font-size:12.5px;color:var(--t5, #6b7280)}
+/* Upcoming schedules: three at a time, Show N more / Show all / Show fewer */
+.bc-more{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin-top:8px;font-size:12.5px}
+button.bc-more-btn,button.bc-more-btn:hover,button.bc-more-btn:focus,button.bc-more-btn:active{display:inline !important;height:auto !important;min-width:0 !important;padding:0 !important;border:0 !important;border-radius:0 !important;background:transparent !important;background-image:none !important;color:var(--blue, #60a5fa) !important;font-size:12.5px !important;font-weight:600 !important;line-height:1.4 !important;white-space:nowrap;cursor:pointer !important;box-shadow:none !important;text-shadow:none !important;text-transform:none !important}
+button.bc-more-btn:hover{text-decoration:underline !important}
+button.bc-more-btn.bc-more-less{color:var(--t3, #cbd5e1) !important}
+button.bc-more-btn:focus-visible{outline:2px solid #60a5fa !important;outline-offset:2px}
+.bc-more-count{color:var(--t4, #94a3b8)}
 .bc-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 a.bc-btn,a.bc-btn:visited{display:inline-flex !important;align-items:center;padding:8px 14px !important;border-radius:7px !important;font-size:13px !important;font-weight:600 !important;border:1px solid var(--b1, #475569) !important;color:var(--t2, #e5e7eb) !important;background:transparent !important;text-decoration:none !important}
 a.bc-btn:hover{border-color:var(--blue, #60a5fa) !important;color:#fff !important}
@@ -102,3 +109,6 @@ a.bc-btn.bc-btn-primary:hover{background:#1d4ed8 !important;border-color:#1d4ed8
 :root[data-theme="light"] a.bc-btn,:root[data-theme="light"] a.bc-btn:visited{border-color:#cbd5e1 !important;color:#1e293b !important;background:#fff !important}
 :root[data-theme="light"] a.bc-btn:hover{border-color:#1d4ed8 !important;color:#1d4ed8 !important}
 :root[data-theme="light"] a.bc-btn.bc-btn-primary,:root[data-theme="light"] a.bc-btn.bc-btn-primary:visited,:root[data-theme="light"] a.bc-btn.bc-btn-primary:hover{color:#fff !important;border-color:#2563eb !important;background:#2563eb !important}
+:root[data-theme="light"] button.bc-more-btn,:root[data-theme="light"] button.bc-more-btn:hover,:root[data-theme="light"] button.bc-more-btn:focus{color:#1d4ed8 !important}
+:root[data-theme="light"] button.bc-more-btn.bc-more-less{color:#334155 !important}
+:root[data-theme="light"] .bc-more-count{color:#64748b !important}

@@ -79,6 +79,26 @@ pitch, change the colour/logo, or run the improvement loop.
    approval email, render once normally and once with backgrounds regexed out, and attach the stripped
    render. (The ad-hoc SFEC "Funding Update" was rejected as "not visible", 2026-11-30.)
 
+11. **CASL courses render as WSQ (renderer gap, open since 2026-11-07).** `is_wsq` is true for every TGS-
+   SKU, so a CASL flyer's pill, certificate line, funding steps, fee card, subject and preheader say
+   WSQ / Statement of Attainment. Sequence: `regenerateCopy($pid, $brief)` with "CASL, NOT WSQ: never write
+   WSQ" in the brief → `createProposal($pid, '')` (no brief, so the QA repair cannot re-render over the
+   patch) → `setSlotOverride` → patch the row (`strtr` body: `WSQ &middot; SkillsFuture Funded`→`CASL &middot; Up to 70% Funded`,
+   `WSQ Statement of Attainment`→`certificate from Tertiary Infotech Academy`, `WSQ funding is deducted` /
+   `Less WSQ funding` / `50% WSQ funding`→CASL, `SkillsFuture / WSQ funding`→`CASL funding`; subject
+   `up to 70% SkillsFuture funded`→`up to 70% CASL funded`; preview `SkillsFuture/WSQ funding`→`CASL funding`)
+   → assert `substr_count($body,'WSQ') === 0` → render to PNG → `sendForReview`. "Request changes" re-renders
+   and brings WSQ back. (#87 2026-11-07; #97/#98 2026-12-06.)
+
+12. **Hand-built funding blasts (SFEC etc.): fact-check against SWDA's own pack, then reserve the slot.**
+   Facts come from SWDA's primary docs (SFEC: `file.go.gov.sg/sfec-faq-employer.pdf` + `go.gov.sg/sfecv2-terms-and-conditions`),
+   not training-provider blogs or OurWorkforce's legacy "EIS Supporting Period / After SFEC 90%" text. Employer-sponsored
+   fee tables use **70% / 90%** (non-SME / SME or SC 40+); 50% is the self-sponsored rate. GST = 9% of the full fee. Check
+   every run date against the course's Course Date option. Send it to the admin for review first (`[Approval needed]`
+   Gmail email, campaign left as a DRAFT; a self-sent email lands in Sent only, so add the `INBOX`+`UNREAD`+`IMPORTANT` labels with `label_message` and confirm it shows under `in:inbox`); only after approval, book the campaign in MailerLite, confirm `status=ready` and no
+   `warnings`, then INSERT a `mmd_marketing_blast_log` row (`newsletter_id` NULL, real `blasted_at`) so the Sun/Wed
+   slot-cover job and the 2/week cap see the day as taken. To bump a pending flyer, `JSON_SET` its `_slot_override`.
+
 ## Copy philosophy — make the pitch appealing
 
 - **Benefit-driven, pain-point-led, plain English.** Each line is a tangible

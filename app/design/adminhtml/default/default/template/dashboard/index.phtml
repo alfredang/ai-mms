@@ -8053,16 +8053,42 @@ if ($_lcdRunId > 0 && in_array($activeRole, array('trainer', 'learner'), true)) 
         </script>
         <?php endif; ?>
         <h2 class="lmc-title"><?php echo ($activeRole === 'trainer') ? 'My Assigned Classes' : 'My Classes' ?></h2>
+        <?php
+        // Funding filter (user request 2026-12-06): All / Funded / Non-funded,
+        // default Non-funded. Funded = TGS- (SkillsFuture course ref) or the
+        // legacy CRS- ref (pre-TGS WSQ codes, still in learners' past
+        // classes); Non-funded = every other code (C-prefix + old legacy
+        // codes), so All = Funded + Non-funded. SG only: MY/GH sell no
+        // funded course, so they keep the plain list.
+        $_lmcDsv  = Mage::app()->getDefaultStoreView();
+        $_lmcIsSg = $_lmcDsv && $_lmcDsv->getCode() === 'singapore';
+        $_lmcFund = $_lmcIsSg ? 'nonfunded' : 'all';
+        $_lmcKpi  = array('current' => 0, 'upcoming' => 0, 'past' => 0);
+        foreach ((array)$_learnerCourses as $_lmcK => $_lmcC) {
+            $_learnerCourses[$_lmcK]['funding'] = preg_match('/^(TGS|CRS)-/i', trim((string)$_lmcC['sku'])) ? 'funded' : 'nonfunded';
+            $_lmcT = isset($_lmcC['time_status']) ? $_lmcC['time_status'] : '';
+            if (isset($_lmcKpi[$_lmcT]) && ($_lmcFund === 'all' || $_learnerCourses[$_lmcK]['funding'] === $_lmcFund)) $_lmcKpi[$_lmcT]++;
+        }
+        ?>
         <div class="lmc-kpi">
-            <div class="lmc-kpi-card"><div class="lmc-kpi-num green"><?php echo $_learnerCurrent ?></div><div class="lmc-kpi-lbl">Current Classes</div></div>
-            <div class="lmc-kpi-card"><div class="lmc-kpi-num blue"><?php echo $_learnerUpcoming ?></div><div class="lmc-kpi-lbl">Upcoming Classes</div></div>
-            <div class="lmc-kpi-card"><div class="lmc-kpi-num gray"><?php echo $_learnerPast ?></div><div class="lmc-kpi-lbl">Past Classes</div></div>
+            <div class="lmc-kpi-card"><div class="lmc-kpi-num green" id="lmc-kpi-current"><?php echo $_lmcKpi['current'] ?></div><div class="lmc-kpi-lbl">Current Classes</div></div>
+            <div class="lmc-kpi-card"><div class="lmc-kpi-num blue" id="lmc-kpi-upcoming"><?php echo $_lmcKpi['upcoming'] ?></div><div class="lmc-kpi-lbl">Upcoming Classes</div></div>
+            <div class="lmc-kpi-card"><div class="lmc-kpi-num gray" id="lmc-kpi-past"><?php echo $_lmcKpi['past'] ?></div><div class="lmc-kpi-lbl">Past Classes</div></div>
         </div>
-        <div class="lmc-tabs">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;">
+        <div class="lmc-tabs" id="lmc-time-tabs">
             <button class="lmc-tab active" onclick="lmcFilter('all',this)">All Classes</button>
             <button class="lmc-tab" onclick="lmcFilter('current',this)">Current Classes</button>
             <button class="lmc-tab" onclick="lmcFilter('upcoming',this)">Upcoming Classes</button>
             <button class="lmc-tab" onclick="lmcFilter('past',this)">Past Classes</button>
+        </div>
+        <?php if ($_lmcIsSg): ?>
+        <div class="lmc-tabs" id="lmc-fund-tabs" role="group" aria-label="Funding">
+            <button class="lmc-tab" onclick="lmcFund('all',this)">All</button>
+            <button class="lmc-tab" onclick="lmcFund('funded',this)">Funded</button>
+            <button class="lmc-tab active" onclick="lmcFund('nonfunded',this)">Non-funded</button>
+        </div>
+        <?php endif; ?>
         </div>
         <?php if ($activeRole === 'trainer'): ?>
         <div class="trn-search-card" style="background:var(--d3, #1e293b);border:1px solid var(--b1, #334155);border-radius:12px;padding:16px;margin-bottom:16px;">
@@ -8107,9 +8133,9 @@ if ($_lcdRunId > 0 && in_array($activeRole, array('trainer', 'learner'), true)) 
         </div>
         <?php else: ?>
         <div class="lmc-grid" id="lmc-grid">
-            <?php $_lmcDsv = Mage::app()->getDefaultStoreView(); $_lmcIsMy = $_lmcDsv && $_lmcDsv->getCode() === 'malaysia'; // MY: every course is HRD Corp claimable ?>
+            <?php $_lmcIsMy = $_lmcDsv && $_lmcDsv->getCode() === 'malaysia'; // MY: every course is HRD Corp claimable ?>
             <?php foreach ($_learnerCourses as $_c): ?>
-            <a class="lmc-card" href="<?php echo $_c['detail_url'] ?>" data-time="<?php echo $_c['time_status'] ?>" data-search="<?php echo strtolower($_c['name'] . ' ' . $_c['sku']) ?>">
+            <a class="lmc-card" href="<?php echo $_c['detail_url'] ?>" data-time="<?php echo $_c['time_status'] ?>" data-funding="<?php echo $_c['funding'] ?>" data-search="<?php echo strtolower($_c['name'] . ' ' . $_c['sku']) ?>">
                 <div class="lmc-card-img-wrap">
                     <div class="lmc-card-img-placeholder" style="position:absolute;inset:0;">
                         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
@@ -8187,6 +8213,7 @@ if ($_lcdRunId > 0 && in_array($activeRole, array('trainer', 'learner'), true)) 
             </a>
             <?php endforeach; ?>
         </div>
+        <div class="lmc-empty" id="lmc-filter-empty" style="display:none;">No classes match this filter.</div>
         <?php /* Flat pager (global [class*="-pg-btn"] rules in admin-dashboard.css).
                  Hidden by lmcRender() while the filtered set fits on one page. */ ?>
         <div class="dash-pager" id="lmc-pager" style="display:none;">
@@ -8204,15 +8231,24 @@ if ($_lcdRunId > 0 && in_array($activeRole, array('trainer', 'learner'), true)) 
 
 <script type="text/javascript">
 window._lmcFilter  = 'all';
+window._lmcFund    = <?php echo json_encode($_lmcFund) ?>;
 window._lmcQuery   = '';
 window._lmcPage    = 1;
 window._lmcPerPage = 12;
 
 function lmcFilter(type, btn) {
-    var tabs = document.querySelectorAll('.lmc-tab');
+    var tabs = document.querySelectorAll('#lmc-time-tabs .lmc-tab');
     for (var i = 0; i < tabs.length; i++) tabs[i].classList.remove('active');
     btn.classList.add('active');
     window._lmcFilter = type;
+    window._lmcPage = 1;
+    lmcRender();
+}
+function lmcFund(type, btn) {
+    var tabs = document.querySelectorAll('#lmc-fund-tabs .lmc-tab');
+    for (var i = 0; i < tabs.length; i++) tabs[i].classList.remove('active');
+    btn.classList.add('active');
+    window._lmcFund = type;
     window._lmcPage = 1;
     lmcRender();
 }
@@ -8226,13 +8262,24 @@ function lmcSearch(q) {
 function lmcRender() {
     var cards = document.querySelectorAll('.lmc-card');
     var matched = [];
+    var kpi = { current: 0, upcoming: 0, past: 0 };
     for (var i = 0; i < cards.length; i++) {
         var c = cards[i];
-        var ok = (window._lmcFilter === 'all' || c.getAttribute('data-time') === window._lmcFilter)
+        var fundOk = (window._lmcFund === 'all' || c.getAttribute('data-funding') === window._lmcFund);
+        if (fundOk && kpi.hasOwnProperty(c.getAttribute('data-time'))) kpi[c.getAttribute('data-time')]++;
+        var ok = fundOk
+              && (window._lmcFilter === 'all' || c.getAttribute('data-time') === window._lmcFilter)
               && (!window._lmcQuery || (c.getAttribute('data-search') || '').indexOf(window._lmcQuery) >= 0);
         c.style.display = 'none';
         if (ok) matched.push(c);
     }
+    // KPI tiles follow the funding filter so they match the cards below.
+    for (var kk in kpi) {
+        var kEl = document.getElementById('lmc-kpi-' + kk);
+        if (kEl) kEl.textContent = kpi[kk];
+    }
+    var emptyEl = document.getElementById('lmc-filter-empty');
+    if (emptyEl) emptyEl.style.display = (cards.length && !matched.length) ? '' : 'none';
     var perPage = window._lmcPerPage;
     var total = matched.length;
     var pages = Math.max(1, Math.ceil(total / perPage));

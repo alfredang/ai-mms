@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<config>
+    <modules>
+        <MMD_Affiliate>
+            <active>true</active>
+            <codePool>local</codePool>
+            <depends><Mage_Adminhtml/><Mage_Checkout/><MMD_RoleManager/></depends>
+        </MMD_Affiliate>
+    </modules>
+</config>

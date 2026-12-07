@@ -101,6 +101,8 @@ $_json = json_encode($_rows, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_
     var PER_PAGE = 20;
     var state = { tab: 'all', fund: IS_SG ? 'nonfunded' : 'all', q: [], page: 1 };
     var open = {}; // product id => expanded
+    var SCHEDULE_STEP = 3; // upcoming dates shown three at a time (as in ai-lms-tms)
+    var shown = {};  // product id => number of dates shown
     var byId = {};
 
     for (var i = 0; i < COURSES.length; i++) {
@@ -185,9 +187,21 @@ $_json = json_encode($_rows, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_
         if (c.active) {
             dates = '<div class="bc-sub">Upcoming Schedules' + (sch.length ? ' (' + sch.length + ')' : '') + '</div>';
             if (sch.length) {
+                var n = Math.min(shown[c.id] || SCHEDULE_STEP, sch.length);
                 dates += '<div class="bc-dates">';
-                for (var s = 0; s < sch.length; s++) dates += '<span class="bc-date">' + esc(sch[s]) + '</span>';
+                for (var s = 0; s < n; s++) dates += '<span class="bc-date">' + esc(sch[s]) + '</span>';
                 dates += '</div>';
+                if (sch.length > SCHEDULE_STEP) {
+                    dates += '<div class="bc-more">';
+                    if (n < sch.length) {
+                        dates += '<button type="button" class="bc-more-btn" data-more="' + c.id + '" data-n="' + (n + SCHEDULE_STEP) + '">Show ' + Math.min(SCHEDULE_STEP, sch.length - n) + ' more</button>'
+                               + '<button type="button" class="bc-more-btn" data-more="' + c.id + '" data-n="' + sch.length + '">Show all</button>';
+                    }
+                    if (n > SCHEDULE_STEP) {
+                        dates += '<button type="button" class="bc-more-btn bc-more-less" data-more="' + c.id + '" data-n="' + SCHEDULE_STEP + '">Show fewer</button>';
+                    }
+                    dates += '<span class="bc-more-count">Showing ' + n + ' of ' + sch.length + '</span></div>';
+                }
             } else {
                 dates += '<div class="bc-muted">No upcoming dates yet</div>';
             }
@@ -335,6 +349,13 @@ $_json = json_encode($_rows, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_
             return;
         }
         if (e.target.closest('a')) return; // Register / Direct Application links
+        var more = e.target.closest('button.bc-more-btn');
+        if (more) {
+            var mid = parseInt(more.getAttribute('data-more'), 10);
+            shown[mid] = parseInt(more.getAttribute('data-n'), 10);
+            render();
+            return;
+        }
         var tg = e.target.closest('[data-toggle]');
         if (!tg) return;
         var id = parseInt(tg.getAttribute('data-toggle'), 10);

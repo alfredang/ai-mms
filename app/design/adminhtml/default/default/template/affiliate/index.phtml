@@ -1,0 +1,256 @@
+<?php
+/**
+ * Marketing > Affiliate Marketing. Rendered by MMD_Affiliate_Adminhtml_AffiliateController::indexAction().
+ * ?tab=affiliates (default) | referrals | payouts. Data: MMD_Affiliate_Helper_Data.
+ */
+/** @var MMD_Affiliate_Helper_Data $_h */
+$_h    = Mage::helper('mmd_affiliate');
+$_req  = $this->getRequest();
+$_tab  = (string) $_req->getParam('tab');
+if (!in_array($_tab, array('affiliates', 'referrals', 'payouts'), true)) $_tab = 'affiliates';
+$_url  = function ($action, $q = array()) { return Mage::helper('adminhtml')->getUrl('adminhtml/affiliate/' . $action, $q ? array('_query' => $q) : array()); };
+$_fk   = Mage::getSingleton('core/session')->getFormKey();
+$_e    = function ($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); };
+$_labels = $_h->statusLabels();
+
+$_affs = $_h->affiliatesWithStats();
+$_kpi  = array('affiliates' => 0, 'referrals' => 0, 'attended' => 0, 'balance' => 0.0, 'paid' => 0.0);
+foreach ($_affs as $_a) {
+    $_kpi['affiliates'] += (int) $_a['is_active'];
+    $_kpi['referrals']  += (int) $_a['referrals'];
+    $_kpi['attended']   += (int) $_a['attended'];
+    $_kpi['balance']    += (float) $_a['balance'];
+    $_kpi['paid']       += (float) $_a['paid'];
+}
+$_edit = (int) $_req->getParam('edit') ? $_h->loadById((int) $_req->getParam('edit')) : null;
+?>
+<style>
+.affiliate-page .af-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:0 0 14px}
+.affiliate-page .af-meta{font-size:12px;color:var(--t4)}
+.affiliate-page .af-help{font-size:12px;color:var(--t4);line-height:1.6;margin:0 0 14px;max-width:980px}
+.affiliate-page .af-help strong{color:var(--t2);font-weight:600}
+.affiliate-page .af-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px;padding:14px 16px;align-items:end}
+.affiliate-page .af-field label{display:block;font-size:11px;font-weight:600;color:var(--t4);margin-bottom:4px}
+.affiliate-page .af-field input,.affiliate-page .af-field select{width:100%;box-sizing:border-box}
+.affiliate-page .af-field-wide{grid-column:1 / -1}
+.affiliate-page .af-actions{grid-column:1 / -1;display:flex;gap:8px;align-items:center}
+.affiliate-page .af-sub{display:block;font-size:11.5px;color:var(--t4)}
+.affiliate-page .af-link{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--t2)}
+.affiliate-page .af-linkcell{display:flex;align-items:center;gap:6px}
+.affiliate-page .mm-table td.af-num,.affiliate-page .mm-table th.af-num{text-align:right;font-variant-numeric:tabular-nums}
+.affiliate-page .af-pill{display:inline-block;border:1px solid currentColor;border-radius:2px;padding:1px 7px;font-size:10.5px;font-weight:700;letter-spacing:1px;text-transform:uppercase;line-height:1.5}
+.affiliate-page .af-pill-registered{color:var(--blue,#60a5fa)}
+.affiliate-page .af-pill-attended{color:var(--green,#3df5a8)}
+.affiliate-page .af-pill-paid{color:var(--violet,#b07cff)}
+.affiliate-page .af-pill-cancelled,.affiliate-page .af-pill-off{color:var(--t4,#8aa1bd)}
+.affiliate-page .af-inline{display:inline-flex;gap:6px;align-items:center;margin:0}
+.affiliate-page .af-filters{display:flex;gap:8px;align-items:center}
+@media (max-width:1100px){.affiliate-page .af-form{grid-template-columns:1fr}}
+</style>
+<div class="affiliate-page">
+    <h1 class="affiliate-title">Affiliate Marketing</h1>
+
+    <div class="af-toolbar">
+        <div class="dev-country-tabs" role="tablist" aria-label="Affiliate sections">
+            <?php foreach (array('affiliates' => 'Affiliates', 'referrals' => 'Referrals', 'payouts' => 'Payouts') as $_k => $_l): ?>
+            <a class="dev-country-btn<?php echo $_tab === $_k ? ' active' : '' ?>" role="tab" aria-selected="<?php echo $_tab === $_k ? 'true' : 'false' ?>" href="<?php echo $_url('index', array('tab' => $_k)) ?>"><?php echo $_l ?></a>
+            <?php endforeach; ?>
+        </div>
+        <form method="post" action="<?php echo $_url('sync') ?>" class="af-inline">
+            <input type="hidden" name="form_key" value="<?php echo $_fk ?>">
+            <span class="af-meta">Referrals update every 15 minutes</span>
+            <button type="submit" class="mm-btn mm-btn-sm">Sync now</button>
+        </form>
+    </div>
+
+    <div class="kpi-cards">
+        <div class="kpi-card kpi-courses"><div class="kpi-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1.66 2.69 3 6 3s6-1.34 6-3v-5"/></svg></div>
+            <div class="kpi-content"><div class="kpi-value"><?php echo (int) $_kpi['referrals'] ?></div><div class="kpi-label">Referred registrations</div><div class="kpi-sub"><?php echo (int) $_kpi['attended'] ?> attended · <?php echo (int) $_kpi['affiliates'] ?> active affiliate<?php echo $_kpi['affiliates'] == 1 ? '' : 's' ?></div></div></div>
+        <div class="kpi-card kpi-revenue"><div class="kpi-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></div>
+            <div class="kpi-content"><div class="kpi-value"><?php echo $_e($_h->money($_kpi['balance'])) ?></div><div class="kpi-label">Payable now</div></div></div>
+        <div class="kpi-card kpi-revenue"><div class="kpi-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div>
+            <div class="kpi-content"><div class="kpi-value"><?php echo $_e($_h->money($_kpi['paid'])) ?></div><div class="kpi-label">Paid out</div></div></div>
+    </div>
+
+<?php if ($_tab === 'affiliates'): ?>
+    <p class="af-help">
+        Each affiliate gets a tracking link. Opening it remembers the affiliate in the visitor's browser for
+        <strong><?php echo MMD_Affiliate_Helper_Data::COOKIE_DAYS ?> days</strong>; a course registration from that browser becomes a referral
+        (learner name, email and contact). The affiliate earns their commission once the learner <strong>attends the class</strong>
+        (certificate issued, or attendance over the certificate threshold). TGS- courses have no class attendance here, so mark those
+        referrals attended on the Referrals tab. Affiliates sign in at <a href="<?php echo $_e($_h->portalUrl()) ?>" target="_blank" rel="noopener"><?php echo $_e($_h->portalUrl()) ?></a>
+        with a code emailed to them, to see their referrals and payout history. Add <span class="af-link">?to=/course-page.html</span> to a link to land on a course.
+    </p>
+
+    <div class="dcf-mag mmd-auto-card">
+        <div class="dcf-mag-bar"><span><?php echo $_edit ? 'Edit affiliate: ' . $_e($_edit['name']) : 'Add affiliate' ?></span></div>
+        <div class="dcf-mag-body" style="padding:0;">
+            <form method="post" action="<?php echo $_url('save') ?>" class="af-form">
+                <input type="hidden" name="form_key" value="<?php echo $_fk ?>">
+                <input type="hidden" name="affiliate_id" value="<?php echo $_edit ? (int) $_edit['affiliate_id'] : '' ?>">
+                <div class="af-field"><label for="af-name">Name *</label><input id="af-name" name="name" type="text" required maxlength="255" value="<?php echo $_e($_edit ? $_edit['name'] : '') ?>" placeholder="Person or agency"></div>
+                <div class="af-field"><label for="af-email">Email * (sign-in)</label><input id="af-email" name="email" type="email" required maxlength="255" value="<?php echo $_e($_edit ? $_edit['email'] : '') ?>"></div>
+                <div class="af-field"><label for="af-phone">Contact number</label><input id="af-phone" name="phone" type="text" maxlength="50" value="<?php echo $_e($_edit ? $_edit['phone'] : '') ?>"></div>
+                <div class="af-field"><label for="af-code">Referral code</label><input id="af-code" name="code" type="text" maxlength="64" value="<?php echo $_e($_edit ? $_edit['code'] : '') ?>" placeholder="auto-generated if blank"></div>
+                <div class="af-field"><label for="af-amt">Commission per attended learner (<?php echo $_e($_h->currencyCode()) ?>)</label><input id="af-amt" name="commission_amount" type="number" min="0" step="0.01" value="<?php echo $_e($_edit ? $_edit['commission_amount'] : '50.00') ?>"></div>
+                <div class="af-field"><label for="af-notes">Notes</label><input id="af-notes" name="notes" type="text" value="<?php echo $_e($_edit ? $_edit['notes'] : '') ?>" placeholder="Bank / PayNow details, terms"></div>
+                <div class="af-actions">
+                    <button type="submit" class="mm-btn-primary"><?php echo $_edit ? 'Save affiliate' : 'Create affiliate' ?></button>
+                    <?php if ($_edit): ?><a class="mm-btn mm-btn-ghost" href="<?php echo $_url('index') ?>">Cancel</a>
+                    <span class="af-meta">Changing the code breaks links already shared. A new commission applies to new referrals only.</span><?php endif; ?>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="dcf-mag mmd-auto-card">
+        <div class="dcf-mag-bar"><span>Affiliates (<?php echo count($_affs) ?>)</span></div>
+        <div class="dcf-mag-body" style="padding:0;overflow-x:auto;">
+            <table class="mm-table af-table">
+                <thead><tr><th>Affiliate</th><th>Tracking link</th><th class="af-num">Commission</th><th class="af-num">Clicks</th><th class="af-num">Referrals</th><th class="af-num">Attended</th><th class="af-num">Payable</th><th class="af-num">Paid</th><th></th></tr></thead>
+                <tbody>
+                <?php if (!$_affs): ?>
+                    <tr><td colspan="9" class="mm-table-empty">No affiliates yet. Add one above.</td></tr>
+                <?php endif; ?>
+                <?php foreach ($_affs as $_a): $_link = $_h->trackingLink($_a['code']); $_on = (int) $_a['is_active']; ?>
+                    <tr>
+                        <td class="strong"><?php echo $_e($_a['name']) ?><?php if (!$_on): ?> <span class="af-pill af-pill-off">Inactive</span><?php endif; ?><span class="af-sub"><?php echo $_e(implode(' · ', array_filter(array($_a['email'], $_a['phone'])))) ?></span></td>
+                        <td><span class="af-linkcell"><span class="af-link" title="<?php echo $_e($_link) ?>">/affiliate-<?php echo $_e($_a['code']) ?></span>
+                            <button type="button" class="mmd-iconbtn mmd-tip" data-tip="Copy link" aria-label="Copy link" onclick="afCopy(this, <?php echo $_e(json_encode($_link)) ?>)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></span></td>
+                        <td class="af-num"><?php echo $_e($_h->money($_a['commission_amount'])) ?></td>
+                        <td class="af-num"><?php echo (int) $_a['clicks'] ?></td>
+                        <td class="af-num"><a href="<?php echo $_url('index', array('tab' => 'referrals', 'affiliate' => $_a['affiliate_id'])) ?>"><?php echo (int) $_a['referrals'] ?></a></td>
+                        <td class="af-num"><?php echo (int) $_a['attended'] ?></td>
+                        <td class="af-num"><?php echo $_e($_h->money($_a['balance'])) ?></td>
+                        <td class="af-num"><?php echo $_e($_h->money($_a['paid'])) ?></td>
+                        <td><span class="af-inline">
+                            <a class="mmd-iconbtn mmd-tip mmd-tip-left" data-tip="Edit" aria-label="Edit" href="<?php echo $_url('index', array('edit' => $_a['affiliate_id'])) ?>"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></a>
+                            <form method="post" action="<?php echo $_url('toggle') ?>" class="af-inline" onsubmit="return confirm(<?php echo $_e(json_encode($_on ? 'Deactivate ' . $_a['name'] . '? Their link stops tracking new visitors and they can no longer sign in.' : 'Activate ' . $_a['name'] . '?')) ?>)">
+                                <input type="hidden" name="form_key" value="<?php echo $_fk ?>">
+                                <input type="hidden" name="affiliate_id" value="<?php echo (int) $_a['affiliate_id'] ?>">
+                                <input type="hidden" name="active" value="<?php echo $_on ? 0 : 1 ?>">
+                                <button type="submit" class="mmd-iconbtn mmd-tip mmd-tip-left" data-tip="<?php echo $_on ? 'Deactivate' : 'Activate' ?>" aria-label="<?php echo $_on ? 'Deactivate' : 'Activate' ?>"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg></button>
+                            </form>
+                        </span></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+<?php elseif ($_tab === 'referrals'):
+    $_fAff = (int) $_req->getParam('affiliate');
+    $_fSt  = (string) $_req->getParam('status');
+    $_refs = $_h->referrals($_fAff, $_fSt);
+?>
+    <div class="dcf-mag mmd-auto-card">
+        <div class="dcf-mag-bar"><span>Referrals (<?php echo count($_refs) ?>)</span>
+            <form method="get" action="<?php echo $_url('index') ?>" class="mmd-auto-card-actions af-filters">
+                <input type="hidden" name="tab" value="referrals">
+                <select name="affiliate" class="mm-select-sm" aria-label="Affiliate" onchange="this.form.submit()">
+                    <option value="">All affiliates</option>
+                    <?php foreach ($_affs as $_a): ?><option value="<?php echo (int) $_a['affiliate_id'] ?>"<?php echo $_fAff === (int) $_a['affiliate_id'] ? ' selected' : '' ?>><?php echo $_e($_a['name']) ?></option><?php endforeach; ?>
+                </select>
+                <select name="status" class="mm-select-sm" aria-label="Status" onchange="this.form.submit()">
+                    <option value="">All statuses</option>
+                    <?php foreach ($_labels as $_k => $_l): ?><option value="<?php echo $_k ?>"<?php echo $_fSt === $_k ? ' selected' : '' ?>><?php echo $_l ?></option><?php endforeach; ?>
+                </select>
+            </form>
+        </div>
+        <div class="dcf-mag-body" style="padding:0;overflow-x:auto;">
+            <table class="mm-table af-table">
+                <thead><tr><th>Booked</th><th>Learner</th><th>Course</th><th>Class date</th><th>Affiliate</th><th class="af-num">Commission</th><th>Status</th></tr></thead>
+                <tbody>
+                <?php if (!$_refs): ?>
+                    <tr><td colspan="7" class="mm-table-empty">No referrals yet.</td></tr>
+                <?php endif; ?>
+                <?php foreach ($_refs as $_r): ?>
+                    <tr>
+                        <td><?php echo $_e($_h->formatDate($_r['created_at'])) ?><span class="af-sub">#<?php echo $_e($_r['order_increment_id']) ?></span></td>
+                        <td class="strong"><?php echo $_e($_r['learner_name']) ?><span class="af-sub"><?php echo $_e(implode(' · ', array_filter(array($_r['learner_email'], $_r['learner_phone'])))) ?></span></td>
+                        <td class="wrap"><?php echo $_e($_r['course_name']) ?><span class="af-sub"><?php echo $_e($_r['course_sku']) ?></span></td>
+                        <td class="wrap"><?php echo $_e($_r['course_date']) ?></td>
+                        <td><?php echo $_e($_r['affiliate_name']) ?></td>
+                        <td class="af-num"><?php echo $_e($_h->money($_r['commission_amount'])) ?></td>
+                        <td>
+                        <?php if ($_r['status'] === 'paid'): ?>
+                            <span class="af-pill af-pill-paid">Paid</span>
+                        <?php else: ?>
+                            <form method="post" action="<?php echo $_url('status') ?>" class="af-inline">
+                                <input type="hidden" name="form_key" value="<?php echo $_fk ?>">
+                                <input type="hidden" name="referral_id" value="<?php echo (int) $_r['referral_id'] ?>">
+                                <input type="hidden" name="f_affiliate" value="<?php echo $_fAff ?: '' ?>">
+                                <input type="hidden" name="f_status" value="<?php echo $_e($_fSt) ?>">
+                                <select name="status" class="mm-select-sm" aria-label="Referral status" onchange="this.form.submit()">
+                                    <?php foreach (array('registered', 'attended', 'cancelled') as $_k): ?><option value="<?php echo $_k ?>"<?php echo $_r['status'] === $_k ? ' selected' : '' ?>><?php echo $_labels[$_k] ?></option><?php endforeach; ?>
+                                </select>
+                            </form>
+                        <?php endif; ?>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+<?php else:
+    $_payable = array_filter($_affs, function ($a) { return (float) $a['balance'] > 0; });
+    $_pays    = $_h->payouts();
+?>
+    <div class="dcf-mag mmd-auto-card">
+        <div class="dcf-mag-bar"><span>Record payout</span></div>
+        <div class="dcf-mag-body" style="padding:0;">
+        <?php if (!$_payable): ?>
+            <div class="af-help" style="padding:14px 16px;margin:0;">Nothing to pay. A referral becomes payable once the learner attends the class.</div>
+        <?php else: ?>
+            <form method="post" action="<?php echo $_url('payout') ?>" class="af-form" onsubmit="return confirm('Record this payout? Every attended, unpaid referral of this affiliate is marked paid.')">
+                <input type="hidden" name="form_key" value="<?php echo $_fk ?>">
+                <div class="af-field"><label for="af-pay-aff">Affiliate</label>
+                    <select id="af-pay-aff" name="affiliate_id" required>
+                        <?php foreach ($_payable as $_a): ?><option value="<?php echo (int) $_a['affiliate_id'] ?>"><?php echo $_e($_a['name'] . ' - ' . $_h->money($_a['balance']) . ' payable') ?></option><?php endforeach; ?>
+                    </select></div>
+                <div class="af-field"><label for="af-pay-date">Paid on</label><input id="af-pay-date" name="paid_at" type="date" value="<?php echo Mage::getModel('core/date')->date('Y-m-d') ?>"></div>
+                <div class="af-field"><label for="af-pay-ref">Reference</label><input id="af-pay-ref" name="reference" type="text" maxlength="128" placeholder="Bank / PayNow reference"></div>
+                <div class="af-field af-field-wide"><label for="af-pay-note">Note</label><input id="af-pay-note" name="note" type="text" maxlength="255"></div>
+                <div class="af-actions"><button type="submit" class="mm-btn-primary">Record payout</button>
+                    <span class="af-meta">Pays every attended, unpaid referral of the affiliate. The affiliate sees it in their payout history.</span></div>
+            </form>
+        <?php endif; ?>
+        </div>
+    </div>
+
+    <div class="dcf-mag mmd-auto-card">
+        <div class="dcf-mag-bar"><span>Payout history (<?php echo count($_pays) ?>)</span></div>
+        <div class="dcf-mag-body" style="padding:0;overflow-x:auto;">
+            <table class="mm-table af-table">
+                <thead><tr><th>Paid on</th><th>Affiliate</th><th class="af-num">Referrals</th><th class="af-num">Amount</th><th>Reference</th><th>Note</th></tr></thead>
+                <tbody>
+                <?php if (!$_pays): ?>
+                    <tr><td colspan="6" class="mm-table-empty">No payouts yet.</td></tr>
+                <?php endif; ?>
+                <?php foreach ($_pays as $_p): ?>
+                    <tr>
+                        <td><?php echo $_e($_h->formatDate($_p['paid_at'])) ?></td>
+                        <td class="strong"><?php echo $_e($_p['affiliate_name']) ?></td>
+                        <td class="af-num"><a href="<?php echo $_url('index', array('tab' => 'referrals', 'affiliate' => $_p['affiliate_id'], 'status' => 'paid')) ?>"><?php echo (int) $_p['referral_count'] ?></a></td>
+                        <td class="af-num"><?php echo $_e($_h->money($_p['amount'])) ?></td>
+                        <td><?php echo $_e($_p['reference']) ?></td>
+                        <td class="muted"><?php echo $_e($_p['note']) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+<?php endif; ?>
+</div>
+<script>
+function afCopy(btn, text) {
+    var done = function () { btn.setAttribute('data-tip', 'Copied'); setTimeout(function () { btn.setAttribute('data-tip', 'Copy link'); }, 1500); };
+    if (navigator.clipboard) { navigator.clipboard.writeText(text).then(done); return; }
+    var t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select();
+    try { document.execCommand('copy'); done(); } catch (e) {} document.body.removeChild(t);
+}
+</script>

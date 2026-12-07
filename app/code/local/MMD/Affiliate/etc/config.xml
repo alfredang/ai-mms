@@ -1,0 +1,67 @@
+<?xml version="1.0"?>
+<!--
+  MMD_Affiliate - Affiliate Marketing (modelled on ai-pei's affiliates).
+
+  Tracking   /affiliate-<code>  (Controller_Router -> track/index) stores the code in the
+             tc_aff cookie for 90 days and redirects to the homepage (or ?to=/path).
+  Capture    frontend controller_action_postdispatch: when the visitor has the cookie AND a
+             cart, the quote is tied to the affiliate (mmd_affiliate_quote). Nothing on any
+             checkout_* / sales_order_* event; the order itself is never touched.
+  Referrals  cron every 15 min (Model_Cron): orders from affiliate quotes become referrals
+             (one per course); a referral earns the commission once the learner attends the
+             class (certificate issued, or attendance over the certificate threshold).
+  Admin      Marketing > Affiliate Marketing (adminhtml/affiliate): affiliates, referrals,
+             payouts.
+  Portal     /affiliate/account (emailed one-time code): the affiliate's own referrals and
+             payout history.
+-->
+<config>
+    <modules><MMD_Affiliate><version>1.0.0</version></MMD_Affiliate></modules>
+    <global>
+        <helpers><mmd_affiliate><class>MMD_Affiliate_Helper</class></mmd_affiliate></helpers>
+        <models><mmd_affiliate><class>MMD_Affiliate_Model</class></mmd_affiliate></models>
+        <events>
+            <!-- Registered like Mage_Cms / MMD_Blog: global, the front controller init fires
+                 before the frontend event area loads. -->
+            <controller_front_init_routers>
+                <observers>
+                    <mmd_affiliate>
+                        <class>MMD_Affiliate_Controller_Router</class>
+                        <method>initControllerRouters</method>
+                    </mmd_affiliate>
+                </observers>
+            </controller_front_init_routers>
+        </events>
+    </global>
+    <frontend>
+        <routers>
+            <mmd_affiliate>
+                <use>standard</use>
+                <args><module>MMD_Affiliate</module><frontName>affiliate</frontName></args>
+            </mmd_affiliate>
+        </routers>
+        <events>
+            <controller_action_postdispatch>
+                <observers>
+                    <mmd_affiliate_capture_quote>
+                        <class>mmd_affiliate/observer</class>
+                        <method>captureQuote</method>
+                    </mmd_affiliate_capture_quote>
+                </observers>
+            </controller_action_postdispatch>
+        </events>
+    </frontend>
+    <admin>
+        <routers><adminhtml><args><modules>
+            <mmd_affiliate before="Mage_Adminhtml">MMD_Affiliate_Adminhtml</mmd_affiliate>
+        </modules></args></adminhtml></routers>
+    </admin>
+    <crontab>
+        <jobs>
+            <mmd_affiliate_sync>
+                <schedule><cron_expr>*/15 * * * *</cron_expr></schedule>
+                <run><model>mmd_affiliate/cron::run</model></run>
+            </mmd_affiliate_sync>
+        </jobs>
+    </crontab>
+</config>
