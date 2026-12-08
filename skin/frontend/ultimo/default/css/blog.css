@@ -355,3 +355,73 @@
     padding-left: 10px;
 }
 .mmd-blog-post-body .mmd-blog-figure figcaption a { color: #2563eb; }
+
+/* SFEC employer guide eligibility cards */
+.mmd-blog-post-body .mmd-sfec-eligibility {
+    margin: 32px 0;
+    scroll-margin-top: 92px;
+}
+.mmd-blog-post-body .mmd-sfec-eligibility h2 { margin-top: 0; }
+.mmd-blog-post-body .mmd-sfec-eligibility h3 { margin: 22px 0 8px; }
+.mmd-blog-post-body .mmd-sfec-period {
+    margin-bottom: 12px;
+    color: #334155;
+    font-size: 14px;
+}
+.mmd-sfec-period strong { margin-right: 8px; }
+.mmd-sfec-grid {
+    --sfec-accent: #1e40af;
+    --sfec-border: #c5d7f2;
+    --sfec-background: #f1f6ff;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+.mmd-sfec-grid--training {
+    --sfec-accent: #115e59;
+    --sfec-border: #b8ddd4;
+    --sfec-background: #eefaf6;
+}
+.mmd-sfec-card {
+    box-sizing: border-box;
+    padding: 15px 16px 16px;
+    border: 1px solid var(--sfec-border);
+    border-top: 3px solid var(--sfec-accent);
+    border-radius: 12px;
+    background: var(--sfec-background);
+}
+.mmd-sfec-key {
+    display: block;
+    margin-bottom: 8px;
+    color: var(--sfec-accent);
+    font-size: 28px;
+    font-weight: 800;
+    line-height: 1.1;
+}
+.mmd-blog-post-body .mmd-sfec-card h4 {
+    margin: 0 0 6px;
+    color: #0f172a;
+    font-size: 16px;
+    font-weight: 750;
+    line-height: 1.3;
+}
+.mmd-blog-post-body .mmd-sfec-card p {
+    margin: 0;
+    color: #253549;
+    font-size: 14px;
+    line-height: 1.55;
+}
+.mmd-blog-post-body .mmd-sfec-next {
+    margin: 16px 0 0;
+    padding: 12px 14px;
+    border-left: 3px solid #1e40af;
+    border-radius: 0 8px 8px 0;
+    background: #f4f7fc;
+    color: #253549;
+    font-size: 14px;
+}
+.mmd-sfec-next a { text-decoration: underline; }
+.mmd-sfec-next a:focus-visible { outline: 2px solid #1e40af; outline-offset: 3px; }
+@media (max-width: 640px) {
+    .mmd-sfec-grid { grid-template-columns: minmax(0, 1fr); }
+}
