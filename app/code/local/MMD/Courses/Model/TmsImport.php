@@ -7,6 +7,27 @@ class MMD_Courses_Model_TmsImport
     protected $_idLockHeld = false;
     protected function table($name) { return $this->_resource->getTableName($name); }
 
+    /** Match Calendar attendee emails against active MMS trainer accounts. */
+    public function matchTrainerEmails($emails)
+    {
+        if (!is_array($emails) || count($emails) > 100) throw new InvalidArgumentException('Provide at most 100 trainer candidate emails.');
+        $normalized = array();
+        foreach ($emails as $email) {
+            if (!is_string($email) || strlen($email) > 128 || !filter_var($email, FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('Invalid trainer candidate email.');
+            $normalized[strtolower(trim($email))] = true;
+        }
+        if (!$normalized) return array();
+        $resource = Mage::getSingleton('core/resource');
+        $read = $resource->getConnection('core_read');
+        $users = $resource->getTableName('admin/user');
+        $roles = $resource->getTableName('mmd_user_role_map');
+        $placeholders = implode(',', array_fill(0, count($normalized), '?'));
+        $rows = $read->fetchAll("SELECT DISTINCT u.user_id,u.email,u.firstname,u.lastname FROM `$users` u JOIN `$roles` r ON r.user_id=u.user_id AND r.role_code='trainer' WHERE u.is_active=1 AND LOWER(TRIM(u.email)) IN ($placeholders)", array_keys($normalized));
+        return array_map(function ($row) {
+            return array('user_id'=>(int)$row['user_id'],'email'=>strtolower(trim($row['email'])),'name'=>trim($row['firstname'].' '.$row['lastname']));
+        }, $rows);
+    }
+
     protected function prepare(array $input)
     {
         // Validate funded exclusion before any account/class/roster write.
@@ -107,15 +128,27 @@ class MMD_Courses_Model_TmsImport
                 if ($owner && (int)$owner !== $linkId) throw new InvalidArgumentException('Calendar occurrence is already mapped to another MMS run.');
                 $w->insertOnDuplicate($this->table('mmd_tms_event_link'),array('link_id'=>$linkId,'calendar_id'=>$calendar,'event_id'=>$event,'identity_hash'=>$hash),array('link_id'));
             }
-            $warnings = array(); $trainerId = null;
-            foreach ($data['trainers'] as $trainer) {
+            $existingTrainerId = (int)($run['trainer_user_id'] ?? 0);
+            $existingTrainerOptionId = (int)($run['trainer_option_id'] ?? 0);
+            $trainerResolution = ($existingTrainerId || $existingTrainerOptionId) ? 'mms' : 'none';
+            $existingTrainerEmail = $existingTrainerId ? strtolower(trim((string)$w->fetchOne('SELECT email FROM '.$this->table('admin/user').' WHERE user_id=?',array($existingTrainerId)))) : '';
+            $warnings = array(); $trainerId = null; $trainerEmail = '';
+            if ($trainerResolution === 'none') foreach ($data['trainers'] as $trainer) {
                 if ($data['cancelled'] || !$trainer['confirmed'] || ($trainer['active']??true) === false) continue;
                 $trainerId = $this->account($trainer,'trainer',$provider,$website);
+                $trainerEmail = $trainer['email'];
+                $trainerResolution = 'tms';
             }
-            if (!$trainerId && !$data['cancelled']) $warnings[] = 'Trainer confirmation/active account is missing.';
+            if ($trainerResolution === 'none' && !$data['cancelled']) $warnings[] = 'Trainer confirmation/active account is missing.';
             foreach($data['sessions'] as $session)if($session['mode']===2 && empty($session['virtual_link'])){$warnings[]='A virtual session is missing its class-specific meeting link.';break;}
             $first = $data['sessions'][0]; $last = $data['sessions'][count($data['sessions'])-1];
-            $w->update($this->table('course_runs'),array('course_start_date'=>$first['date'],'course_end_date'=>$last['date'],'course_start_time'=>$first['start_time'],'course_end_time'=>$last['end_time'],'num_sessions'=>count($data['sessions']),'room'=>$first['venue'],'virtual_link'=>$first['virtual_link'],'mode_of_training'=>$first['mode'],'trainer_user_id'=>$trainerId,'trainer_option_id'=>null,'invitation_paused'=>1,'invitation_replies_blocked'=>1,'gcal_event_id'=>$data['event_occurrences'][0]),array('run_id = ?'=>$runId));
+            $runUpdate = array('course_start_date'=>$first['date'],'course_end_date'=>$last['date'],'course_start_time'=>$first['start_time'],'course_end_time'=>$last['end_time'],'num_sessions'=>count($data['sessions']),'room'=>$first['venue'],'virtual_link'=>$first['virtual_link'],'mode_of_training'=>$first['mode'],'invitation_paused'=>1,'invitation_replies_blocked'=>1,'gcal_event_id'=>$data['event_occurrences'][0]);
+            // Do not sync trainer data from TMS while MMS has an assignment.
+            if ($trainerResolution === 'tms') {
+                $runUpdate['trainer_user_id'] = $trainerId;
+                $runUpdate['trainer_option_id'] = null;
+            }
+            $w->update($this->table('course_runs'),$runUpdate,array('run_id = ?'=>$runId));
             $counts = $this->roster($data,$linkId,$runId,$productId,$provider,$website,$warnings);
             $this->courseware($productId,$data['courseware']??array());
             $resources = $w->fetchRow('SELECT * FROM ' . $this->table('course_courseware') . ' WHERE product_id=?',array($productId));
@@ -129,7 +162,7 @@ class MMD_Courses_Model_TmsImport
             // Recheck time immediately before committing an INITIAL handover.
             $this->checkApproval($data, isset($link['handover_at']) ? $link : null);
             $classUrl = Mage::helper('adminhtml')->getUrl('adminhtml/dashboard/index',array('course_id'=>$productId,'_query'=>array('run'=>$runId),'_nosecret'=>true));
-            $result = array_merge(array('success'=>true,'source_run_key'=>$data['source_run_key'],'revision'=>$data['revision'],'snapshot_hash'=>$data['snapshot_hash'],'run_id'=>$runId,'class_id'=>$run['class_id'],'class_url'=>$classUrl,'readiness'=>$data['cancelled']?'cancelled':($warnings?'incomplete':'ready'),'warnings'=>$warnings,'request_id'=>$data['request_id']??'','replayed'=>$replayed),$counts,$participantUrls);
+            $result = array_merge(array('success'=>true,'source_run_key'=>$data['source_run_key'],'revision'=>$data['revision'],'snapshot_hash'=>$data['snapshot_hash'],'run_id'=>$runId,'class_id'=>$run['class_id'],'class_url'=>$classUrl,'readiness'=>$data['cancelled']?'cancelled':($warnings?'incomplete':'ready'),'warnings'=>$warnings,'trainer_resolution'=>$trainerResolution,'effective_trainer_email'=>$trainerResolution === 'mms' ? $existingTrainerEmail : $trainerEmail,'request_id'=>$data['request_id']??'','replayed'=>$replayed),$counts,$participantUrls);
             $w->update($linkTable,array('result_json'=>json_encode($result)),array('link_id = ?'=>$linkId));
             $w->insert($this->table('mmd_tms_sync_log'),array('provider_id'=>$provider,'source_run_key'=>$data['source_run_key'],'revision'=>$data['revision'],'result_json'=>json_encode($result),'created_at'=>gmdate('Y-m-d H:i:s')));
             $w->commit();
@@ -221,7 +254,7 @@ class MMD_Courses_Model_TmsImport
     {
         $w=$this->_write; $users=$this->table('admin_user'); $links=$this->table('mmd_tms_person_link');
         $linked=$w->fetchRow("SELECT * FROM `$links` WHERE provider_id=? AND source_id=?",array($provider,$person['source_id']));
-        $byEmail=$w->fetchAll("SELECT * FROM `$users` WHERE email=?",array($person['email']));
+        $byEmail=$w->fetchAll("SELECT * FROM `$users` WHERE LOWER(TRIM(email))=?",array($person['email']));
         if(count($byEmail)>1)throw new InvalidArgumentException('Multiple MMS accounts share this email.');
         if($linked && $byEmail && (int)$linked['user_id']!==(int)$byEmail[0]['user_id'])throw new InvalidArgumentException('Changed email belongs to another MMS account.');
         $user=$linked?$w->fetchRow("SELECT * FROM `$users` WHERE user_id=?",array($linked['user_id'])):($byEmail?$byEmail[0]:null);
@@ -247,7 +280,7 @@ class MMD_Courses_Model_TmsImport
             } else { $customer->setFirstname($first)->setLastname($last)->save(); }
             Mage::helper('mmd_accountsync')->onCustomerSaved($customer);
         }
-        if(!$user) $user=$w->fetchRow("SELECT * FROM `$users` WHERE email=?",array($person['email']));
+        if(!$user) $user=$w->fetchRow("SELECT * FROM `$users` WHERE LOWER(email)=?",array($person['email']));
         if(!$user) {
             if(strlen($person['email'])>40)throw new InvalidArgumentException('New trainer email exceeds current dashboard username storage.');
             $model=Mage::getModel('admin/user')->setData(array('email'=>$person['email'],'username'=>$person['email'],'firstname'=>$first,'lastname'=>$last,'password'=>bin2hex(random_bytes(24)),'is_active'=>1));

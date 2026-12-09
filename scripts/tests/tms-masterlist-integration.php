@@ -26,21 +26,33 @@ $w->insert('course_run_enrolments',array('product_id'=>$productId,'run_id'=>$run
 $data['revision']=3; $data['learners']=array(array('source_id'=>'email:mirrortest@example.com','email'=>'mirrortest@example.com','name'=>'LMS Learner')); $data['roster_complete']=true; $data['pending_learners']=array();
 $result=sendMirror($svc,$data);
 verifyMirror($result['success'],'Native membership and Calendar differences must not block synchronization.');
-verifyMirror($w->fetchOne('SELECT trainer_user_id FROM course_runs WHERE run_id=?',array($runId))===null,'Unassigned LMS trainer must clear MMS trainer.');
+verifyMirror((int)$w->fetchOne('SELECT trainer_user_id FROM course_runs WHERE run_id=?',array($runId))===1,'Existing MMS trainer must survive an empty LMS trainer list.');
+verifyMirror($result['trainer_resolution']==='mms','Existing MMS trainer must take precedence.');
 verifyMirror(in_array('directmirror@example.com',array_column($result['native_registrations'],'email'),true),'Direct MMS registration must be returned to LMS.');
 verifyMirror(!in_array('mirrortest@example.com',array_column($result['native_registrations'],'email'),true),'LMS-origin membership must not echo as a native registration.');
 // A second Master List source, different title and time, must adopt the same date-range class.
 $other=$data; $other['source_run_key']='masterlist:duplicate-test'; $other['revision']=1; $other['course_title']='Another unchanged title';
 $adopt=sendMirror($svc,$other);
 verifyMirror($adopt['run_id']===$runId,'Code/date identity must reuse class across different source/Calendar/title/time.');
-$data['revision']=4; $data['trainers']=array(array('source_id'=>'trainer-mirror-a','email'=>'mirrora@example.com','name'=>'Trainer A','confirmed'=>true),array('source_id'=>'trainer-mirror-b','email'=>'mirrorb@example.com','name'=>'Trainer B','confirmed'=>true));
+$conflict=$data; $conflict['revision']=4; $conflict['trainers']=array(array('source_id'=>'trainer-ignore','email'=>'ignored@example.com','name'=>'Ignored Trainer','confirmed'=>true));
+$kept=sendMirror($svc,$conflict);
+verifyMirror($kept['trainer_resolution']==='mms' && (int)$w->fetchOne('SELECT trainer_user_id FROM course_runs WHERE run_id=?',array($runId))===1,'An existing MMS trainer must win over a different TMS trainer.');
+verifyMirror(!(int)$w->fetchOne("SELECT COUNT(*) FROM admin_user WHERE email='ignored@example.com'"),'An assigned MMS trainer must prevent TMS trainer account creation.');
+$w->update('course_runs',array('trainer_user_id'=>null,'trainer_option_id'=>123),array('run_id = ?'=>$runId));
+$optionConflict=$data; $optionConflict['revision']=5; $optionConflict['trainers']=$conflict['trainers'];
+$optionKept=sendMirror($svc,$optionConflict);
+verifyMirror($optionKept['trainer_resolution']==='mms' && (int)$w->fetchOne('SELECT trainer_option_id FROM course_runs WHERE run_id=?',array($runId))===123,'A legacy MMS trainer option must not be touched by TMS sync.');
+$w->update('course_runs',array('trainer_user_id'=>null,'trainer_option_id'=>null),array('run_id = ?'=>$runId));
+$data['revision']=6; $data['trainers']=array(array('source_id'=>'trainer-mirror-a','email'=>'mirrora@example.com','name'=>'Trainer A','confirmed'=>true),array('source_id'=>'trainer-mirror-b','email'=>'mirrorb@example.com','name'=>'Trainer B','confirmed'=>true));
 $assigned=sendMirror($svc,$data);
 verifyMirror(count($assigned['trainer_user_ids'])===2,'Multiple LMS trainers must synchronize without conflict gate.');
-verifyMirror((int)$w->fetchOne('SELECT trainer_user_id FROM course_runs WHERE run_id=?',array($runId))===$assigned['trainer_user_ids'][0],'LMS trainer must replace MMS trainer.');
+verifyMirror($assigned['trainer_resolution']==='tms' && (int)$w->fetchOne('SELECT trainer_user_id FROM course_runs WHERE run_id=?',array($runId))===$assigned['trainer_user_ids'][0],'LMS trainer must fill an empty MMS assignment.');
 verifyMirror(Mage::helper('mmd_rolemanager/handover')->canAccessRun($runId,'trainer',$assigned['trainer_user_ids'][1],'mirrorb@example.com'),'Additional LMS trainer must have class access.');
+$matches=$svc->matchTrainerEmails(array('mirrora@example.com','mirrorb@example.com','unknown@example.com'));
+verifyMirror(count($matches)===2,'Active MMS trainer-list lookup must match registered trainer accounts only.');
 $native=Mage::getModel('mmd_rolemanager/courseRunEnrolmentService'); $method=new ReflectionMethod($native,'_findOrCreateRun'); $method->setAccessible(true);
 verifyMirror($method->invoke($native,$productId,'C916','2020-10-20','2099-11-11','11:00','19:00',Mage::getModel('sales/order_item'))===$runId,'Native registration must reuse mirrored class despite differing session times.');
-$invalid=$data; $invalid['revision']=5; $invalid['course_code']='TGS-123';
+$invalid=$data; $invalid['revision']=7; $invalid['course_code']='TGS-123';
 try { sendMirror($svc,$invalid); throw new RuntimeException('Funded snapshot accepted.'); } catch (InvalidArgumentException $e) { $checks++; }
 $invalid=$data; $invalid['revision']=1;
 try { sendMirror($svc,$invalid); throw new RuntimeException('Stale revision accepted.'); } catch (InvalidArgumentException $e) { $checks++; }

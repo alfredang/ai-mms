@@ -86,9 +86,14 @@ foreach (in_array('--otp-only',$argv,true)?array():array('entrylearner@example.c
     $landing=visit($client,$login['location']);
     accessCheck(strpos($landing['location'],'run='.$runId)!==false && strpos($landing['location'],'dashboard')!==false,'Authenticated entry lost run or failed authorization.');
     $detail=visit($client,$landing['location']);
-    accessCheck($detail['code']===200 && strpos($detail['body'],'<span class="lcd-detail-label">Course Run ID</span><span class="lcd-detail-value">'.$result['class_id'].'</span>')!==false,'Class detail did not render the exact requested Course Run ID.');
+    $expectedRunId='<span class="lcd-detail-label">Course Run ID</span><span class="lcd-detail-value">'.$result['class_id'].'</span>';
+    preg_match('/<span class="lcd-detail-label">Course Run ID<\/span><span class="lcd-detail-value">[^<]*<\/span>/', $detail['body'], $actualRunId);
+    accessCheck($detail['code']===200 && strpos($detail['body'],$expectedRunId)!==false,'Class detail did not render the exact requested Course Run ID (HTTP '.$detail['code'].', expected '.$result['class_id'].', rendered '.($actualRunId[0]??'missing').').');
     accessCheck(strpos($detail['body'],'The TMS feedback form has not been mapped for this class yet.')!==false,'Missing TMS feedback mapping used the wrong empty-state message.');
-    if ($email==='entrylearner@example.com') accessCheck(strpos($detail['body'],'<div class="lcd-cert-title">In Progress</div>')!==false,'Imported learner roster membership was shown as not enrolled.');
+    if ($email==='entrylearner@example.com') {
+        $expectedCertState = strtotime($data['sessions'][0]['date']) < strtotime(date('Y-m-d')) ? 'Course Completed' : 'In Progress';
+        accessCheck(strpos($detail['body'],'<div class="lcd-cert-title">'.$expectedCertState.'</div>')!==false,'Imported learner roster membership showed the wrong certificate state.');
+    }
     curl_close($client);
 }
 // OTP request must actually reach Mailpit; a generic endpoint success is insufficient.

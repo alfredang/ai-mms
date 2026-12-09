@@ -103,9 +103,13 @@ check((int)$w->fetchOne('SELECT COUNT(*) FROM course_run_enrolments WHERE run_id
 $data['revision']=7;$data['snapshot_hash']=hash('sha256','version7');$data['learners']=array();
 $data['trainers']=array(array('source_id'=>'replacement-trainer','email'=>'replacement@example.com','name'=>'Replacement Trainer','confirmed'=>true));$replacement=applySnapshot($svc,$data);
 check($replacement['learners_removed']===1,'Upgraded identity lost import ownership.');
-check(!$h->canAccessRun($runId,'trainer',$trainerUser,$trainer['email']),'Replaced trainer still has teaching access.');
+check($replacement['trainer_resolution']==='mms' && $replacement['effective_trainer_email']===$trainer['email'] && $h->canAccessRun($runId,'trainer',$trainerUser,$trainer['email']),'An existing MMS trainer was replaced from TMS.');
+check(!(int)$w->fetchOne("SELECT COUNT(*) FROM admin_user WHERE email='replacement@example.com'"),'TMS trainer account was created despite an MMS assignment.');
+$w->update('course_runs',array('trainer_user_id'=>null,'trainer_option_id'=>null),array('run_id = ?'=>$runId));
 $data['revision']=8;$data['snapshot_hash']=hash('sha256','version8');$data['event_occurrences'][]='pilot-event-two';
 $second=$data['sessions'][0];$second['key']='s2234567';$second['source_id']='pilot-event-two';$second['date']='2026-11-14';$data['sessions'][]=$second;applySnapshot($svc,$data);
+check((int)$w->fetchOne("SELECT COUNT(*) FROM admin_user WHERE email='replacement@example.com'")===1,'TMS trainer was not imported after the MMS assignment was cleared.');
+check(!$h->canAccessRun($runId,'trainer',$trainerUser,$trainer['email']),'Cleared MMS trainer kept teaching access after TMS assignment.');
 $run=$w->fetchRow('SELECT * FROM course_runs WHERE run_id=?',array($runId));
 $sessions=Mage::helper('mmd_attendance')->sessionsForRun($run);
 check(count($sessions)===2 && $sessions[1]['key']==='s2234567','Imported attendance session identities were not used.');

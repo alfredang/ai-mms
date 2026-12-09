@@ -16,6 +16,9 @@ class MMD_Courses_Api_Tms_ImportController extends Mage_Core_Controller_Front_Ac
             $data = json_decode($body, true, 64, JSON_THROW_ON_ERROR);
             if (!is_array($data)) throw new InvalidArgumentException('Snapshot must be an object.');
             $service = Mage::getModel('courses/tmsImport');
+            if (($data['operation'] ?? null) === 'match_trainers') {
+                return $this->_json(200, array('success'=>true,'trainers'=>$service->matchTrainerEmails($data['emails'] ?? null)));
+            }
             $result = ($data['dry_run']??false)===true ? $service->preview($data) : $service->apply($data);
             return $this->_json(200, $result);
         } catch (JsonException $e) {

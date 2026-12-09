@@ -55,22 +55,33 @@ class MMD_Courses_Model_TmsMirror extends MMD_Courses_Model_TmsImport
                 $run = $w->fetchRow('SELECT * FROM ' . $this->table('course_runs') . ' WHERE run_id=?',array((int)$w->lastInsertId()));
             }
             $runId = (int)$run['run_id'];
+            $run = $w->fetchRow('SELECT * FROM '.$this->table('course_runs').' WHERE run_id=? FOR UPDATE',array($runId));
             $warnings = $data['source_notes'] ?? array();
             $pendingLearners = $data['pending_learners'] ?? array();
             $pendingTrainers = $data['pending_trainers'] ?? array();
-            $trainerIds = array();
-            foreach ($data['cancelled'] ? array() : $data['trainers'] as $trainer) {
+            $existingTrainerId = (int)($run['trainer_user_id'] ?? 0);
+            $existingTrainerOptionId = (int)($run['trainer_option_id'] ?? 0);
+            $trainerIds = $existingTrainerId ? array($existingTrainerId) : array();
+            $trainerResolution = ($existingTrainerId || $existingTrainerOptionId) ? 'mms' : 'none';
+            $existingTrainer = $existingTrainerId ? $w->fetchRow('SELECT email,firstname,lastname FROM '.$this->table('admin/user').' WHERE user_id=?',array($existingTrainerId)) : null;
+            $existingTrainerEmail = $existingTrainer ? strtolower(trim((string)$existingTrainer['email'])) : '';
+            if ($trainerResolution === 'none') foreach ($data['cancelled'] ? array() : $data['trainers'] as $trainer) {
                 if (($trainer['active']??true) === false) continue;
                 $w->query('SAVEPOINT mms_participant');
-                try { $trainerIds[] = $this->account($trainer,'trainer',$provider,$website); }
+                try { $trainerIds[] = $this->account($trainer,'trainer',$provider,$website); $trainerResolution = 'tms'; }
                 catch (InvalidArgumentException | Mage_Core_Exception $e) { $w->query('ROLLBACK TO SAVEPOINT mms_participant'); $pendingTrainers[] = $trainer; $warnings[] = $e->getMessage(); }
                 $w->query('RELEASE SAVEPOINT mms_participant');
             }
-            // Null explicitly clears an MMS trainer when LMS has not assigned one.
             $first = $data['sessions'][0] ?? array();
             $last = $data['sessions'] ? $data['sessions'][count($data['sessions'])-1] : array();
             $details=$data['class_details']??array();
-            $w->update($this->table('course_runs'),array('course_start_date'=>$data['class_start_date']??null,'course_end_date'=>$data['class_end_date']??null,'course_start_time'=>$first['start_time']??null,'course_end_time'=>$last['end_time']??null,'num_sessions'=>count($data['sessions']),'room'=>$first['venue']??($details['venue']??''),'virtual_link'=>$first['virtual_link']??($details['virtual_link']??''),'mode_of_training'=>$first['mode']??($details['mode']??1),'trainer_user_id'=>$trainerIds?reset($trainerIds):null,'trainer_option_id'=>null,'invitation_paused'=>1,'invitation_replies_blocked'=>1),array('run_id = ?'=>$runId));
+            $runUpdate = array('course_start_date'=>$data['class_start_date']??null,'course_end_date'=>$data['class_end_date']??null,'course_start_time'=>$first['start_time']??null,'course_end_time'=>$last['end_time']??null,'num_sessions'=>count($data['sessions']),'room'=>$first['venue']??($details['venue']??''),'virtual_link'=>$first['virtual_link']??($details['virtual_link']??''),'mode_of_training'=>$first['mode']??($details['mode']??1),'invitation_paused'=>1,'invitation_replies_blocked'=>1);
+            // An MMS assignment is authoritative: omit trainer columns entirely.
+            if ($trainerResolution === 'tms') {
+                $runUpdate['trainer_user_id'] = reset($trainerIds);
+                $runUpdate['trainer_option_id'] = null;
+            }
+            $w->update($this->table('course_runs'),$runUpdate,array('run_id = ?'=>$runId));
             $row = array('provider_id'=>$provider,'source_run_key'=>$link?$link['source_run_key']:$data['source_run_key'],'run_id'=>$runId,'course_code'=>$data['course_code'],'revision'=>$data['revision'],'snapshot_hash'=>$data['snapshot_hash'],'active'=>$data['cancelled']?0:1,'sessions_json'=>json_encode($data['sessions']),'feedback_url'=>$data['feedback_url']??'','synced_at'=>gmdate('Y-m-d H:i:s'));
             if ($link) { $linkId=(int)$link['link_id']; $w->update($this->table('mmd_tms_run_link'),$row,array('link_id = ?'=>$linkId)); }
             else { $row['handover_at']=gmdate('Y-m-d H:i:s'); $w->insert($this->table('mmd_tms_run_link'),$row); $linkId=(int)$w->lastInsertId(); }
@@ -89,7 +100,7 @@ class MMD_Courses_Model_TmsMirror extends MMD_Courses_Model_TmsImport
             $this->courseware($productId,$data['courseware']??array());
             if (!$data['sessions'] || !empty($data['pending_sessions'])) $warnings[]='Session schedule is pending in LMS.';
             foreach ($data['sessions'] as $session) if ($session['mode']===2 && empty($session['virtual_link'])) { $warnings[]='A virtual session is missing its meeting link.'; break; }
-            if (!$trainerIds && !$data['cancelled']) $warnings[]='Trainer assignment is pending in LMS.';
+            if ($trainerResolution === 'none' && !$data['cancelled']) $warnings[]='Trainer assignment is pending in LMS and MMS.';
             if ($pendingLearners || $pendingTrainers) $warnings[]='Some participant account details are pending; class information is synchronized.';
             if (!Mage::getStoreConfigFlag('mmd/tms_handover/access_verified')) $warnings[]='Participant access verification is pending.';
             $resources=$w->fetchRow('SELECT * FROM ' . $this->table('course_courseware') . ' WHERE product_id=?',array($productId));
@@ -97,7 +108,8 @@ class MMD_Courses_Model_TmsMirror extends MMD_Courses_Model_TmsImport
             if (empty($data['feedback_url'])) $warnings[]='Feedback route is pending.';
             $urls=array();
             try { $urls=Mage::helper('mmd_rolemanager/classAccess')->urls($runId); } catch (InvalidArgumentException $e) { $warnings[]=$e->getMessage(); }
-            $result=array_merge(array('success'=>true,'source_run_key'=>$data['source_run_key'],'revision'=>$data['revision'],'snapshot_hash'=>$data['snapshot_hash'],'run_id'=>$runId,'class_id'=>$run['class_id'],'readiness'=>$data['cancelled']?'cancelled':($warnings?'incomplete':'ready'),'warnings'=>array_values(array_unique($warnings)),'pending_learners'=>$pendingLearners,'pending_trainers'=>$pendingTrainers,'pending_sessions'=>$data['pending_sessions']??array(),'class_details'=>$details,'trainers'=>$data['trainers'],'trainer_user_ids'=>$trainerIds,'native_registrations'=>$this->nativeRegistrations($runId,$linkId),'replayed'=>(bool)$replayed),$counts,$urls);
+            $effectiveTrainers = $trainerResolution === 'mms' ? ($existingTrainer ? array(array('email'=>$existingTrainerEmail,'name'=>trim($existingTrainer['firstname'].' '.$existingTrainer['lastname']),'source'=>'mms')) : array()) : $data['trainers'];
+            $result=array_merge(array('success'=>true,'source_run_key'=>$data['source_run_key'],'revision'=>$data['revision'],'snapshot_hash'=>$data['snapshot_hash'],'run_id'=>$runId,'class_id'=>$run['class_id'],'readiness'=>$data['cancelled']?'cancelled':($warnings?'incomplete':'ready'),'warnings'=>array_values(array_unique($warnings)),'pending_learners'=>$pendingLearners,'pending_trainers'=>$pendingTrainers,'pending_sessions'=>$data['pending_sessions']??array(),'class_details'=>$details,'trainers'=>$effectiveTrainers,'trainer_user_ids'=>$trainerIds,'trainer_resolution'=>$trainerResolution,'effective_trainer_email'=>$trainerResolution === 'mms' ? $existingTrainerEmail : ($data['trainers'][0]['email'] ?? ''),'native_registrations'=>$this->nativeRegistrations($runId,$linkId),'replayed'=>(bool)$replayed),$counts,$urls);
             $result['class_url']=Mage::helper('adminhtml')->getUrl('adminhtml/dashboard/index',array('course_id'=>$productId,'_query'=>array('run'=>$runId),'_nosecret'=>true));
             $w->update($this->table('mmd_tms_run_link'),array('result_json'=>json_encode($result)),array('link_id = ?'=>$linkId));
             $w->insert($this->table('mmd_tms_sync_log'),array('provider_id'=>$provider,'source_run_key'=>$data['source_run_key'],'revision'=>$data['revision'],'result_json'=>json_encode($result),'created_at'=>gmdate('Y-m-d H:i:s')));
