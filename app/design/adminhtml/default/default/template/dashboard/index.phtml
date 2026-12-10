@@ -3319,11 +3319,16 @@ function courseSyncSaveConfig() {
                 <div class="dev-card-row"><span class="dev-card-lbl">Price:</span><span class="dev-card-val">$<?php echo number_format($_dc['price'], 2) ?></span></div>
                 <?php endif; ?>
                 <?php
-                // Funding End Date = news_to_date, which only means the SSG
-                // funding validity end on WSQ (TGS-) courses; on C- courses it
-                // is a legacy class-date mirror, so show NA for non-WSQ.
+                // Use the same TMS support period as the Singapore storefront.
+                // The catalogue date is the fallback for WSQ courses without one.
                 $_dcIsWsq = stripos($_dcRef, 'TGS-') === 0;
-                $_dcFundEndTs = ($_dcIsWsq && $_dc['funding_end']) ? strtotime(substr($_dc['funding_end'], 0, 10)) : false;
+                $_dcAvailability = $_dcIsWsq && $_devKpiIsSg
+                    ? Mage::helper('courses')->getCourseAvailability($_dc['id']) : null;
+                $_dcSyncedEnd = $_dcAvailability['support_to'] ?? null;
+                $_dcFundEndTs = $_dcSyncedEnd && $_dcSyncedEnd !== '0000-00-00' ? strtotime($_dcSyncedEnd) : false;
+                if (!$_dcFundEndTs && $_dcIsWsq && $_dc['funding_end']) {
+                    $_dcFundEndTs = strtotime(substr($_dc['funding_end'], 0, 10));
+                }
                 $_dcFundEnd = $_dcFundEndTs ? date('M d, Y', $_dcFundEndTs) : '';
                 // Green > 3 months left, orange within 3 months, red once expired.
                 $_dcFundEndColor = '';
