@@ -7,10 +7,15 @@
  * TC LMS app:
  *
  *   SG      "30 Tertiary Non-WSQ Projects" (sales@tertiarycourses.com.sg)
- *   MY, GH  "Tertiary Courses" in the site account's My Drive, created on first use
- *     └── <SKU>-<Course title>        the course folder (SG: the existing one, matched by SKU)
+ *     └── <SKU>-<Course title>        the course folder (the existing one, matched by SKU)
  *         └── Course Runs                             (user rule 2026-12-11)
  *             └── <YYYY-MM-DD>-<Trainer name>         (+ " <Class ID>" when two runs share both)
+ *
+ *   MY, GH  "Tertiary MY Courses" / "Tertiary GH Courses" in the site account's My Drive
+ *     └── <SKU>-<Course title>
+ *         └── <YYYY-MM-DD>-<Trainer name>             (no Course Runs level: user rule 2026-12-11)
+ *
+ *   Every run folder:
  *                 ├── Attendance
  *                 │   ├── Attendance-Sheet-<Class ID>.pdf
  *                 │   ├── Attendance_<Class ID>_all-sessions.xlsx
@@ -44,7 +49,7 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
     const CFG          = 'mmd_mobileapi/class_drive/';
     /** "30 Tertiary Non-WSQ Projects", owned by sales@tertiarycourses.com.sg. */
     const SG_ROOT      = '1lIlixMmwB4oQndhiMWIw_LEFgctopduP';
-    const PARTNER_ROOT = 'Tertiary Courses';
+    const PARTNER_ROOT = 'Tertiary %s Courses';   // "Tertiary MY Courses", "Tertiary GH Courses"
     const RUNS         = 'Course Runs';
     const ATTENDANCE   = 'Attendance';
     const OLD_CLASSES  = 'Classes';      // the pre-2026-12-11 layout, emptied as runs move out
@@ -105,7 +110,7 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
         if ($meta && $row['folder_name'] === $name) {
             return $row['folder_id'];
         }
-        $runs = $this->_findOrCreateFolder($this->_courseFolder($run), self::RUNS);
+        $runs = $this->_runsParent($run);
         if ($meta) {
             $this->_moveRename($row['folder_id'], $meta, $runs, $name);
             $folder = $row['folder_id'];
@@ -114,6 +119,13 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
         }
         $this->_save($run['run_id'], array('folder_id' => $folder, 'folder_name' => $name, 'error' => null));
         return $folder;
+    }
+
+    /** Where run folders live: SG <course>/Course Runs, MY/GH the course folder itself. */
+    protected function _runsParent(array $run)
+    {
+        $course = $this->_courseFolder($run);
+        return $this->_h()->countryCode() === 'SG' ? $this->_findOrCreateFolder($course, self::RUNS) : $course;
     }
 
     /** The run folder's Attendance subfolder, created when missing. */
@@ -316,7 +328,7 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
         if ($this->_h()->countryCode() === 'SG') {
             return self::SG_ROOT;
         }
-        $id = $this->_findOrCreateFolder('root', self::PARTNER_ROOT);
+        $id = $this->_findOrCreateFolder('root', sprintf(self::PARTNER_ROOT, $this->_h()->countryCode()));
         Mage::getModel('core/config')->saveConfig(self::CFG . 'root_folder_id', $id);
         Mage::app()->getStore()->setConfig(self::CFG . 'root_folder_id', $id);
         return $id;
@@ -416,7 +428,8 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
 
     /**
      * Renames $fileId to $name (when given) and moves it into $parent when it sits elsewhere.
-     * A folder left empty by the move that is the old layout's "Classes" folder goes to the trash.
+     * A folder left empty by the move that is an old layout's "Classes" (or, on MY/GH, "Course Runs")
+     * folder goes to the trash.
      */
     protected function _moveRename($fileId, array $meta, $parent, $name = null)
     {
@@ -434,7 +447,7 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
             json_encode((object) $body), array('Content-Type: application/json; charset=UTF-8'));
         foreach ($old as $p) {
             $pm = $this->_meta($p);
-            if ($pm && $pm['name'] === self::OLD_CLASSES && !$this->_children($p, false)) {
+            if ($pm && in_array($pm['name'], array(self::OLD_CLASSES, self::RUNS), true) && !$this->_children($p, false)) {
                 $this->_call('PATCH', self::API . '/files/' . rawurlencode($p) . '?supportsAllDrives=true&fields=id',
                     json_encode(array('trashed' => true)), array('Content-Type: application/json; charset=UTF-8'));
             }

@@ -28,10 +28,9 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
     const ATTENDANCE_MIN_PCT_MY = 75;
     const LOG_FILE            = 'certificates.log';
     const SIGNER_NAME         = 'Dr. Alfred Ang';
-    const SIGNER_TITLE        = 'Managing Director';
-    /** Malaysia and Ghana certificates are issued by Singapore: Tertiary Infotech Academy, signed by
-     *  Principal Dr. Alfred Ang (user rule 2026-12-11; was "Tertiary Infotech Sdn. Bhd." on Malaysia). */
-    const SIGNER_TITLE_PARTNER = 'Principal';
+    /** Every site's certificate (SG, and MY + GH, which Singapore issues) is signed Dr. Alfred Ang, Principal,
+     *  Tertiary Infotech Academy (user rule 2026-12-11; was Managing Director, and "Tertiary Infotech Sdn. Bhd." on Malaysia). */
+    const SIGNER_TITLE        = 'Principal';
     const SIGNER_ORG          = 'Tertiary Infotech Academy';
 
     public function allowedRoles()
@@ -748,7 +747,7 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
             <div class="held">Held on <b>' . ($dates !== '' ? $dates : 'N/A') . '</b></div>
             <div class="sig-img"><img src="' . $esc($sigImg) . '" style="width: 45mm; height: 12.9mm;" /></div>
             <div class="sig-name">' . self::SIGNER_NAME . '</div>
-            <div class="sig-title">' . ($this->_isPartnerSite() ? self::SIGNER_TITLE_PARTNER : self::SIGNER_TITLE) . '</div>
+            <div class="sig-title">' . self::SIGNER_TITLE . '</div>
             <div class="sig-org">' . self::SIGNER_ORG . '</div>
             <div class="logo"><div class="l">T</div></div>
             <div class="seal"><div class="t">T</div><div class="s">TERTIARY<br>INFOTECH</div></div>
@@ -872,12 +871,5 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
     {
         $store = Mage::app()->getDefaultStoreView();
         return $store && $store->getCode() === 'malaysia';
-    }
-
-    /** Malaysia or Ghana partner site (their certificates are issued by Singapore). */
-    protected function _isPartnerSite()
-    {
-        $store = Mage::app()->getDefaultStoreView();
-        return $store && in_array($store->getCode(), array('malaysia', 'ghana'), true);
     }
 }
