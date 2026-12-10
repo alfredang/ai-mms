@@ -5,9 +5,10 @@
    scheme section is gated on the course's funding badge tag — the same tags
    that drive the WSQ Funding card — so the two can never disagree.
    Facts verified against official sources on 11 Oct 2026 (MySkillsFuture,
-   EnterpriseSG / SWDA memos, NTUC U Portal, MOE). The current SFEC expires
-   30 Nov 2026; rewrite that section when the redesigned SFEC publishes its
-   rates and claim steps. Each <h2> becomes one accordion tab. */
+   EnterpriseSG / SWDA memos, NTUC U Portal, MOE). SFEC section rewritten
+   11 Dec 2026 for SFEC (Enhanced) from the SWDA employer pack
+   (file.go.gov.sg/sfec-faq-employer.pdf) and OurWorkforce. Each <h2> becomes
+   one accordion tab. */
 $_product = $this->getProduct();
 $_availability = Mage::helper('courses')->getCourseAvailability($_product);
 $_sku = (string) $_product->getSku();
@@ -19,6 +20,7 @@ try {
 $_has = function ($badge) use ($_badges) { return in_array($badge, $_badges, true); };
 $_msfSku = !empty($_availability['ssg_course_code']) ? $_availability['ssg_course_code'] : $_sku;
 $_msfCourseUrl = 'https://courses.myskillsfuture.gov.sg/courses/' . rawurlencode($_msfSku);
+$_owfCourseUrl = 'https://www.ourworkforce.gov.sg/course-directory/courses/' . rawurlencode($_msfSku);
 $_ext = ' target="_blank" rel="noopener"';
 ?>
 <h2>Funding Eligibility Criteria</h2>
@@ -67,21 +69,15 @@ $_ext = ' target="_blank" rel="noopener"';
 
 <?php if ($_has('SFEC')): ?>
 <h2>How to Apply SkillsFuture Enterprise Credit (SFEC)</h2>
-<p>SFEC helps companies pay for employee training. The current SFEC ends on <strong>30 November 2026</strong>, and a redesigned SFEC starts on 1 December 2026.</p>
-<h3>Current SFEC: classes ending on or before 30 November 2026</h3>
-<ul>
-<li>Eligible companies received a one-off <strong>$10,000</strong> credit, notified by letter to their Corppass administrator. Eligibility generally required at least 3 Singapore Citizen or PR employees and Skills Development Levy contributions.</li>
-<li>SFEC covers up to 90% of the company's out-of-pocket course fee after other subsidies.</li>
-</ul>
+<p>SFEC (Enhanced) started on <strong>1 December 2026</strong>. Eligible companies get a fresh <strong>$10,000 SFEC wallet</strong>, valid until <strong>30 November 2029</strong>, that offsets up to <strong>100% of the nett course fee</strong> after government subsidies, <strong>upfront</strong> (GST is not covered). The previous reimbursement scheme ended on 30 November 2026.</p>
+<p><strong>Eligibility:</strong> at least 3 Singapore Citizen or PR employees every month from 1 January to 31 December 2025, Skills Development Levy up to date, and an ACRA status other than inactive. The trainee must be a Singapore Citizen or PR directly employed by the company on the course start date, and the company must sponsor the course fee.</p>
 <ol>
-<li>Check your company's SFEC eligibility and balance on <a href="https://www.enterprisesg.gov.sg/financial-support/skillsfuture-enterprise-credit"<?php echo $_ext; ?>>EnterpriseSG</a>.</li>
-<li>Register your Singapore Citizen or PR employee for a class that <strong>ends by 30 November 2026</strong>, as <strong>company-sponsored</strong>, and pay the course fee after funding.</li>
-<li>Your employee attends and completes the course. We submit the attendance and assessment results to SWDA.</li>
-<li>No separate claim is needed. SFEC is calculated automatically once the course fee grant is approved and is paid quarterly to your company's IRAS GIRO or PayNow Corporate account.</li>
+<li>Unlock your SFEC wallet on <a href="https://www.ourworkforce.gov.sg/programmes-directory/programme/skillsfuture-enterprise-credit-enhanced"<?php echo $_ext; ?>>OurWorkforce</a>: in the Funding section select <strong>Unlock Credit</strong>, then complete the five-minute Workforce Questionnaire.</li>
+<li>Register your employee for a class with us as <strong>company-sponsored</strong> and tell us you will use SFEC <strong>before paying</strong>. We enrol the employee in TPGateway and send a fee breakdown. If the full nett fee has already been paid, SFEC cannot be used for that payment.</li>
+<li>Apply for SFEC on this course's <a href="<?php echo $this->escapeHtml($_owfCourseUrl); ?>"<?php echo $_ext; ?>>OurWorkforce page (<?php echo $this->escapeHtml($_msfSku); ?>)</a>, then submit the claim in the SFEC Claims System and upload the invoice. Submit from <strong>60 days before to 14 days after</strong> the course start date; several employees in the same class can go in one claim.</li>
+<li>The credits are reserved. After SWDA verifies attendance and employment, SWDA pays us directly. Your company pays only the GST and any amount above the wallet balance.</li>
 </ol>
-<p>Any unused balance of the current SFEC expires on 30 November 2026.</p>
-<h3>Redesigned SFEC from 1 December 2026</h3>
-<p>Companies with at least 3 resident employees receive a fresh $10,000 in an online SFEC wallet that offsets out-of-pocket fees <strong>upfront at enrolment</strong>, instead of reimbursing them afterwards. SWDA has not yet published the support rates and claim steps; see <a href="https://www.ourworkforce.gov.sg/programmes-directory/programme/skillsfuture-enterprise-credit-enhanced"<?php echo $_ext; ?>>OurWorkforce</a> or our <a href="<?php echo $this->escapeHtml(Mage::getUrl('', array('_direct' => 'sfec.html'))); ?>">SFEC guide</a>.</p>
+<p>Corppass roles needed: GoBusiness access for the person unlocking the wallet, and <strong>EPJS Enterprise User</strong> under SWDA E-Services for the person submitting the claim. Step-by-step guide with screenshots: our <a href="<?php echo $this->escapeHtml(Mage::getUrl('', array('_direct' => 'sfec.html'))); ?>">SFEC guide</a>.</p>
 <?php endif; ?>
 
 <?php if ($_has('UTAP')): ?>

@@ -478,12 +478,16 @@ class MMD_CourseImage_Helper_Data extends Mage_Core_Helper_Abstract
         $html    = '';
 
         if (in_array('SFEC', $badges, true)) {
+            // SFEC (Enhanced) from 1 Dec 2026: upfront wallet offset, applied for on
+            // the course's own OurWorkforce page (SWDA). Same copy as sfec.html.
             $html .= '<h3>SkillsFuture Enterprise Credit (SFEC)</h3>'
-                // Current SFEC expires 30 Nov 2026; revisit when the redesigned SFEC publishes rates.
-                . '<p>Eligible companies can use their $10,000 SFEC to cover up to 90% of out-of-pocket course fees for classes ending on or before 30 Nov 2026. A redesigned SFEC starts on 1 Dec 2026.</p>'
-                . '<p><a class="wsq-portal-btn wsq-portal-btn--sfec" href="https://skillsfuture.gobusiness.gov.sg/course-directory/courses/' . $skuUrl . '" target="_blank" '
-                . 'style="display: inline-block; padding: 8px 18px; background: #0891b2; color: #ffffff; font-weight: 600; border-radius: 6px; text-decoration: none;">'
-                . 'View on SkillsFuture for Business</a></p>';
+                . '<p>Eligible companies can use SFEC (Enhanced) to offset up to 100% of the nett course fee after subsidies (excluding GST), from a $10,000 SFEC wallet valid until 30 Nov 2029. Use it when applying, or claim after applying, from 60 days before to 14 days after the course starts.</p>'
+                . '<p><a class="wsq-portal-btn wsq-portal-btn--sfec" href="https://www.ourworkforce.gov.sg/course-directory/courses/' . $skuUrl . '" title="Apply for SFEC (course code: ' . $skuHtml . ')" target="_blank" rel="noopener" '
+                . 'style="display: inline-block; padding: 8px 18px; background: #0891b2; color: #ffffff; font-weight: 600; border-radius: 6px; text-decoration: none; margin-right: 8px;">'
+                . 'Apply for SFEC on OurWorkforce</a>'
+                . '<a class="wsq-portal-btn wsq-portal-btn--sfec-outline" href="' . htmlspecialchars(Mage::getUrl('', array('_direct' => 'sfec.html')), ENT_COMPAT, 'UTF-8') . '" '
+                . 'style="display: inline-block; padding: 6px 16px; background: #ffffff; color: #0891b2; font-weight: 600; border-radius: 6px; text-decoration: none; border: 2px solid #0891b2;">'
+                . 'How to Claim SFEC</a></p>';
         }
 
         // Inline-styled button (not a class-only one) because the AI brochure

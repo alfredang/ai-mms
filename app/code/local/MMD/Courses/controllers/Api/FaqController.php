@@ -145,17 +145,17 @@ class MMD_Courses_Api_FaqController extends Mage_Core_Controller_Front_Action
 
             array(
                 'id'              => 'sfec',
-                'title'           => 'SkillsFuture Enterprise Credit (SFEC)',
+                'title'           => 'SkillsFuture Enterprise Credit (SFEC) (Enhanced)',
                 'keywords'        => array('sfec', 'enterprise credit', 'business', 'sme', 'company', 'employer'),
-                'summary'         => 'SFEC gives eligible Singapore-registered enterprises up to $10,000 in credit to defray out-of-pocket costs of supporting employee training and capability development. Topped up periodically by SWDA (formerly SSG).',
-                'eligibility'     => 'Singapore-registered enterprises that have (a) contributed at least $750 SDL over the qualifying year, AND (b) employed at least 3 Singaporeans/PRs every month over that year.',
+                'summary'         => 'From 1 Dec 2026, SFEC (Enhanced) gives eligible Singapore employers a fresh $10,000 online wallet, valid until 30 Nov 2029, that offsets up to 100% of the nett fee of employer-sponsored SWDA-funded courses upfront (GST excluded). The previous reimbursement scheme ended on 30 Nov 2026.',
+                'eligibility'     => 'Employers with at least 3 Singapore Citizen / PR employees every month from 1 Jan to 31 Dec 2025, SDL contributions up to date and an ACRA status other than inactive. The trainee must be an SC/PR directly employed by the company on the course start date, and the company must sponsor the fee.',
                 'how_to_claim'    => array(
-                    'Check eligibility on https://www.enterprisesg.gov.sg/sfec.',
-                    'Send employees on supportable courses (most WSQ courses qualify).',
-                    'Submit SFEC claim via Business Grants Portal after course completion.',
-                    'SFEC reimburses up to 90% of qualifying out-of-pocket fees, capped at $10,000 per enterprise.',
+                    'Unlock the SFEC wallet on OurWorkforce (Funding section > Unlock Credit) and complete the Workforce Questionnaire.',
+                    'Register the employee as company-sponsored and tell the training provider before paying; the provider enrols the employee in TPGateway.',
+                    'Apply on the course page https://www.ourworkforce.gov.sg/course-directory/courses/<course code> and submit the claim in the SFEC Claims System with the invoice, from 60 days before to 14 days after the course start date.',
+                    'Credits are reserved; after SWDA verifies attendance and employment, the provider is paid directly. The company pays GST and any amount above the wallet balance.',
                 ),
-                'official_source' => 'https://www.enterprisesg.gov.sg/financial-support/skillsfuture-enterprise-credit',
+                'official_source' => 'https://www.ourworkforce.gov.sg/programmes-directory/programme/skillsfuture-enterprise-credit-enhanced',
             ),
 
             array(

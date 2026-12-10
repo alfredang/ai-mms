@@ -1546,6 +1546,10 @@ a.practice-exam-cta:focus-visible { outline: 2px solid #065f46; outline-offset: 
 .wsq-funding-narrative a.wsq-portal-btn--sfec:hover {
     background: #0e7490 !important;
 }
+.wsq-funding-narrative a.wsq-portal-btn--sfec-outline:hover {
+    background: #ecfeff !important;
+    color: #0e7490 !important;
+}
 .wsq-funding-narrative a.wsq-portal-btn--utap:hover {
     background: #7e22ce !important;
 }

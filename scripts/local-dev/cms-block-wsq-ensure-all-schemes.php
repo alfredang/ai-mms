@@ -59,7 +59,7 @@ Mage::register('isSecureArea', true);
 $canonical = function (string $sku): string {
     $tpl = '<h3>SkillsFuture Enterprise Credit (SFEC)</h3>'
          . '<p>Eligible Singapore-registered companies can tap on $10000 SFEC to cover out-of-pocket expenses.'
-         . '<a href="https://skillsfuture.gobusiness.gov.sg/course-directory/courses/{SKU}" target="_blank">'
+         . '<a href="https://www.ourworkforce.gov.sg/course-directory/courses/{SKU}" target="_blank">'
          . '<span style="color: #ff0000; text-decoration-line: underline;">Click here to submit SkillsFuture Enterprise Credit</span></a></p>'
          . '<h3>SkillsFuture Credit (SFC)</h3>'
          . '<p>Eligible Singapore Citizens can use their SFC to offset course fee payable after funding but the $4,000 Additional SFC (Mid-Career Support) cannot be used. '
