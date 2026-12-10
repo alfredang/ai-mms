@@ -9,12 +9,18 @@
  *   SG      "30 Tertiary Non-WSQ Projects" (sales@tertiarycourses.com.sg)
  *   MY, GH  "Tertiary Courses" in the site account's My Drive, created on first use
  *     └── <SKU>-<Course title>        the course folder (SG: the existing one, matched by SKU)
- *         └── Classes
- *             └── <YYYY-MM-DD> <Class ID>
- *                 ├── Attendance-Sheet-<Class ID>.pdf
- *                 ├── Attendance_<Class ID>_all-sessions.xlsx
- *                 ├── HRD-Corp-T3-01-Attendance-<Class ID>.pdf   (Malaysia only: the HRDF submission copy)
+ *         └── Course Runs                             (user rule 2026-12-11)
+ *             └── <YYYY-MM-DD>-<Trainer name>         (+ " <Class ID>" when two runs share both)
+ *                 ├── Attendance
+ *                 │   ├── Attendance-Sheet-<Class ID>.pdf
+ *                 │   ├── Attendance_<Class ID>_all-sessions.xlsx
+ *                 │   └── HRD-Corp-T3-01-Attendance-<Class ID>.pdf   (Malaysia only: the HRDF submission copy)
  *                 └── <Class ID> Photo <date time>.jpg ...
+ *
+ * Attendance files live ONLY on Drive (user rule 2026-12-11): they are built in memory
+ * and streamed up, never saved on the server. The run folder is renamed when the start
+ * date or trainer changes; folders from the old "Classes/<date> <Class ID>" layout are
+ * moved and renamed in place on their next sync.
  *
  * Auth: the site's domain-wide-delegated service account (mmd_email/google/sa_key,
  * impersonating mmd_email/google/user) with the Drive scope, as the Gmail sender
@@ -39,7 +45,9 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
     /** "30 Tertiary Non-WSQ Projects", owned by sales@tertiarycourses.com.sg. */
     const SG_ROOT      = '1lIlixMmwB4oQndhiMWIw_LEFgctopduP';
     const PARTNER_ROOT = 'Tertiary Courses';
-    const CLASSES      = 'Classes';
+    const RUNS         = 'Course Runs';
+    const ATTENDANCE   = 'Attendance';
+    const OLD_CLASSES  = 'Classes';      // the pre-2026-12-11 layout, emptied as runs move out
     const MAX_PHOTO    = 15728640;   // 15 MB decoded
     const PHOTO_SIDE   = 2400;       // longest side after re-encoding
 
@@ -79,30 +87,60 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
 
     // ---- Class folder ----------------------------------------------------------
 
-    /** The class's Drive folder id, creating the course and class folders when missing. */
+    /**
+     * The course run's Drive folder id (<course>/Course Runs/<date>-<trainer>), creating it
+     * when missing. A folder already on file keeps its id: it is renamed when the name is
+     * stale (start date or trainer changed) and moved under Course Runs when it still sits
+     * in the old Classes folder.
+     */
     public function ensureClassFolder($runId)
     {
         $run = $this->_runRow($runId);
         if (!$run) {
             throw new Exception('Class not found.');
         }
-        $row = $this->_row($run['run_id']);
-        if ($row && $row['folder_id'] !== '' && $this->_exists($row['folder_id'])) {
+        $row  = $this->_row($run['run_id']);
+        $name = $this->classFolderName($run);
+        $meta = $row && $row['folder_id'] !== '' ? $this->_meta($row['folder_id']) : null;
+        if ($meta && $row['folder_name'] === $name) {
             return $row['folder_id'];
         }
-        $course  = $this->_courseFolder($run);
-        $classes = $this->_findOrCreateFolder($course, self::CLASSES);
-        $name    = $this->classFolderName($run);
-        $folder  = $this->_findOrCreateFolder($classes, $name);
+        $runs = $this->_findOrCreateFolder($this->_courseFolder($run), self::RUNS);
+        if ($meta) {
+            $this->_moveRename($row['folder_id'], $meta, $runs, $name);
+            $folder = $row['folder_id'];
+        } else {
+            $folder = $this->_findOrCreateFolder($runs, $name);
+        }
         $this->_save($run['run_id'], array('folder_id' => $folder, 'folder_name' => $name, 'error' => null));
         return $folder;
     }
 
-    /** "2026-12-03 C004125": the class's first day, then its class id. */
+    /** The run folder's Attendance subfolder, created when missing. */
+    public function ensureAttendanceFolder($runId)
+    {
+        return $this->_findOrCreateFolder($this->ensureClassFolder($runId), self::ATTENDANCE);
+    }
+
+    /**
+     * "2026-12-03-Alfred Ang": the run's first day, then its trainer ("Trainer TBC" when
+     * none is assigned). Another run of the same course on the same day with the same
+     * trainer gets its class id appended, so two runs never share a folder.
+     */
     public function classFolderName(array $run)
     {
-        $date = !empty($run['course_start_date']) ? substr((string) $run['course_start_date'], 0, 10) : 'undated';
-        return $date . ' ' . trim((string) $run['class_id']);
+        $date    = !empty($run['course_start_date']) ? substr((string) $run['course_start_date'], 0, 10) : 'undated';
+        $trainer = Mage::helper('mmd_rolemanager/trainer')->resolveRunTrainer($run);
+        $tname   = trim(preg_replace('/[\\\\\/:*?"<>|\s]+/u', ' ', (string) ($trainer['name'] ?? '')));
+        $name    = $date . '-' . ($tname !== '' ? $tname : 'Trainer TBC');
+        $r = $this->_h()->_read();
+        $twin = (int) $r->fetchOne(
+            'SELECT COUNT(*) FROM ' . $this->_h()->_table('course_runs') . ' cr
+              WHERE cr.product_id = ? AND cr.run_id < ? AND cr.course_start_date = ?
+                AND COALESCE(cr.trainer_user_id, 0) = ? AND COALESCE(cr.trainer_option_id, 0) = ?',
+            array((int) $run['product_id'], (int) $run['run_id'], (string) $run['course_start_date'],
+                (int) $run['trainer_user_id'], (int) $run['trainer_option_id']));
+        return $twin > 0 ? $name . ' ' . trim((string) $run['class_id']) : $name;
     }
 
     public function folderUrl($folderId)
@@ -132,7 +170,7 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
             && (!$hrdf || !empty($row['hrdf_file_id']))) {
             return false;
         }
-        $folder = $this->ensureClassFolder($run['run_id']);
+        $folder = $this->ensureAttendanceFolder($run['run_id']);
         $row    = $this->_row($run['run_id']);
         $att    = Mage::helper('mmd_attendance');
 
@@ -359,21 +397,59 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
 
     protected function _exists($fileId)
     {
+        return $this->_meta($fileId) !== null;
+    }
+
+    /** The file's id, name and parents, or null when it is gone or in the trash. */
+    protected function _meta($fileId)
+    {
         try {
-            $res = $this->_call('GET', self::API . '/files/' . rawurlencode($fileId) . '?supportsAllDrives=true&fields=id,trashed');
-            return empty($res['trashed']);
+            $res = $this->_call('GET', self::API . '/files/' . rawurlencode($fileId) . '?supportsAllDrives=true&fields=id,name,trashed,parents');
+            return empty($res['trashed']) ? $res : null;
         } catch (Exception $e) {
             if ($e->getCode() === 404) {
-                return false;
+                return null;
             }
             throw $e;
         }
     }
 
-    /** Replaces $fileId's content when it still exists, else uploads a new file into $folder. Returns the file id. */
+    /**
+     * Renames $fileId to $name (when given) and moves it into $parent when it sits elsewhere.
+     * A folder left empty by the move that is the old layout's "Classes" folder goes to the trash.
+     */
+    protected function _moveRename($fileId, array $meta, $parent, $name = null)
+    {
+        $old = array_values(array_diff((array) ($meta['parents'] ?? array()), array($parent)));
+        $q = array('supportsAllDrives' => 'true', 'fields' => 'id');
+        if ($old) {
+            $q['addParents'] = $parent;
+            $q['removeParents'] = implode(',', $old);
+        }
+        $body = $name !== null && $name !== ($meta['name'] ?? null) ? array('name' => $name) : array();
+        if (!$old && !$body) {
+            return;
+        }
+        $this->_call('PATCH', self::API . '/files/' . rawurlencode($fileId) . '?' . http_build_query($q),
+            json_encode((object) $body), array('Content-Type: application/json; charset=UTF-8'));
+        foreach ($old as $p) {
+            $pm = $this->_meta($p);
+            if ($pm && $pm['name'] === self::OLD_CLASSES && !$this->_children($p, false)) {
+                $this->_call('PATCH', self::API . '/files/' . rawurlencode($p) . '?supportsAllDrives=true&fields=id',
+                    json_encode(array('trashed' => true)), array('Content-Type: application/json; charset=UTF-8'));
+            }
+        }
+    }
+
+    /**
+     * Replaces $fileId's content when it still exists (moving it into $folder when it sits
+     * elsewhere), else uploads a new file into $folder. Returns the file id.
+     */
     protected function _putFile($folder, $fileId, $name, $mime, $bytes)
     {
-        if ($fileId !== '' && $fileId !== null && $this->_exists($fileId)) {
+        $meta = $fileId !== '' && $fileId !== null ? $this->_meta($fileId) : null;
+        if ($meta) {
+            $this->_moveRename($fileId, $meta, $folder);
             $this->_call('PATCH', self::UPLOAD . '/files/' . rawurlencode($fileId) . '?uploadType=media&supportsAllDrives=true&fields=id',
                 $bytes, array('Content-Type: ' . $mime));
             return $fileId;
@@ -504,7 +580,7 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
     protected function _runRow($runId)
     {
         return $this->_h()->_read()->fetchRow(
-            'SELECT run_id, class_id, product_id, course_sku, course_start_date, course_end_date FROM '
+            'SELECT run_id, class_id, product_id, course_sku, course_start_date, course_end_date, trainer_user_id, trainer_option_id FROM '
             . $this->_h()->_table('course_runs') . ' WHERE run_id = ?', array((int) $runId)) ?: null;
     }
 

@@ -82,6 +82,11 @@
                 <schedule><cron_expr>*/30 * * * *</cron_expr></schedule>
                 <run><model>mmd_mobileapi/cron::classDrive</model></run>
             </mmd_mobileapi_class_drive>
+            <!-- Attendance hook: a class's run folder + sheets on Drive as soon as attendance is taken (2026-12-11). -->
+            <mmd_mobileapi_class_drive_attendance>
+                <schedule><cron_expr>* * * * *</cron_expr></schedule>
+                <run><model>mmd_mobileapi/cron::classDriveOnAttendance</model></run>
+            </mmd_mobileapi_class_drive_attendance>
         </jobs>
     </crontab>
 

@@ -25,6 +25,51 @@ class MMD_MobileApi_Model_Cron
     }
 
     /**
+     * Attendance hook (user rule 2026-12-11), every minute: as soon as attendance or a
+     * signature is taken digitally for a class (admin E-Attendance, QR check-in, TC LMS
+     * app, API: they all write these tables), its run folder
+     * "<course>/Course Runs/<start date>-<trainer>/Attendance" is created and the
+     * attendance PDF + Excel (+ HRDF T3/01 on Malaysia) uploaded, whatever the class date.
+     * A cron rather than a request-time observer, so check-in never waits on Google Drive.
+     */
+    public function classDriveOnAttendance()
+    {
+        $drive = Mage::helper('mmd_mobileapi/classDrive');
+        if (!$drive->isActive()) {
+            return;
+        }
+        $h  = Mage::helper('mmd_mobileapi');
+        $r  = $h->_read();
+        $d  = $h->_table('mmd_class_drive');
+        $changed = 'SELECT a.run_id, MAX(a.updated_at) AS ts FROM ' . $h->_table('mmd_course_run_attendance') . ' a GROUP BY a.run_id';
+        try {
+            $r->fetchOne('SELECT 1 FROM ' . $h->_table('mmd_attendance_signature') . ' LIMIT 1');
+            $changed .= ' UNION ALL SELECT s.run_id, MAX(s.signed_at) FROM ' . $h->_table('mmd_attendance_signature') . ' s GROUP BY s.run_id';
+        } catch (Exception $e) {
+            // signatures not migrated on this site
+        }
+        $ids = $r->fetchCol(
+            'SELECT x.run_id FROM (' . $changed . ') x
+               JOIN ' . $h->_table('course_runs') . ' cr ON cr.run_id = x.run_id
+               LEFT JOIN ' . $d . ' dr ON dr.run_id = x.run_id
+              GROUP BY x.run_id
+             HAVING MAX(COALESCE(dr.pdf_file_id, \'\')) = \'\' OR MAX(x.ts) >= MAX(COALESCE(dr.synced_at, \'1970-01-01\'))
+              ORDER BY x.run_id DESC LIMIT 25');
+        $started = time();
+        foreach ($ids as $runId) {
+            if (time() - $started > 50) {
+                break;   // the next minute carries on
+            }
+            try {
+                $drive->syncAttendance((int) $runId);
+            } catch (Exception $e) {
+                $drive->saveError((int) $runId, $e->getMessage());
+                Mage::log('class ' . $runId . ': ' . $e->getMessage(), Zend_Log::WARN, 'class-drive.log');
+            }
+        }
+    }
+
+    /**
      * Class folders on Google Drive (MMD_MobileApi_Helper_ClassDrive): a folder for every
      * class starting in the next 14 days or running now, and the attendance PDF + Excel
      * uploaded (in place) while the class runs and for 3 days after, whenever its
@@ -57,8 +102,8 @@ class MMD_MobileApi_Model_Cron
             try {
                 if ($r['course_start_date'] <= $today) {
                     $drive->syncAttendance((int) $r['run_id']);
-                } elseif ((string) $r['folder_id'] === '') {
-                    $drive->ensureClassFolder((int) $r['run_id']);
+                } else {
+                    $drive->ensureClassFolder((int) $r['run_id']);   // creates, or renames when the date/trainer changed
                 }
             } catch (Exception $e) {
                 $drive->saveError((int) $r['run_id'], $e->getMessage());
