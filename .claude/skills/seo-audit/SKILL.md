@@ -169,11 +169,52 @@ These are E-E-A-T trustworthiness signals for local rankings. Missing local NAP 
 
 ## 6. Tooling
 
-- **Google Search Console** — one property per country domain (4 properties total). Verify all four are claimed and the Sitemaps tab shows the sitemap.
+- **Google Search Console** — one property per live site (SG, MY, GH). Verify each is claimed and its Sitemaps tab shows the sitemap. Fixing the indexing emails: section 7.
 - **Rich Results Test** — for schema (curl can't see JSON-LD).
 - **PageSpeed Insights** — Mobile + Desktop per country URL.
 - **Screaming Frog** (if licensed) — crawl with custom robots, set "JavaScript rendering" on, export hreflang errors. This is the one paid tool worth running.
 - **Magento admin → Catalog → URL Rewrite Management** — find rewrite chains and 302s that should be 301s.
+
+## 7. Fixing a GSC "Page indexing" email (404 / Redirect error / 5xx / Soft 404)
+
+Properties under angch@tertiaryinfotech.com: `https://www.tertiarycourses.com.sg/` + `sc-domain:tertiarycourses.com.sg`,
+`https://www.tertiarycourses.com.my/`, `https://www.tertiarycourses.com.gh/` (URL-prefix; MY/GH verified by meta tag in
+`design/head/includes`). A new property reports years of history at once ("First detected 2022"), so the first email is big.
+
+1. **Export the URLs** with the Playwright MCP (signed in already; never type into the Google login, one attempt then ask the
+   user). Open `/search-console/index?resource_id=<enc>`, click the reason row (visible element only:
+   `text="Not found (404)" >> visible=true`), wait for `/drilldown`, click the visible `span:text-is("EXPORT")`, then
+   mouse-click the centre of the visible "Download CSV" box (`locator.click()` on it does not fire the download) and
+   `saveAs` into the repo's `.playwright-mcp/` (the only dir Playwright may write). Zip → `Table.csv` (max 1,000 rows).
+   item_key = base64 of bytes `08 03 18 <r> 20 02`: r 13 = 404 `CAMYDSAC`, 14 = Soft 404 `CAMYDiAC`, 19 = 5xx `CAMYEyAC`,
+   **20 = Redirect error `CAMYFCAC`**, 11 = Page with redirect (never validate: intentional 301s always "fail").
+2. **Crawl every row as Googlebot**: `scripts/gsc/crawl.py urls out` (3 parallel; partner boxes have 2 CPUs).
+   `1 200` fixed · `0 404` dead · `1 404` 301→dead (repoint the source) · `0 200` live. 5xx rows are usually deploy /
+   outage windows and now 404 or 200; Redirect error rows are usually old `-NN` ladder slugs that now 301 in one hop.
+3. **Classify the 404 paths in that site's DB** (`scripts/gsc/classify.sql`): disabled course / inactive category still
+   owning its slug, an RP row whose target is dead, or no trace (legacy `…-malaysia.html`, deep `parent/child` paths).
+   **Watch `store_id`**: an RP row on store 1 does nothing on MY (store 2) or GH.
+4. **Map** with `scripts/gsc/match.py` (inputs: `live_catalogue.sql` output, disabled detail, SG's own RP targets for the
+   same paths read-only from the SG DB). Reuse an SG target only if it is live on this site. Review every row by eye and
+   override wrong pairs; SG targets can be SG-only repurposes (meta-platforms → Codex Masterclass) that are wrong elsewhere.
+   Leave kids / tuition / tours / legacy M-E-K brochure PDFs / stale mp4 / enquiry pages as 404 (correct; tell the user).
+   Curl every distinct target: all must be `0 200`.
+5. **Apply** `scripts/gsc/gensql.py <dir> <store_id> <base_url> <tag>` → SQL with backup tables first, `-retired` url_key on
+   the disabled course/inactive category (guarded: never an enabled/active one), store-scoped RP rows, inbound-301 and
+   search-redirect flattening. MY/GH = partner DB only, never a repo migration; SG = an SG-guarded migration + live apply.
+   Then reindex `catalog_product_flat` + `catalog_category_flat` and flush, as www-data.
+6. **Re-crawl** the GSC rows AND every live course/category page (must stay 200). New `0 404` rows that were `0 200`
+   before = disabled courses that were being served from the page cache (see trap below): same fix, next pass.
+   Repeat until only intentional 404s remain; a 301 that lands on a disabled repurposed course needs that course retired too.
+7. **Validate**: `/search-console/index/validation?resource_id=<enc>&item_key=<key>`, click the visible
+   "VALIDATE FIX" (never validated) or "START NEW VALIDATION" (failed) via mouse events; confirm "Validation started".
+   Start it after the deploy settles, not during the swap window.
+
+**Trap — Soft 404 from the page cache (MY, 2026-12-10, fixed 898bc7ab1):** `MMD_FullPageCache` cached the 404 page that a
+disabled course URL renders (the no-route page sets 404 only as a raw `Status` header, code stays 200) and replayed it as
+**HTTP 200** with `x-mmd-fpc: HIT`. Symptom: a URL flips 404 → 200 between requests; `curl -D -` shows `x-mmd-fpc`. Test on
+a fresh key with an allowed param (`?p=<random>`): first 404 MISS, then 200 HIT = poisoned. Partner opcache has
+`validate_timestamps=0`: a `docker cp` hot-patch needs `opcache_invalidate()` from a web request, graceful is not enough.
 
 ## Output format
 
