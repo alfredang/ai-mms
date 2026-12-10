@@ -32,6 +32,8 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarRefresh extends MMD_RoleManager_M
             $handover = Mage::helper('mmd_rolemanager/handover');
             foreach ($rows as $row) {
                 $id = (int) $row['run_id'];
+                $owner = Mage::getModel('mmd_rolemanager/calendarRunSync');
+                if ($owner->enabledForCode($row['course_sku']) || $owner->link($id)) continue;
                 $link = $handover->link($id);
                 if ($link && (!(int) $link['active'] || ($provider !== '' && $link['provider_id'] !== $provider))) continue;
                 $refs = array();
@@ -126,6 +128,8 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarRefresh extends MMD_RoleManager_M
         try { return (new DateTime($value, new DateTimeZone($this->_tz)))->setTimezone(new DateTimeZone($this->_tz))->format('Y-m-d H:i'); }
         catch (Exception $e) { return ''; }
     }
+
+    public function calendarMeetLink(array $event) { return $this->meetLink($event); }
 
     protected function meetLink(array $event)
     {

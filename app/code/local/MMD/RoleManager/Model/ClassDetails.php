@@ -58,6 +58,8 @@ class MMD_RoleManager_Model_ClassDetails
             if (!empty($courseware[$field])) $resources[] = array('label' => $label, 'url' => $courseware[$field]);
         }
         $calendar = array();
+        $calendarSync = Mage::getModel('mmd_rolemanager/calendarRunSync')->link($runId);
+        if ($calendarSync) $calendar = $read->fetchAll('SELECT calendar_id,event_id FROM '.$table('mmd_calendar_event_link').' WHERE run_id=? ORDER BY event_id', array((int)$runId));
         if ($link && $read->isTableExists($table('mmd_tms_event_link'))) {
             $calendar = $read->fetchAll('SELECT calendar_id, event_id FROM ' . $table('mmd_tms_event_link')
                 . ' WHERE link_id = ? ORDER BY event_id', array($link['link_id']));
@@ -71,7 +73,7 @@ class MMD_RoleManager_Model_ClassDetails
         }
         return array('run' => $run, 'trainers' => $trainers, 'learners' => $learners,
             'invitations' => $invitations, 'sessions' => $sessions,
-            'resources' => $resources, 'calendar' => $calendar,
+            'resources' => $resources, 'calendar' => $calendar, 'calendar_sync' => $calendarSync,
             'country' => Mage::helper('mmd_rolemanager')->getActiveCountryName(),
             'website' => Mage::app()->getWebsite($websiteId)->getName());
     }

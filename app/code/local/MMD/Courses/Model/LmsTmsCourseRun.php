@@ -127,6 +127,7 @@ class MMD_Courses_Model_LmsTmsCourseRun
             if ($r['email'] === '')             continue;
             if (strcasecmp($r['class_status'], 'Confirmed') !== 0) continue;
             $code = $r['course_code'];
+            if (Mage::getModel('mmd_rolemanager/calendarRunSync')->enabledForCode($code)) continue;
             if ($code === '' || isset($byCode[$code])) continue;
             $byCode[$code] = $r;
         }

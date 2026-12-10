@@ -48,6 +48,7 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
         }
         try {
             // Calendar ownership fences below apply to writers, not this read-back.
+            Mage::getModel('mmd_rolemanager/calendarRunSync')->refresh(false);
             Mage::getModel('mmd_rolemanager/cron_googleCalendarRefresh')->refresh();
             $this->sync();
         } catch (Exception $e) {
@@ -115,6 +116,24 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
 
     protected function _syncRun(array $r, $dryRun)
     {
+        $res=Mage::getSingleton('core/resource');
+        $write=$res->getConnection('core_write');
+        $lock='mmd-class-product-'.$r['product_id'];
+        if (!(int)$write->fetchOne('SELECT GET_LOCK(?,15)',array($lock))) throw new RuntimeException('Class Calendar ownership is busy.');
+        try {
+            $fresh=$write->fetchRow('SELECT * FROM '.$res->getTableName('course_runs').' WHERE run_id=?',array($r['run_id']));
+            if (!$fresh) return $r['class_id'].': class no longer exists';
+            if ((int)$fresh['product_id']!==(int)$r['product_id']) throw new RuntimeException('Class product changed during Calendar ownership check.');
+            return $this->_syncLockedRun($fresh,$dryRun);
+        } finally { $write->fetchOne('SELECT RELEASE_LOCK(?)',array($lock)); }
+    }
+
+    protected function _syncLockedRun(array $r, $dryRun)
+    {
+        $calendarOwner = Mage::getModel('mmd_rolemanager/calendarRunSync');
+        if ($calendarOwner->enabledForCode($r['course_sku']) || $calendarOwner->link($r['run_id'])) {
+            return $r['class_id'] . ': schedule owned by Google Calendar';
+        }
         if (Mage::helper('mmd_rolemanager/handover')->isManaged($r['run_id'])) {
             return $r['class_id'] . ': externally managed by TMS; existing Calendar events retained';
         }

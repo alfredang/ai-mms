@@ -1,5 +1,8 @@
 # MMS class Calendar read-back
 
+The optional [direct class sync](calendar-to-mms-class-sync.md) extends this reader
+for an explicitly configured SG C-code scope. It defaults off pending the pilot.
+
 The existing `mmd_rolemanager_gcal_sync` job keeps its `*/15 * * * *` schedule.
 Before its existing Calendar writer, it now reads saved Calendar events into MMS
 through `GoogleCalendarRefresh`. The writer's LMS ownership fences stay intact;

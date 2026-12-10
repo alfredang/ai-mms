@@ -45,6 +45,10 @@ class MMD_Courses_Model_TmsImport
         if (count($products) !== 1) throw new InvalidArgumentException('Resolve one existing MMS course in the configured website.');
         $productId = (int) $products[0]['entity_id'];
         MMD_Courses_Model_TmsContract::courseCode($products[0]['sku']);
+        $calendarOwner = Mage::getModel('mmd_rolemanager/calendarRunSync');
+        if ($calendarOwner->enabledForCode($data['course_code'])) throw new InvalidArgumentException('Class synchronization is now owned by MMS Google Calendar; TMS snapshot was not applied.');
+        $owned = $w->fetchOne('SELECT l.run_id FROM ' . $this->table('mmd_tms_run_link') . ' l WHERE l.provider_id=? AND l.source_run_key=?', array($provider,$data['source_run_key']));
+        if ($owned && $calendarOwner->link($owned)) throw new InvalidArgumentException('Class synchronization is owned by MMS Google Calendar; TMS snapshot was not applied.');
         if ($data['schema_version'] === 2) return array($data,$provider,$website,$productId);
         $store = Mage::app()->getWebsite($website)->getDefaultStore();
         $storeId = $store ? (int) $store->getId() : 0;
@@ -110,6 +114,7 @@ class MMD_Courses_Model_TmsImport
                 }
             }
             $runId = $link ? (int) $link['run_id'] : $this->resolveRun($data,$productId);
+            if (Mage::getModel('mmd_rolemanager/calendarRunSync')->link($runId)) throw new InvalidArgumentException('MMS Google Calendar owns this class; TMS snapshot was not applied.');
             $run = $w->fetchRow('SELECT * FROM ' . $this->table('course_runs') . ' WHERE run_id=? FOR UPDATE',array($runId));
             if (!$run || (int) $run['product_id'] !== $productId) throw new InvalidArgumentException('MMS class/product mapping conflicts.');
             $oldSessions = $link ? json_decode($link['sessions_json'],true) : array();

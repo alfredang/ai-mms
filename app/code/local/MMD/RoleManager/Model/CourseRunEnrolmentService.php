@@ -460,6 +460,12 @@ class MMD_RoleManager_Model_CourseRunEnrolmentService
         $table    = $resource->getTableName('course_runs');
 
         // 1. Try to find existing run.
+        if ($write->isTableExists($resource->getTableName('mmd_calendar_run_link'))) {
+            $calendarRuns = $read->fetchCol('SELECT r.run_id FROM `' . $table . '` r JOIN ' . $resource->getTableName('mmd_calendar_run_link')
+                . ' l ON l.run_id=r.run_id WHERE r.product_id=? AND r.course_start_date=? AND r.course_end_date=?', array($productId,$startDate,$endDate));
+            if (count($calendarRuns)>1) throw new RuntimeException('Multiple Calendar classes match this booking; operations review required.');
+            if ($calendarRuns) return (int)$calendarRuns[0];
+        }
         // Master List mirroring identifies a class by course + date range, even
         // while its session times are pending or have since been corrected.
         if ($write->isTableExists($resource->getTableName('mmd_tms_source_alias'))) {

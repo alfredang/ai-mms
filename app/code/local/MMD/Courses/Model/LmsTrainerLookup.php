@@ -38,6 +38,7 @@ class MMD_Courses_Model_LmsTrainerLookup
      */
     public function lookup($courseCode, $date, $courseTitle = '')
     {
+        if (Mage::getModel('mmd_rolemanager/calendarRunSync')->enabledForCode($courseCode)) return null;
         $url = rtrim(trim((string) Mage::getStoreConfig(self::URL_CONFIG_PATH)), '/');
         $key = trim((string) Mage::getStoreConfig(self::KEY_CONFIG_PATH));
         if ($url === '' || $key === '') return null;

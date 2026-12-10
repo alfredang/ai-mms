@@ -13,6 +13,7 @@ class MMD_RoleManager_Helper_Handover extends Mage_Core_Helper_Abstract
     }
     public function link($runId)
     {
+        if (Mage::getModel('mmd_rolemanager/calendarRunSync')->link($runId)) return null;
         if(!(int)$runId || !$this->available())return null;
         $r=Mage::getSingleton('core/resource');
         return $r->getConnection('core_read')->fetchRow('SELECT * FROM ' . $r->getTableName('mmd_tms_run_link') . ' WHERE run_id=?',array((int)$runId))?:null;
@@ -41,6 +42,8 @@ class MMD_RoleManager_Helper_Handover extends Mage_Core_Helper_Abstract
     }
     public function sessions($runId)
     {
+        $calendar = Mage::getModel('mmd_rolemanager/calendarRunSync')->link($runId);
+        if ($calendar) return json_decode($calendar['sessions_json'],true) ?: array();
         $link=$this->link($runId);
         return $link?(json_decode($link['sessions_json'],true)?:array()):array();
     }

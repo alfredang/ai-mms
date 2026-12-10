@@ -78,6 +78,15 @@ $renderLink = function ($url) {
     </section>
     <section class="lcd-section" data-lcd-collapsible="static" aria-label="<?php echo $this->__('Google Calendar'); ?>">
         <div class="lcd-section-title" role="heading" aria-level="2"><?php echo $this->__('Google Calendar'); ?></div>
+        <?php if (!empty($details['calendar_sync'])): $sync = $details['calendar_sync']; ?>
+        <dl class="mms-class-fields">
+            <div><dt><?php echo $this->__('Schedule source'); ?></dt><dd><?php echo $this->__('Google Calendar'); ?></dd></div>
+            <div><dt><?php echo $this->__('Sync status'); ?></dt><dd><?php echo $this->displayValue($sync['state'] === 'ready' ? 'Up to date' : 'Needs review'); ?></dd></div>
+            <div><dt><?php echo $this->__('Last successful read'); ?></dt><dd><?php echo $this->displayValue($sync['synced_at']); ?> UTC</dd></div>
+        </dl>
+        <?php foreach (json_decode($sync['warnings_json'], true) ?: array() as $warning): ?>
+        <p role="status"><?php echo $this->escapeHtml($warning); ?></p>
+        <?php endforeach; endif; ?>
         <?php if (!$details['calendar']): ?><p>&mdash;</p><?php endif; ?>
         <?php foreach ($details['calendar'] as $event): ?>
         <dl class="mms-class-fields"><div><dt><?php echo $this->__('Calendar'); ?></dt><dd><?php echo $this->displayValue($event['calendar_id']); ?></dd></div>

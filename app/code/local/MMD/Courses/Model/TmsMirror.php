@@ -45,6 +45,7 @@ class MMD_Courses_Model_TmsMirror extends MMD_Courses_Model_TmsImport
         try {
             $w->beginTransaction();
             list($run,$link,$alias) = $this->matchRun($data,$productId);
+            if ($run && Mage::getModel('mmd_rolemanager/calendarRunSync')->link($run['run_id'])) throw new InvalidArgumentException('MMS Google Calendar owns this class; TMS snapshot was not applied.');
             $previous = $alias ?: ($link && $link['source_run_key'] === $data['source_run_key'] ? $link : null);
             if ($previous && ($data['revision'] < (int)$previous['revision'] || ($data['revision'] === (int)$previous['revision'] && !hash_equals($previous['snapshot_hash'],$data['snapshot_hash'])))) throw new InvalidArgumentException('Stale or conflicting source revision.');
             $replayed = $previous && $data['revision'] === (int)$previous['revision'];
