@@ -91,8 +91,18 @@ class MMD_FullPageCache_Model_Observer
         if ($response->getHttpResponseCode() != 200 || $response->isRedirect() || $response->isException()) {
             return;
         }
+        // a disabled course/category URL starts as catalog_*_view but is forwarded to the 404 page (cms_index_noRoute),
+        // which sets 404 only as a raw "HTTP/1.1"/"Status" header and leaves the code at 200: storing it made every HIT
+        // replay the 404 page as 200 (GSC "Soft 404" on MY, 2026-12-10)
+        $req = Mage::app()->getRequest();
+        if (!in_array($req->getRouteName() . '_' . $req->getControllerName() . '_' . $req->getActionName(), $this->_pages, true)) {
+            return;
+        }
         foreach ($response->getHeaders() as $h) {
             if (strcasecmp($h['name'], 'Content-Type') === 0 && stripos($h['value'], 'text/html') === false) {
+                return;
+            }
+            if ((strcasecmp($h['name'], 'HTTP/1.1') === 0 || strcasecmp($h['name'], 'Status') === 0) && strpos($h['value'], '404') !== false) {
                 return;
             }
         }
