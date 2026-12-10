@@ -6,21 +6,21 @@
  * sheets (signed PDF + Excel workbook) and the photos trainers take in the
  * TC LMS app:
  *
- *   SG      "30 Tertiary Non-WSQ Projects" (sales@tertiarycourses.com.sg)
- *     └── <SKU>-<Course title>        the course folder (the existing one, matched by SKU)
+ *   SG      "30 Tertiary Non-WSQ Projects" (sales@tertiarycourses.com.sg; also holds the courseware)
+ *   MY, GH  "Tertiary MY Courses" / "Tertiary GH Courses" in the site account's My Drive
+ *           (course runs and attendance only: all courseware lives on the SG Drive)
+ *     └── <SKU>-<Course title>        the course folder (SG: the existing one, matched by SKU)
  *         └── Course Runs                             (user rule 2026-12-11)
  *             └── <YYYY-MM-DD>-<Trainer name>         (+ " <Class ID>" when two runs share both)
- *
- *   MY, GH  "Tertiary MY Courses" / "Tertiary GH Courses" in the site account's My Drive
- *     └── <SKU>-<Course title>
- *         └── <YYYY-MM-DD>-<Trainer name>             (no Course Runs level: user rule 2026-12-11)
- *
- *   Every run folder:
  *                 ├── Attendance
  *                 │   ├── Attendance-Sheet-<Class ID>.pdf
  *                 │   ├── Attendance_<Class ID>_all-sessions.xlsx
  *                 │   └── HRD-Corp-T3-01-Attendance-<Class ID>.pdf   (Malaysia only: the HRDF submission copy)
  *                 └── <Class ID> Photo <date time>.jpg ...
+ *
+ * A run folder is created only once the class is confirmed (a trainer is assigned and the
+ * class is not cancelled) AND its first digital attendance or signature is taken (user
+ * rule 2026-12-11); the every-minute cron Cron::classDriveOnAttendance does it.
  *
  * Attendance files live ONLY on Drive (user rule 2026-12-11): they are built in memory
  * and streamed up, never saved on the server. The run folder is renamed when the start
@@ -110,7 +110,7 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
         if ($meta && $row['folder_name'] === $name) {
             return $row['folder_id'];
         }
-        $runs = $this->_runsParent($run);
+        $runs = $this->_findOrCreateFolder($this->_courseFolder($run), self::RUNS);
         if ($meta) {
             $this->_moveRename($row['folder_id'], $meta, $runs, $name);
             $folder = $row['folder_id'];
@@ -121,11 +121,36 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
         return $folder;
     }
 
-    /** Where run folders live: SG <course>/Course Runs, MY/GH the course folder itself. */
-    protected function _runsParent(array $run)
+    /**
+     * Confirmed class: a trainer is assigned (on the class, or through the TMS handover) and the
+     * class is not cancelled; the same rule as the class page's "Confirmed" status.
+     */
+    public function isConfirmed(array $run)
     {
-        $course = $this->_courseFolder($run);
-        return $this->_h()->countryCode() === 'SG' ? $this->_findOrCreateFolder($course, self::RUNS) : $course;
+        $handover = Mage::helper('mmd_rolemanager/handover');
+        $link = $handover->link((int) $run['run_id']);
+        if ($link && !(int) $link['active']) {
+            return false;
+        }
+        if (!empty($run['trainer_user_id']) || !empty($run['trainer_option_id'])) {
+            return true;
+        }
+        $result = $link ? json_decode((string) ($link['result_json'] ?? ''), true) : null;
+        return !empty(array_filter((array) ($result['trainer_user_ids'] ?? array())));
+    }
+
+    /** At least one digital attendance mark or signature for the class. */
+    public function hasAttendance($runId)
+    {
+        $h = $this->_h(); $r = $h->_read();
+        if ($r->fetchOne('SELECT 1 FROM ' . $h->_table('mmd_course_run_attendance') . ' WHERE run_id = ? LIMIT 1', array((int) $runId))) {
+            return true;
+        }
+        try {
+            return (bool) $r->fetchOne('SELECT 1 FROM ' . $h->_table('mmd_attendance_signature') . ' WHERE run_id = ? LIMIT 1', array((int) $runId));
+        } catch (Exception $e) {
+            return false;
+        }
     }
 
     /** The run folder's Attendance subfolder, created when missing. */
@@ -175,8 +200,11 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
         if (!$run) {
             return false;
         }
-        $fingerprint = $this->attendanceFingerprint($run['run_id']);
         $row = $this->_row($run['run_id']);
+        if ((!$row || $row['folder_id'] === '') && (!$this->isConfirmed($run) || !$this->hasAttendance($run['run_id']))) {
+            return false;   // no folder before a confirmed class's first digital attendance
+        }
+        $fingerprint = $this->attendanceFingerprint($run['run_id']);
         $hrdf = Mage::helper('mmd_attendance')->isMalaysiaSite();
         if (!$force && $row && $row['att_fingerprint'] === $fingerprint && $row['pdf_file_id'] && $row['xlsx_file_id']
             && (!$hrdf || !empty($row['hrdf_file_id']))) {
@@ -428,8 +456,7 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
 
     /**
      * Renames $fileId to $name (when given) and moves it into $parent when it sits elsewhere.
-     * A folder left empty by the move that is an old layout's "Classes" (or, on MY/GH, "Course Runs")
-     * folder goes to the trash.
+     * A folder left empty by the move that is the old layout's "Classes" folder goes to the trash.
      */
     protected function _moveRename($fileId, array $meta, $parent, $name = null)
     {
@@ -447,7 +474,7 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
             json_encode((object) $body), array('Content-Type: application/json; charset=UTF-8'));
         foreach ($old as $p) {
             $pm = $this->_meta($p);
-            if ($pm && in_array($pm['name'], array(self::OLD_CLASSES, self::RUNS), true) && !$this->_children($p, false)) {
+            if ($pm && $pm['name'] === self::OLD_CLASSES && !$this->_children($p, false)) {
                 $this->_call('PATCH', self::API . '/files/' . rawurlencode($p) . '?supportsAllDrives=true&fields=id',
                     json_encode(array('trashed' => true)), array('Content-Type: application/json; charset=UTF-8'));
             }

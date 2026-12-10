@@ -70,10 +70,11 @@ class MMD_MobileApi_Model_Cron
     }
 
     /**
-     * Class folders on Google Drive (MMD_MobileApi_Helper_ClassDrive): a folder for every
-     * class starting in the next 14 days or running now, and the attendance PDF + Excel
-     * uploaded (in place) while the class runs and for 3 days after, whenever its
-     * attendance or signatures change. Off where the site has no Drive credential, and
+     * Class folders on Google Drive (MMD_MobileApi_Helper_ClassDrive): the attendance PDF +
+     * Excel re-uploaded (in place) while a class runs and for 3 days after, whenever its
+     * attendance, signatures or roster change; existing folders renamed when the date or
+     * trainer changes. Folders are never created ahead of the class: the attendance hook
+     * below creates one once a confirmed class takes its first digital attendance. Off where the site has no Drive credential, and
      * on any host but the production sites.
      */
     public function classDrive()
@@ -101,9 +102,9 @@ class MMD_MobileApi_Model_Cron
             }
             try {
                 if ($r['course_start_date'] <= $today) {
-                    $drive->syncAttendance((int) $r['run_id']);
-                } else {
-                    $drive->ensureClassFolder((int) $r['run_id']);   // creates, or renames when the date/trainer changed
+                    $drive->syncAttendance((int) $r['run_id']);   // no folder before a confirmed class's first attendance
+                } elseif ((string) $r['folder_id'] !== '') {
+                    $drive->ensureClassFolder((int) $r['run_id']);   // renames when the date/trainer changed
                 }
             } catch (Exception $e) {
                 $drive->saveError((int) $r['run_id'], $e->getMessage());
