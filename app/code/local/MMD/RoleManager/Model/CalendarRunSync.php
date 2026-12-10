@@ -93,21 +93,64 @@ class MMD_RoleManager_Model_CalendarRunSync extends MMD_RoleManager_Model_Cron_G
             foreach ($runs as $r) if (!empty($r['gcal_event_id'])) $byEvent[$r['gcal_event_id']][]=(int)$r['run_id'];
             $path='/calendars/'.rawurlencode($this->_calendarId).'/events';
             $roots=$this->pages($path, array('singleEvents'=>'false','showDeleted'=>'true','maxResults'=>2500));
+            $rootIds=array_fill_keys(array_column($roots,'id'),true); $listedChildren=array();
+            foreach ($roots as $event) if (!empty($event['recurringEventId'])) $listedChildren[$event['recurringEventId']][]=$event;
             $groups=$problems=$seenRuns=array();
             foreach ($roots as $root) {
                 if (empty($root['id'])) continue;
+                // events.list also returns modified instances. Expand their parent once.
+                if (!empty($root['recurringEventId']) && isset($rootIds[$root['recurringEventId']])) continue;
                 try {
                     if (strlen($root['id'])>255) throw new RuntimeException('Calendar event ID exceeds supported MMS reference length.');
                     $meta=$this->metadata($root);
-                    $bound=array_values(array_unique($byEvent[$root['id']] ?? array()));
-                    if (count($bound)>1) throw new RuntimeException('Calendar event is linked to multiple MMS classes.');
+                    $bound=$byEvent[$root['id']] ?? array();
+                    foreach ($listedChildren[$root['id']]??array() as $child) $bound=array_merge($bound,$byEvent[$child['id']]??array());
+                    $bound=array_values(array_unique($bound));
                     $id=$bound[0] ?? null;
-                    if ($meta['class']) {
-                        $named=$byClass[$meta['class']] ?? array();
-                        if (count($named)!==1 || ($id && $id!==$named[0])) throw new RuntimeException('MMS Class ID is unknown or conflicts with the saved event.');
-                        $id=$named[0];
-                    }
                     $code=$meta['code'] ?: ($id ? $byId[$id]['course_sku'] : '');
+                    $key=$meta['key'] ? 'key:'.$code.':'.$meta['key'] : 'event:'.$root['id'];
+                    // A deleted, unlinked duplicate is not a new class candidate.
+                    // Saved roots/instances and owned Class Keys still hold on cancellation.
+                    if (($root['status']??'')==='cancelled' && !$bound && !isset($byIdentity[$this->identity($key)])) continue;
+                    if ($code==='') {
+                        $candidateCodes=array();
+                        foreach (array_merge(array($root),$listedChildren[$root['id']]??array()) as $candidate) {
+                            $candidateMeta=$this->metadata($candidate);
+                            if ($candidateMeta['code']) $candidateCodes[]=$candidateMeta['code'];
+                            $named=$byClass[$candidateMeta['class']]??array();
+                            if (count($named)===1) $candidateCodes[]=strtoupper($byId[$named[0]]['course_sku']);
+                        }
+                        $candidateCodes=array_values(array_unique($candidateCodes));
+                        if (count($candidateCodes)>1) throw new RuntimeException('Recurring instance has conflicting class identifiers.');
+                        $code=$candidateCodes[0]??'';
+                    }
+                    if ($code==='') throw new RuntimeException('Calendar class needs an explicit Course Code.');
+                    if (!$this->scopedForCode($code)) continue;
+                    if (!empty($root['recurringEventId'])) throw new RuntimeException('Recurring parent was not returned; review the complete class before importing an isolated occurrence.');
+                    $instances=array($root);
+                    if (!empty($root['recurrence']) && ($root['status']??'')!=='cancelled') {
+                        $rules=implode(';',$root['recurrence']);
+                        if (!preg_match('/(?:COUNT=\d+|UNTIL=\d+)/', $rules)) throw new RuntimeException('Recurring class needs a finite COUNT or UNTIL.');
+                        $instances=$this->pages($path.'/'.rawurlencode($root['id']).'/instances', array('showDeleted'=>'true','maxResults'=>2500));
+                        if (count($instances)>366) throw new RuntimeException('Recurring class has more than 366 sessions; review its class grouping.');
+                    }
+                    // Resolve identity from every exact occurrence before grouping the series.
+                    $codes=$meta['code']?array($meta['code']):array(); $keys=$meta['key']?array($meta['key']):array();
+                    $evidence=array_merge(array($root),$instances);
+                    foreach ($evidence as $event) {
+                        $child=$this->metadata($event);
+                        $bound=array_merge($bound,$byEvent[$event['id']]??array());
+                        if ($child['class']) {
+                            $named=$byClass[$child['class']]??array();
+                            if (count($named)!==1) throw new RuntimeException('MMS Class ID is unknown or conflicts with the saved event.');
+                            $bound[]=$named[0];
+                        }
+                        if ($child['code']) $codes[]=$child['code'];
+                        if ($child['key']) $keys[]=$child['key'];
+                    }
+                    $bound=array_values(array_unique($bound)); $codes=array_values(array_unique($codes)); $keys=array_values(array_unique($keys));
+                    if (count($bound)>1 || count($codes)>1 || count($keys)>1) throw new RuntimeException('Recurring instance has conflicting class identifiers.');
+                    $id=$bound[0]??null; $code=$codes[0]??($id?$byId[$id]['course_sku']:''); $meta['key']=$keys[0]??'';
                     if ($code==='') throw new RuntimeException('Calendar class needs an explicit Course Code.');
                     if (!$this->scopedForCode($code)) continue;
                     if ($id && strtoupper($byId[$id]['course_sku'])!==$code) throw new RuntimeException('Calendar course code conflicts with the MMS class.');
@@ -120,13 +163,6 @@ class MMD_RoleManager_Model_CalendarRunSync extends MMD_RoleManager_Model_Cron_G
                         $id=(int)$known['run_id'];
                     }
                     $groupKey=$id ? 'run:'.$id : $key;
-                    $instances=array($root);
-                    if (!empty($root['recurrence']) && ($root['status']??'')!=='cancelled') {
-                        $rules=implode(';',$root['recurrence']);
-                        if (!preg_match('/(?:COUNT=\d+|UNTIL=\d+)/', $rules)) throw new RuntimeException('Recurring class needs a finite COUNT or UNTIL.');
-                        $instances=$this->pages($path.'/'.rawurlencode($root['id']).'/instances', array('showDeleted'=>'true','maxResults'=>2500));
-                        if (count($instances)>366) throw new RuntimeException('Recurring class has more than 366 sessions; review its class grouping.');
-                    }
                     if (isset($groups[$groupKey]) && $groups[$groupKey]['declared_key'] && $meta['key'] && $groups[$groupKey]['declared_key']!==$meta['key']) throw new RuntimeException('One MMS class has conflicting Calendar Class Keys.');
                     if (!isset($groups[$groupKey])) $groups[$groupKey]=array('id'=>$id,'code'=>$code,'key'=>$key,'declared_key'=>$meta['key'],'events'=>array(),'refs'=>array(),'errors'=>array());
                     $groups[$groupKey]['refs'][$root['id']]=true;
@@ -234,7 +270,9 @@ class MMD_RoleManager_Model_CalendarRunSync extends MMD_RoleManager_Model_Cron_G
         $existingLink=$id?$this->link($id):null;
         $identity=$existingLink['identity_hash']??$this->identity($group['key']);
         if ($existingLink) $group['key']=$existingLink['class_key'];
-        $result=array('identity'=>$identity,'run_id'=>$id,'state'=>$warnings?'needs_review':'ready','action'=>$id?'update':'create','warnings'=>$warnings,'session_count'=>count($sessions),'trainer_user_id'=>$set['trainer_user_id']??($prior['trainer_user_id']??null),'dry_run'=>$dryRun);
+        $result=array('identity'=>$identity,'run_id'=>$id,'course_code'=>$group['code'],'class_id'=>$prior['class_id']??null,
+            'class_start_date'=>$first['date'],'class_end_date'=>$last['date'],'class_start_time'=>$first['start_time'],'class_end_time'=>$last['end_time'],
+            'state'=>$warnings?'needs_review':'ready','action'=>$id?'update':'create','warnings'=>$warnings,'session_count'=>count($sessions),'trainer_user_id'=>$set['trainer_user_id']??($prior['trainer_user_id']??null),'dry_run'=>$dryRun);
         $lock='mmd-class-product-'.$product;
         if (!(int)$db->fetchOne('SELECT GET_LOCK(?,15)',array($lock))) throw new RuntimeException('MMS class is busy.');
         $idLock=false;

@@ -46,6 +46,7 @@ $pages=array($path.'|first'=>array('items'=>array($day1),'nextPageToken'=>'secon
 $before=(int)$w->fetchOne('SELECT COUNT(*) FROM course_runs');
 $preview=$svc->inspect($pages,true);
 checkCalendarRun(count($preview)===1 && ($preview[0]['session_count']??0)===2,'Two session events must preview as one class. '.json_encode($preview));
+checkCalendarRun($preview[0]['course_code']===$code && $preview[0]['class_start_date']==='2098-01-10' && $preview[0]['class_end_time']==='17:00','Preview must identify the course and proposed schedule for cutover review.');
 checkCalendarRun((int)$w->fetchOne('SELECT COUNT(*) FROM course_runs')===$before,'Preview must not create a class.');
 $result=$svc->inspect($pages); $runId=$result[0]['run_id'];
 checkCalendarRun($result[0]['state']==='ready' && $runId>0,'Valid class should import. '.json_encode($result));
@@ -58,6 +59,21 @@ checkCalendarRun(count(Mage::helper('mmd_rolemanager/handover')->sessions($runId
 $w->insert('course_run_enrolments',array('product_id'=>$product,'run_id'=>$runId,'learner_email'=>'native-'.$suffix.'@example.com','learner_name'=>'Applicant'));
 $svc->inspect($pages);checkCalendarRun((int)$w->fetchOne('SELECT COUNT(*) FROM course_runs')===$before+1,'Replay must not duplicate a class.');
 checkCalendarRun((int)$w->fetchOne('SELECT COUNT(*) FROM course_run_enrolments WHERE run_id=?',array($runId))===1,'Calendar guests must not modify applicant membership.');
+// Google lists overrides beside the parent. Class IDs may exist only on those overrides.
+$parent=$day1;$parent['id']='parent-'.$suffix;$parent['description']=$code;$parent['recurrence']=array('RRULE:FREQ=DAILY;COUNT=2');
+$overrides=array($day1,$day2);
+foreach($overrides as &$override){$override['recurringEventId']=$parent['id'];$override['description']='Course Code: '.$code."\nMMS Class ID: ".$run['class_id'];}unset($override);
+$obsolete=$parent;$obsolete['id']='obsolete-'.$suffix;$obsolete['status']='cancelled';$obsolete['description']=$overrides[0]['description'];
+$overridesPages=array($path.'|first'=>array('items'=>array_merge(array($parent,$obsolete),$overrides)),$path.'/'.$parent['id'].'/instances|first'=>array('items'=>$overrides));
+$overrideResult=$svc->inspect($overridesPages,true);
+checkCalendarRun(count($overrideResult)===1 && $overrideResult[0]['run_id']===$runId && $overrideResult[0]['session_count']===2 && $overrideResult[0]['state']==='ready','Parent and listed overrides must resolve one exact MMS class, ignoring an unlinked cancelled duplicate. '.json_encode($overrideResult));
+checkCalendarRun((int)$w->fetchOne('SELECT COUNT(*) FROM course_run_enrolments WHERE run_id=?',array($runId))===1,'Override preview must preserve the existing applicant.');
+$cancelledInstance=$overridesPages;$cancelledInstance[$path.'/'.$parent['id'].'/instances|first']['items'][1]['status']='cancelled';
+checkCalendarRun($svc->inspect($cancelledInstance,true)[0]['state']==='needs_review','A cancelled instance in the current series must still hold the complete class.');
+$conflicting=$overridesPages;$conflicting[$path.'/'.$parent['id'].'/instances|first']['items'][1]['description']='Course Code: C999999999';
+checkCalendarRun($svc->inspect($conflicting,true)[0]['state']==='needs_review','Conflicting occurrence course codes must not be adopted.');
+$cancelledParent=$parent;$cancelledParent['status']='cancelled';
+checkCalendarRun($svc->inspect(array($path.'|first'=>array('items'=>array_merge(array($cancelledParent),$overrides))),true)[0]['state']==='needs_review','A cancelled parent with a saved instance reference must still hold.');
 $method=new ReflectionMethod('MMD_RoleManager_Model_CourseRunEnrolmentService','_findOrCreateRun');$method->setAccessible(true);
 checkCalendarRun($method->invoke(Mage::getModel('mmd_rolemanager/courseRunEnrolmentService'),$product,$code,'2098-01-10','2098-01-11','10:00','18:00',Mage::getModel('sales/order_item'))===$runId,'Later booking must reuse Calendar run.');
 $day1['attendees'][]=array('email'=>'direct'.$suffix.'2@example.com');
@@ -117,6 +133,16 @@ $noCode=$event('nocode-'.$suffix,'2098-07-10','unused');$noCode['description']='
 $noCodeResult=$svc->inspect(array($path.'|first'=>array('items'=>array($noCode))));
 checkCalendarRun(end($noCodeResult)['state']==='needs_review','Missing course code must produce a review receipt.');
 // Existing and future TMS sources cannot write this scope.
+$nativeSeriesClass='R'.$suffix;
+$w->insert('course_runs',array('class_id'=>$nativeSeriesClass,'product_id'=>$product,'course_sku'=>$code,'course_start_date'=>'2098-08-10','course_end_date'=>'2098-08-11','gcal_event_id'=>'adopt-instance-'.$suffix.'0','trainer_user_id'=>$trainerIds[0]));
+$nativeSeriesId=(int)$w->lastInsertId();
+$w->insert('course_run_enrolments',array('product_id'=>$product,'run_id'=>$nativeSeriesId,'learner_email'=>'series-applicant@example.com'));
+$adoptParent=$event('adopt-parent-'.$suffix,'2098-08-10','unused');$adoptParent['description']=$code;$adoptParent['recurrence']=array('RRULE:FREQ=DAILY;COUNT=2');
+$adoptChildren=array();foreach(array('2098-08-10','2098-08-11') as $i=>$date){$e=$event('adopt-instance-'.$suffix.$i,$date,'unused');$e['recurringEventId']=$adoptParent['id'];$e['description']='Course Code: '.$code."\nMMS Class ID: ".$nativeSeriesClass;$adoptChildren[]=$e;}
+$oldDuplicate=$adoptParent;$oldDuplicate['id']='old-duplicate-'.$suffix;$oldDuplicate['status']='cancelled';$oldDuplicate['description']=$adoptChildren[0]['description'];
+$nativeSeries=$svc->inspect(array($path.'|first'=>array('items'=>array($oldDuplicate,$adoptParent)),$path.'/'.$adoptParent['id'].'/instances|first'=>array('items'=>$adoptChildren)),false,$nativeSeriesId);
+checkCalendarRun(count($nativeSeries)===1 && $nativeSeries[0]['state']==='ready' && $nativeSeries[0]['run_id']===$nativeSeriesId,'First adoption must resolve the saved occurrence and child-only MMS ID without adopting its cancelled duplicate. '.json_encode($nativeSeries));
+checkCalendarRun((int)$w->fetchOne('SELECT COUNT(*) FROM course_run_enrolments WHERE run_id=?',array($nativeSeriesId))===1 && $w->fetchOne('SELECT class_id FROM course_runs WHERE run_id=?',array($nativeSeriesId))===$nativeSeriesClass,'First series adoption must preserve the human class ID and applicants.');
 $snapshot=array('schema_version'=>2,'source_provider_id'=>'tertiary-sg','source_run_key'=>'masterlist:direct-'.$suffix,'website_id'=>1,'course_code'=>$code,'course_title'=>'Test','calendar_id'=>'masterlist','event_occurrences'=>array(),'revision'=>1,'request_id'=>'fixture','snapshot_hash'=>'','roster_complete'=>true,'cancelled'=>false,'class_start_date'=>'2098-05-10','class_end_date'=>'2098-05-10','sessions'=>array(),'learners'=>array(),'trainers'=>array(),'courseware'=>array(),'feedback_url'=>'');
 Mage::app()->getStore()->setConfig('mmd/tms_handover/provider_id','tertiary-sg');Mage::app()->getStore()->setConfig('mmd/tms_handover/website_id','1');
 $snapshot['snapshot_hash']=MMD_Courses_Model_TmsContract::contentHash($snapshot);

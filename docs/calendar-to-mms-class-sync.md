@@ -42,6 +42,11 @@ later bookings matching its current course and full dates.
 Recurring instances are expanded with pagination, retaining actual gaps. Series
 must have a finite COUNT or UNTIL and at most 366 instances. A timed event spanning
 multiple days or an all-day event requires explicit per-day timed sessions.
+Modified instances returned alongside their parent are processed through that
+parent once. Exact saved occurrence references and consistent MMS Class IDs on
+the instances can identify the run even when the parent has only a course code.
+An unlinked cancelled event is not adopted as a new class; cancelled saved roots,
+saved occurrences and owned Class Keys still hold their class for review.
 Missing/cancelled sessions, contradictory identifiers, overlaps, concurrent MMS
 edits and attendance-sensitive changes are held for review. Native attendance
 without a verified session mapping blocks first adoption. Existing imported session
@@ -144,6 +149,15 @@ sessions, attendance, concurrency, preview and persisted TMS fences. Also run
 google-calendar-refresh.php, class-details.php and tms-masterlist-integration.php
 in the isolated handover fixture. Run the TMS ownership, source, access, contract
 and trainer fallback tests plus the API authentication check.
+
+Cutover preflight on 10 December found an old cancelled duplicate of C004128 and
+MMS class identifiers present only on the live recurring overrides. The importer
+correction passed 45 direct Calendar/MMS checks, including initial adoption,
+duplicate overrides, unlinked cancelled duplicates, current-series cancellations
+and conflicting occurrence identities. The existing 972 reader checks, 19 class
+details checks, protected HTTP route and PHP lint also passed. These are local
+checks; production preview, activation and dated execution receipts are recorded
+separately during the operational cutover.
 
 Release preparation against current main: 37 direct checks, 972 Calendar-reader
 checks, 19 class-details checks and 29 mirror checks passed on a fresh disposable
