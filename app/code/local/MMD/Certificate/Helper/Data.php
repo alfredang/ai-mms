@@ -29,8 +29,10 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
     const LOG_FILE            = 'certificates.log';
     const SIGNER_NAME         = 'Dr. Alfred Ang';
     const SIGNER_TITLE        = 'Managing Director';
+    /** Malaysia and Ghana certificates are issued by Singapore: Tertiary Infotech Academy, signed by
+     *  Principal Dr. Alfred Ang (user rule 2026-12-11; was "Tertiary Infotech Sdn. Bhd." on Malaysia). */
+    const SIGNER_TITLE_PARTNER = 'Principal';
     const SIGNER_ORG          = 'Tertiary Infotech Academy';
-    const SIGNER_ORG_MY       = 'Tertiary Infotech Sdn. Bhd.';   // Malaysia site issues its own certificates
 
     public function allowedRoles()
     {
@@ -746,8 +748,8 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
             <div class="held">Held on <b>' . ($dates !== '' ? $dates : 'N/A') . '</b></div>
             <div class="sig-img"><img src="' . $esc($sigImg) . '" style="width: 45mm; height: 12.9mm;" /></div>
             <div class="sig-name">' . self::SIGNER_NAME . '</div>
-            <div class="sig-title">' . self::SIGNER_TITLE . '</div>
-            <div class="sig-org">' . ($this->_isMalaysia() ? self::SIGNER_ORG_MY : self::SIGNER_ORG) . '</div>
+            <div class="sig-title">' . ($this->_isPartnerSite() ? self::SIGNER_TITLE_PARTNER : self::SIGNER_TITLE) . '</div>
+            <div class="sig-org">' . self::SIGNER_ORG . '</div>
             <div class="logo"><div class="l">T</div></div>
             <div class="seal"><div class="t">T</div><div class="s">TERTIARY<br>INFOTECH</div></div>
         </body></html>';
@@ -826,7 +828,7 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
     {
         $my = $this->_isMalaysia();
         return array(
-            'name'          => $my ? self::SIGNER_ORG_MY : 'Tertiary Infotech Academy',
+            'name'          => self::SIGNER_ORG,
             'short_name'    => 'Tertiary Infotech',
             'support_email' => Mage::getStoreConfig('trans_email/ident_support/email') ?: 'enquiry@tertiaryinfotech.com',
             'from_email'    => Mage::getStoreConfig('trans_email/ident_general/email') ?: 'noreply@tertiarycourses.com.sg',
@@ -870,5 +872,12 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
     {
         $store = Mage::app()->getDefaultStoreView();
         return $store && $store->getCode() === 'malaysia';
+    }
+
+    /** Malaysia or Ghana partner site (their certificates are issued by Singapore). */
+    protected function _isPartnerSite()
+    {
+        $store = Mage::app()->getDefaultStoreView();
+        return $store && in_array($store->getCode(), array('malaysia', 'ghana'), true);
     }
 }
