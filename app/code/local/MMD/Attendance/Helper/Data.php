@@ -1641,8 +1641,9 @@ class MMD_Attendance_Helper_Data extends Mage_Core_Helper_Abstract
                 return array('success' => false, 'message' => 'Check-in for this session is not open yet.');
             }
         }
-        $run      = $ctx['run'];
-        $email    = $ctx['learner_email'];
+        $run       = $ctx['run'];
+        $email     = $ctx['learner_email'];
+        $typedName = $name;
         // The class's own trainer is never registered or marked as a learner: they sign as the
         // trainer in the TC LMS app or on E-Attendance.
         if (Mage::helper('mmd_mobileapi/trainer')->teaches($email, (int) $run['run_id'])) {
@@ -1681,6 +1682,7 @@ class MMD_Attendance_Helper_Data extends Mage_Core_Helper_Abstract
                 array($phone, (int) $run['run_id'], $email)
             );
         }
+        $this->_captureLearnerAccount($run, $typedName, $email, $phone);
         $hrdCols = array();
         foreach (self::$_hrdFields as $k) {
             if (isset($hrd[$k]) && (string) $hrd[$k] !== '') $hrdCols['learner_' . $k] = (string) $hrd[$k];
@@ -1726,5 +1728,70 @@ class MMD_Attendance_Helper_Data extends Mage_Core_Helper_Abstract
             'registered'    => $registered,
             'already'       => (bool) $ctx['already_present'],
         );
+    }
+
+    /**
+     * Check-in puts the learner's details on their learner account (user rule 2026-12-12):
+     *  - a registered learner with no account yet (guest checkout) gets one;
+     *  - a name made from the email when the learner was registered from a calendar
+     *    invitation (mmd_class_calendar_learner) is replaced by the name they type;
+     *  - the phone they type becomes the account's phone (dashboard tel + app profile).
+     * Never fails the check-in.
+     */
+    protected function _captureLearnerAccount(array $run, $typedName, $email, $phone)
+    {
+        try {
+            $res       = Mage::getSingleton('core/resource');
+            $read      = $res->getConnection('core_read');
+            $write     = $res->getConnection('core_write');
+            $userTbl   = $res->getTableName('admin/user');
+            $typedName = trim(preg_replace('/\s+/', ' ', (string) $typedName));
+            $adminId   = (int) $read->fetchOne("SELECT user_id FROM `$userTbl` WHERE email = ? LIMIT 1", array($email));
+            $customer  = Mage::helper('mmd_rolemanager/enrol')->loadCustomerByEmail($email);
+
+            if ($customer && !$customer->getId() && !$adminId && $typedName !== '') {
+                // No account at all; a staff dashboard account is never given a storefront twin here.
+                $acct = $this->ensureLearnerAccount($typedName, $email, (int) Mage::app()->getDefaultStoreView()->getWebsiteId());
+                if (!empty($acct['id'])) {
+                    $customer = Mage::getModel('customer/customer')->load((int) $acct['id']);
+                    $adminId  = (int) $read->fetchOne("SELECT user_id FROM `$userTbl` WHERE email = ? LIMIT 1", array($email));
+                }
+            }
+
+            $calTbl = $res->getTableName('mmd_class_calendar_learner');
+            if ($typedName !== '' && $read->isTableExists($calTbl)) {
+                $placeholder = $read->fetchOne("SELECT learner_name FROM `$calTbl` WHERE run_id = ? AND learner_email = ?",
+                    array((int) $run['run_id'], $email));
+                if ($placeholder !== false && (string) $placeholder !== $typedName) {
+                    $placeholder = (string) $placeholder;
+                    list($first, $last) = Mage::helper('mmd_rolemanager/enrol')->splitName($typedName);
+                    $write->query('UPDATE `' . $res->getTableName('course_run_enrolments') . '` SET learner_name = ?'
+                        . ' WHERE run_id = ? AND LOWER(learner_email) = ? AND learner_name = ?',
+                        array($typedName, (int) $run['run_id'], $email, $placeholder));
+                    if ($customer && $customer->getId()
+                        && trim($customer->getFirstname() . ' ' . ($customer->getLastname() === '-' ? '' : $customer->getLastname())) === $placeholder) {
+                        $customer->setFirstname($first)->setLastname($last)->save();
+                    }
+                    if ($adminId) {
+                        $write->query("UPDATE `$userTbl` SET firstname = ?, lastname = ?, created = created WHERE user_id = ?"
+                            . " AND TRIM(REPLACE(CONCAT(COALESCE(firstname, ''), ' ', COALESCE(lastname, '')), ' -', '')) = ?",
+                            array($first, $last, $adminId, $placeholder));
+                    }
+                    $write->update($calTbl, array('learner_name' => $typedName),
+                        array('run_id = ?' => (int) $run['run_id'], 'learner_email = ?' => $email));
+                }
+            }
+
+            if ($phone !== '') {
+                if ($adminId) {
+                    $write->query("UPDATE `$userTbl` SET tel = ?, created = created WHERE user_id = ?", array($phone, $adminId));
+                }
+                $write->insertOnDuplicate($res->getTableName('mmd_mobile_profile'),
+                    array('email' => $email, 'phone' => $phone, 'updated_at' => gmdate('Y-m-d H:i:s')),
+                    array('phone', 'updated_at'));
+            }
+        } catch (Exception $e) {
+            Mage::log('Check-in account update failed for ' . $email . ': ' . $e->getMessage(), Zend_Log::WARN, 'attendance.log');
+        }
     }
 }

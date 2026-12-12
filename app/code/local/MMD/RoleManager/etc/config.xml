@@ -214,6 +214,15 @@
                 <schedule><cron_expr>*/15 * * * *</cron_expr></schedule>
                 <run><model>mmd_rolemanager/cron_googleCalendarSync::run</model></run>
             </mmd_rolemanager_gcal_sync>
+            <!-- Non-WSQ class emails to learners — daily 10:00 SGT (store time).
+                 Confirmed C-prefix classes: Final Class Confirmation 7 days ahead,
+                 Welcome to TIA LMS 3 days ahead, cc danny@ + angch@; registers
+                 Google Calendar guests first. SG production only. Kill switch:
+                 mmd/class_learner_mail/enabled = 0. See docs/class-learner-emails.md. -->
+            <mmd_rolemanager_class_learner_mail>
+                <schedule><cron_expr>0 10 * * *</cron_expr></schedule>
+                <run><model>mmd_rolemanager/classLearnerMail::cron</model></run>
+            </mmd_rolemanager_class_learner_mail>
             <!-- Trainer invitation auto-sweep — Mon & Thu at 10:00 SGT.
                  Finds upcoming classes (within 30 days) with enrolled learners
                  but no trainer and no pending invitation, then sends the next

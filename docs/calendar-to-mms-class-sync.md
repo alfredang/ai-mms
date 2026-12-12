@@ -10,7 +10,9 @@ For the enabled Singapore C-code scope, Calendar supplies individual session
 dates/times, location, delivery mode and meeting links. Existing MMS products,
 course names, class IDs, applicant registrations, attendance, courseware and
 native feedback remain in MMS. Calendar guests are not learner registrations.
-No TMS API or Master List UUID is needed by this reader.
+No TMS API or Master List UUID is needed by this reader. (Since 12 December 2026 the
+separate non-WSQ class email job registers learner guests of upcoming C-classes; see
+class-learner-emails.md. This reader itself still never registers guests.)
 
 Use an event description such as:
 
