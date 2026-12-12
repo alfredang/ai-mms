@@ -32,7 +32,8 @@ pitch, change the colour/logo, or run the improvement loop.
 1. **Unsubscribe footer** — every design carries the MailerLite `{$unsubscribe}`
    link in the footer. Non-negotiable (also enforced in code).
 2. **Classroom only** — the format line says Classroom; never advertise "Live
-   Online" (admin decision).
+   Online" (admin decision), UNLESS the admin's own request says online is offered for that blast
+   (#101 CCAR-F, 2026-12-11): then patch the hard-coded Format fact to `Classroom or Online` on the row.
 3. **Never lift the syllabus verbatim.** The value stack is *outcomes*
    ("what you'll walk out able to do"), not the course-page topic list.
 4. **Never ship the same generic lines on every flyer, and NEVER re-send an
@@ -98,6 +99,14 @@ pitch, change the colour/logo, or run the improvement loop.
    Gmail email, campaign left as a DRAFT; a self-sent email lands in Sent only, so add the `INBOX`+`UNREAD`+`IMPORTANT` labels with `label_message` and confirm it shows under `in:inbox`); only after approval, book the campaign in MailerLite, confirm `status=ready` and no
    `warnings`, then INSERT a `mmd_marketing_blast_log` row (`newsletter_id` NULL, real `blasted_at`) so the Sun/Wed
    slot-cover job and the 2/week cap see the day as taken. To bump a pending flyer, `JSON_SET` its `_slot_override`.
+
+13. **Ad-hoc flyer pre-send check (patch the row, re-run `qaCheck`, store `_qa.body_md5`, then `sendForReview`).**
+   (a) Every intake on the flyer must be a date the course page sells; a date the admin names that the
+   page lacks gets flagged before approval (19/20 Dec on TGS-2026061312 was not bookable). (b) The hero
+   hook is cut mid-word ("after the co…") when a brief has many points: replace it with a hand-written
+   hook. (c) TGS- intakes print 9:00am: patch to the course's real time. (d) The AI-subscription band says
+   "keep building your agents" on every course and never says it is redeemed after the course: patch it.
+   Render to PNG and look before sending. (#101/#102, 2026-12-11.)
 
 ## Copy philosophy — make the pitch appealing
 

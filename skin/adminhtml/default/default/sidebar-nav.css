@@ -5851,3 +5851,54 @@ body.cat-tree-docked .content-header-floating {
 }
 body.cat-tree-docked.sidebar-collapsed .content-header-floating { left: 60px !important; }
 body.cat-tree-docked.cat-tree-open .content-header-floating { right: 320px !important; }
+
+/* === 31. System > Configuration — section list as one card (2026-12-13) ===
+   The section accordion (Order, Invoice, Shipment, …) used to float on the
+   page canvas as blue link-coloured rows while the scope switcher right
+   above it is a §13 card, so the page read as two unrelated components.
+   The list now sits in the SAME card as the switcher (--d3 + --b1 + 10px
+   radius + 18px inset, tokens only, so both themes follow), headers are
+   navy section titles (--t1) instead of links, and the chevron is muted.
+   Body class is hyphenated (adminhtml-system-config-edit); the older
+   dark-theme.css block keyed on "adminhtml-system_config" never matches. */
+body.adminhtml-system-config-edit #config_edit_form > .entry-edit {
+    background: var(--d3) !important;
+    border: 1px solid var(--b1) !important;
+    border-radius: 10px !important;
+    padding: 2px 18px !important;
+    margin: 0 0 16px !important;
+}
+html body.adminhtml-system-config-edit #config_edit_form .section-config > .entry-edit-head {
+    padding: 13px 0 !important;
+}
+/* The card's own border closes the list: drop the last section's hairline. */
+html body.adminhtml-system-config-edit #config_edit_form > .entry-edit > .section-config:not(:has(~ .section-config)) > .entry-edit-head.collapseable:has(> a:not(.open)) {
+    border-bottom-color: transparent !important;
+}
+html body.adminhtml-system-config-edit #config_edit_form .section-config > .entry-edit-head > a {
+    color: var(--t1) !important;
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    background-size: 18px 18px !important;
+    background-position: right 4px center !important;
+    transition: color .15s ease;
+}
+html body.adminhtml-system-config-edit #config_edit_form .section-config > .entry-edit-head > a:hover,
+html body.adminhtml-system-config-edit #config_edit_form .section-config > .entry-edit-head > a.open {
+    color: var(--blue) !important;
+}
+html body.adminhtml-system-config-edit #config_edit_form .section-config > .entry-edit-head > a:focus-visible {
+    outline: none !important;
+    box-shadow: 0 0 0 3px var(--ring) !important;
+    border-radius: 4px !important;
+}
+/* Open section body: fields indented under their title, no extra gap. */
+html body.adminhtml-system-config-edit #config_edit_form .section-config > fieldset.config {
+    padding: 10px 0 14px 16px !important;
+    margin: 0 !important;
+}
+/* An open section closes with the same hairline as a closed header,
+   except the last one (the card border closes it). */
+html body.adminhtml-system-config-edit #config_edit_form > .entry-edit > .section-config:has(~ .section-config) > fieldset.config {
+    border-bottom: 1px solid var(--b1) !important;
+}

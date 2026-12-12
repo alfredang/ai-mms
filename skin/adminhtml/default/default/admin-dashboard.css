@@ -4326,6 +4326,16 @@ body[class*="adminhtml-"] .admin-main .middle { animation: mmd-ui-failsafe-revea
 :root[data-theme="light"] body .mn-queue,
 :root[data-theme="light"] body .lmc-card,
 :root[data-theme="light"] body .dcf-mag { background-color: #ffffff !important; border-color: var(--b1) !important; box-shadow: var(--lt-card-shadow) !important; }
+/* System > Configuration: scope switcher card + section-list card (sidebar-nav.css §31) */
+:root[data-theme="light"] body .admin-main .switcher.switcher-relocated,
+:root[data-theme="light"] body.adminhtml-system-config-edit #config_edit_form > .entry-edit { background-color: #ffffff !important; border-color: var(--b1) !important; box-shadow: var(--lt-card-shadow) !important; }
+/* Section chevrons: muted navy when closed, royal blue when open (was a heavy #0f172a) */
+:root[data-theme="light"] body.adminhtml-system-config-edit #config_edit_form .section-config > .entry-edit-head.collapseable > a {
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2343507f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='9 6 15 12 9 18'/></svg>") !important;
+}
+:root[data-theme="light"] body.adminhtml-system-config-edit #config_edit_form .section-config > .entry-edit-head.collapseable > a.open {
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232f5be6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>") !important;
+}
 :root[data-theme="light"] body .lcd-topic-card,
 :root[data-theme="light"] body a.lcd-tile { background-color: #ffffff !important; border-color: var(--b1) !important; }
 :root[data-theme="light"] body a.lcd-tile:hover { background-color: var(--d4) !important; border-color: rgba(47, 91, 230, 0.35) !important; }
