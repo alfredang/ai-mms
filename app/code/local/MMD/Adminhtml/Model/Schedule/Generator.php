@@ -2,120 +2,92 @@
 /**
  * Class-schedule date generator.
  *
- * Faithful PHP port of the Google Apps Script generateDates() that the
- * academy used to populate course "Course Date" option values from a slot
- * code (A01-E04) over a date range. The script (and this port) walk the range
- * day-by-day; on each day it derives (weekday, week-of-month) and, for every
- * slot triggered that day, emits the human label + reg_course date exactly as
- * the spreadsheet did.
+ * Builds the "Course Date" values of a schedule template from its slot code
+ * (A01-A20, B01-B21, C01-C04, D01-D04, E01-E04). WSQ "(SG) WSQ-A01" and
+ * non-WSQ "A01" share the code, so they get identical dates.
  *
- * Why a port and not the wwa TypeScript version: the wwa branch's
- * generateScheduleDates.ts reformatted the labels ("Mon 06 Jul 2026") and
- * dropped the Saturday/Sunday weekend fills. Production Course Date values
- * follow the ORIGINAL GAS format ("10 Apr 2026 (Fri)", "9/10 Apr 2026
- * Evening (Thu/Fri)", "21 Mar 2026 (Sat)") and DO include the weekend
- * entries, so this port mirrors the GAS rather than the TS.
+ * Rule (user rule 2026-12-12):
+ *   - The letter is the day count (A=1 ... E=5); the digits are the slot.
+ *   - "Nth week" means the Nth occurrence of that weekday in the month, so every
+ *     slot runs in every month. A01 = 1st Mon, A02 = 1st Tue ... A05 = 1st Fri,
+ *     A06 = 2nd Mon ... A20 = 4th Fri.
+ *   - Every month: one weekday run + one weekend run. A (1-day) slots also get
+ *     one evening run over 2 evenings (the course weekday and the next evening;
+ *     Friday slots run Thu + Fri evenings).
+ *   - The weekend run keeps the house slot pattern: 1st-week slots run on the
+ *     3rd weekend, 2nd-week on the 4th, 3rd-week on the 1st, 4th-week on the 2nd.
  *
- * Label format (group = slot letter, or 'evening' for the type-A night row):
- *   a         -> "10 Apr 2026 (Fri)"
- *   evening   -> "9/10 Apr 2026 Evening (Thu/Fri)"
- *   b         -> "3/6 Apr 2026 (Fri/Mon)"
- *   c/d/e Sat -> "7/14/21 Mar 2026 (Sat)" etc.
- *   c/d/e wkday-> generic "5-7 Jan 2026 (Mon-Wed)" span
+ * The old generator (a port of the Google Apps Script) used calendar-row weeks,
+ * so "Mon of week 1" existed only in months starting on a Monday: A01 had no
+ * weekday run in most months and two in others.
  *
- * Week-of-month convention (matches GAS getWeekOfMonth):
- *   ceil((dayOfMonth + firstDayOfWeek - 1) / 7), firstDayOfWeek Sunday -> 7.
+ * Label formats (unchanged, parsed by CourseRunEnrolmentService::_parseDate):
+ *   A day        "10 Mar 2027 (Wed)"
+ *   A evening    "10/11 Mar 2027 Evening (Wed/Thu)"
+ *   A weekend    "27 Mar 2027 (Sat)"
+ *   B weekday    "1/2 Mar 2027 (Mon/Tue)", "5/8 Mar 2027 (Fri/Mon)"
+ *   B weekend    "20/21 Mar 2027 (Sat/Sun)"
+ *   C/D/E weekday "1-3 Mar 2027 (Mon-Wed)"
+ *   C weekend    "13/20/27 Mar 2027 (Sat)"
+ *   D/E weekend  "20/21/27/28 Mar 2027 (Sat/Sun)"
  *
- * Pure logic, no DB access — unit-testable in isolation.
+ * Pure logic, no DB access.
  */
 class MMD_Adminhtml_Model_Schedule_Generator
 {
     /**
-     * (weekday 1=Mon..7=Sun) => (week-of-month => [slot codes triggered]).
-     * Built directly from the switch(currentDay) -> switch(currentWeek)
-     * structure of the GAS. Saturday/Sunday week 1 includes the case-5 fills
-     * because the GAS "case 1:" falls through to "case 5:" (no break).
+     * Slot table. wd = first weekday (1=Mon..5=Fri), k = which occurrence of it,
+     * days = weekday class days (Fri 2-day = Fri + Mon), we = weekend pattern:
+     * a list of [day, n] = the nth Saturday ('sat') / Sunday ('sun'), or
+     * [day, n, offset] for the day before/after it.
      */
-    protected $_triggers = array(
-        1 => array( // Monday
-            1 => array('a1', 'b1', 'c1', 'd1', 'e1'),
-            5 => array('a1', 'b1', 'c1', 'd1', 'e1'),
-            2 => array('a6', 'c2', 'd2', 'e2'),
-            3 => array('a11', 'b11', 'e3'),
-            4 => array('a16', 'e4'),
-        ),
-        2 => array( // Tuesday
-            1 => array('a2'),
-            5 => array('a2'),
-            2 => array('a7', 'b7'),
-            3 => array('a12', 'd3'),
-            4 => array('a17', 'b17', 'd4'),
-        ),
-        3 => array( // Wednesday
-            1 => array('a3', 'b3'),
-            5 => array('a3', 'b3'),
-            2 => array('a8'),
-            3 => array('a13', 'b13', 'c3'),
-            4 => array('a18', 'c4'),
-        ),
-        4 => array( // Thursday
-            1 => array('a4'),
-            5 => array('a4'),
-            2 => array('a9', 'b9'),
-            3 => array('a14', 'b21'),
-            4 => array('a19', 'b19'),
-        ),
-        5 => array( // Friday
-            1 => array('a5', 'b5'),
-            5 => array('a5', 'b5'),
-            2 => array('a10'),
-            3 => array('a15', 'b15'),
-            4 => array('a20'),
-        ),
-        6 => array( // Saturday
-            1 => array('c3', 'd3', 'e3', 'a11', 'a13', 'a15', 'b11', 'b13', 'b15', 'b21'),
-            5 => array('a11', 'a13', 'a15', 'b11', 'b13', 'b15', 'b21'),
-            2 => array('a16', 'a18', 'a20', 'b17', 'b19', 'c1', 'd4'),
-            3 => array('a1', 'a3', 'a5', 'b1', 'b3', 'b5', 'd1', 'd2', 'e1'),
-            4 => array('a6', 'a8', 'a10', 'b7', 'b9'),
-        ),
-        7 => array( // Sunday
-            1 => array('c2', 'a12', 'a14'),
-            5 => array('a12', 'a14'),
-            2 => array('a17', 'a19', 'c4', 'e4'),
-            3 => array('a2', 'a4'),
-            4 => array('a7', 'a9', 'e2'),
-        ),
+    protected $_slots = array(
+        // B: 2 days, Sat + Sun of one weekend
+        'b1'  => array('wd' => 1, 'k' => 1, 'days' => 2, 'we' => array(array('sat', 3), array('sat', 3, 1))),
+        'b3'  => array('wd' => 3, 'k' => 1, 'days' => 2, 'we' => array(array('sat', 3), array('sat', 3, 1))),
+        'b5'  => array('wd' => 5, 'k' => 1, 'days' => 2, 'we' => array(array('sat', 3), array('sat', 3, 1))),
+        'b7'  => array('wd' => 2, 'k' => 2, 'days' => 2, 'we' => array(array('sat', 4), array('sat', 4, 1))),
+        'b9'  => array('wd' => 4, 'k' => 2, 'days' => 2, 'we' => array(array('sat', 4), array('sat', 4, 1))),
+        'b11' => array('wd' => 1, 'k' => 3, 'days' => 2, 'we' => array(array('sat', 1), array('sat', 1, 1))),
+        'b13' => array('wd' => 3, 'k' => 3, 'days' => 2, 'we' => array(array('sat', 1), array('sat', 1, 1))),
+        'b15' => array('wd' => 5, 'k' => 3, 'days' => 2, 'we' => array(array('sat', 1), array('sat', 1, 1))),
+        'b17' => array('wd' => 2, 'k' => 4, 'days' => 2, 'we' => array(array('sat', 2), array('sat', 2, 1))),
+        'b19' => array('wd' => 4, 'k' => 4, 'days' => 2, 'we' => array(array('sat', 2), array('sat', 2, 1))),
+        'b21' => array('wd' => 4, 'k' => 3, 'days' => 2, 'we' => array(array('sat', 1), array('sat', 1, 1))), // hydroponics
+        // C: 3 days, one weekend day on three weekends
+        'c1'  => array('wd' => 1, 'k' => 1, 'days' => 3, 'we' => array(array('sat', 2), array('sat', 3), array('sat', 4))),
+        'c2'  => array('wd' => 1, 'k' => 2, 'days' => 3, 'we' => array(array('sun', 1), array('sun', 2), array('sun', 3))),
+        'c3'  => array('wd' => 3, 'k' => 3, 'days' => 3, 'we' => array(array('sat', 1), array('sat', 2), array('sat', 3))),
+        'c4'  => array('wd' => 3, 'k' => 4, 'days' => 3, 'we' => array(array('sun', 2), array('sun', 3), array('sun', 4))),
+        // D: 4 days, Sat + Sun of two weekends
+        'd1'  => array('wd' => 1, 'k' => 1, 'days' => 4, 'we' => array(array('sat', 3), array('sat', 3, 1), array('sat', 4), array('sat', 4, 1))),
+        'd2'  => array('wd' => 1, 'k' => 2, 'days' => 4, 'we' => array(array('sat', 3), array('sat', 3, 1), array('sat', 4), array('sat', 4, 1))),
+        'd3'  => array('wd' => 2, 'k' => 3, 'days' => 4, 'we' => array(array('sat', 1), array('sat', 1, 1), array('sat', 2), array('sat', 2, 1))),
+        'd4'  => array('wd' => 2, 'k' => 4, 'days' => 4, 'we' => array(array('sat', 2), array('sat', 2, 1), array('sat', 3), array('sat', 3, 1))),
+        // E: 5 days over four weekends
+        'e1'  => array('wd' => 1, 'k' => 1, 'days' => 5, 'we' => array(array('sat', 1), array('sat', 2), array('sat', 2, 1), array('sat', 3), array('sat', 4))),
+        'e2'  => array('wd' => 1, 'k' => 2, 'days' => 5, 'we' => array(array('sun', 1), array('sun', 2), array('sun', 3, -1), array('sun', 3), array('sun', 4))),
+        'e3'  => array('wd' => 1, 'k' => 3, 'days' => 5, 'we' => array(array('sat', 1), array('sat', 2), array('sat', 3), array('sat', 4), array('sat', 4, 1))),
+        'e4'  => array('wd' => 1, 'k' => 4, 'days' => 5, 'we' => array(array('sun', 1, -1), array('sun', 1), array('sun', 2), array('sun', 3), array('sun', 4))),
     );
 
     /**
-     * Generate every slot's dates within [start, end].
+     * Generate every slot's dates whose first day falls within [start, end].
      *
      * @param  string|DateTime $start 'Y-m-d' (or DateTime)
      * @param  string|DateTime $end   'Y-m-d' (or DateTime)
      * @return array slotCode (e.g. 'a10') => list of
-     *               array('title' => label, 'reg_course' => 'm/d/y')
+     *               array('title' => label, 'reg_course' => 'm/d/y'), in date order
      */
     public function generateAll($start, $end)
     {
         $results = array();
-        $cur = $this->_toDate($start);
-        $endDate = $this->_toDate($end);
-        if (!$cur || !$endDate || $cur > $endDate) {
-            return $results;
-        }
-
-        while ($cur <= $endDate) {
-            $wd = (int) $cur->format('N');           // 1=Mon..7=Sun
-            $wk = $this->getWeekOfMonth($cur);
-            if (isset($this->_triggers[$wd][$wk])) {
-                foreach ($this->_triggers[$wd][$wk] as $slot) {
-                    $this->_fill($results, $slot, $cur, $slot[0]);
-                }
+        foreach ($this->_codes() as $code) {
+            $entries = $this->_generate($code, $start, $end);
+            if ($entries) {
+                $results[$code] = $entries;
             }
-            $cur->modify('+1 day');
         }
-
         return $results;
     }
 
@@ -128,11 +100,10 @@ class MMD_Adminhtml_Model_Schedule_Generator
     public function generateForCode($code, $start, $end)
     {
         $key = $this->normalizeCode($code);
-        if ($key === '') {
+        if (!$this->isKnownCode($key)) {
             return array();
         }
-        $all = $this->generateAll($start, $end);
-        return isset($all[$key]) ? $all[$key] : array();
+        return $this->_generate($key, $start, $end);
     }
 
     /**
@@ -149,173 +120,184 @@ class MMD_Adminhtml_Model_Schedule_Generator
     }
 
     /**
-     * True when the code maps to a slot the GAS algorithm actually fills.
+     * True when the code is a slot this generator fills.
      */
     public function isKnownCode($code)
     {
-        $key = $this->normalizeCode($code);
-        if ($key === '') {
-            return false;
+        return in_array($this->normalizeCode($code), $this->_codes(), true);
+    }
+
+    /**
+     * Every known slot key: a1..a20 plus the B-E table.
+     */
+    protected function _codes()
+    {
+        $codes = array();
+        for ($n = 1; $n <= 20; $n++) {
+            $codes[] = 'a' . $n;
         }
-        foreach ($this->_triggers as $weeks) {
-            foreach ($weeks as $slots) {
-                if (in_array($key, $slots, true)) {
-                    return true;
+        return array_merge($codes, array_keys($this->_slots));
+    }
+
+    /**
+     * One slot's entries for every month that overlaps [start, end].
+     */
+    protected function _generate($code, $start, $end)
+    {
+        $from = $this->_toDate($start);
+        $to   = $this->_toDate($end);
+        if (!$from || !$to || $from > $to) {
+            return array();
+        }
+
+        $rows  = array();
+        $month = new DateTime($from->format('Y-m-01'));
+        while ($month <= $to) {
+            foreach ($this->_monthEntries($code, $month) as $e) {
+                if ($e['first'] >= $from && $e['first'] <= $to) {
+                    $rows[] = $e;
                 }
+            }
+            $month->modify('first day of next month');
+        }
+
+        // Date order; on the same day the evening row comes first, as before.
+        usort($rows, function ($a, $b) {
+            if ($a['first'] != $b['first']) {
+                return $a['first'] < $b['first'] ? -1 : 1;
+            }
+            return $b['evening'] - $a['evening'];
+        });
+
+        $out = array();
+        foreach ($rows as $e) {
+            $out[] = array('title' => $e['title'], 'reg_course' => $e['first']->format('m/d/y'));
+        }
+        return $out;
+    }
+
+    /**
+     * The runs one slot holds in one calendar month.
+     * Each entry: title, first (DateTime of the first class day), evening (0/1).
+     */
+    protected function _monthEntries($code, DateTime $month)
+    {
+        $out = array();
+
+        if ($code[0] === 'a') {
+            $n   = (int) substr($code, 1);
+            $pos = ($n - 1) % 5;                    // 0=Mon .. 4=Fri
+            $k   = (int) floor(($n - 1) / 5) + 1;   // 1st..4th occurrence
+            $day = $this->_nthWeekday($month, $pos + 1, $k);
+
+            // Evening: the course weekday + the next evening; Friday slots Thu + Fri.
+            $evA = clone $day;
+            if ($pos === 4) {
+                $evA->modify('-1 day');
+            }
+            $evB = clone $evA;
+            $evB->modify('+1 day');
+            $out[] = array(
+                'title'   => $this->pairLabel($evA, $evB, '/')
+                           . ' Evening (' . $evA->format('D') . '/' . $evB->format('D') . ')',
+                'first'   => $evA,
+                'evening' => 1,
+            );
+            $out[] = array('title' => $day->format('j M Y (D)'), 'first' => $day, 'evening' => 0);
+
+            // Weekend: Sat for Mon/Wed/Fri slots, Sun for Tue/Thu; 1st-week slots
+            // on the 3rd weekend, 2nd on the 4th, 3rd on the 1st, 4th on the 2nd.
+            $we = $this->_nthWeekday($month, $pos % 2 === 0 ? 6 : 7, ($k + 1) % 4 + 1);
+            $out[] = array('title' => $we->format('j M Y (D)'), 'first' => $we, 'evening' => 0);
+            return $out;
+        }
+
+        $slot  = $this->_slots[$code];
+        $first = $this->_nthWeekday($month, $slot['wd'], $slot['k']);
+
+        // Weekday run.
+        if ($slot['days'] === 2) {
+            $second = clone $first;
+            $second->modify($first->format('N') === '5' ? '+3 day' : '+1 day'); // Fri -> Mon
+            $title = $this->pairLabel($first, $second, '/')
+                   . ' (' . $first->format('D') . '/' . $second->format('D') . ')';
+        } else {
+            $last = clone $first;
+            $last->modify('+' . ($slot['days'] - 1) . ' day');
+            $title = $this->pairLabel($first, $last, '-')
+                   . ' (' . $first->format('D') . '-' . $last->format('D') . ')';
+        }
+        $out[] = array('title' => $title, 'first' => $first, 'evening' => 0);
+
+        // Weekend run: every day inside this month, in date order.
+        $days = array();
+        foreach ($slot['we'] as $spec) {
+            $d = $this->_nthWeekday($month, $spec[0] === 'sat' ? 6 : 7, $spec[1]);
+            if (!empty($spec[2])) {
+                $d->modify(($spec[2] > 0 ? '+' : '') . $spec[2] . ' day');
+            }
+            $days[] = $d;
+        }
+        $days = $this->_keepInMonth($days, $month);
+        usort($days, function ($a, $b) { return $a < $b ? -1 : ($a > $b ? 1 : 0); });
+
+        $nums = $dows = array();
+        foreach ($days as $d) {
+            $nums[] = $d->format('j');
+            $dows[$d->format('D')] = true;
+        }
+        $out[] = array(
+            'title'   => implode('/', $nums) . ' ' . $month->format('M Y')
+                       . ' (' . (count($dows) > 1 ? 'Sat/Sun' : key($dows)) . ')',
+            'first'   => $days[0],
+            'evening' => 0,
+        );
+        return $out;
+    }
+
+    /**
+     * A weekend day that would spill into the next or previous month (the
+     * Saturday before a 1st Sunday that is the 1st, or the Sunday after a 4th
+     * Saturday that is the last day of February) is swapped for the same
+     * weekday one week inside the month, so the label stays a one-month list
+     * the LMS can read and keeps its day count.
+     */
+    protected function _keepInMonth(array $days, DateTime $month)
+    {
+        $ym = $month->format('Y-m');
+        foreach ($days as $i => $d) {
+            if ($d->format('Y-m') === $ym) {
+                continue;
+            }
+            $swap = clone $d;
+            $step = ($d < $month) ? '+7 day' : '-7 day';
+            do {
+                $swap->modify($step);
+            } while ($this->_inList($swap, $days));
+            $days[$i] = $swap;
+        }
+        return $days;
+    }
+
+    protected function _inList(DateTime $d, array $days)
+    {
+        foreach ($days as $x) {
+            if ($x->format('Y-m-d') === $d->format('Y-m-d')) {
+                return true;
             }
         }
         return false;
     }
 
     /**
-     * Week-of-month, GAS convention. ceil((dom + firstDow - 1)/7), Sun -> 7.
+     * The $k-th $weekday (1=Mon..7=Sun) of $month's calendar month.
      */
-    public function getWeekOfMonth(DateTime $date)
+    protected function _nthWeekday(DateTime $month, $weekday, $k)
     {
-        $first = new DateTime($date->format('Y-m-01'));
-        $fdow = (int) $first->format('w'); // 0=Sun..6=Sat
-        if ($fdow === 0) {
-            $fdow = 7;
-        }
-        $dom = (int) $date->format('j');
-        return (int) ceil(($dom + $fdow - 1) / 7);
-    }
-
-    /**
-     * Append the entry/entries for one slot fill on $date.
-     * Group 'a' on a weekday emits an evening row then a daytime row (matching
-     * the GAS fillCells); everything else emits a single row.
-     */
-    protected function _fill(array &$results, $slot, DateTime $date, $group)
-    {
-        $wd = (int) $date->format('N');
-        $day = (int) $date->format('j');
-
-        if ($group === 'a' && $wd <= 5) {
-            // Evening row. reg_course = earlier day when the label leads with
-            // (day-1) (GAS: backDate when split[0] != day).
-            $evLabel = $this->_dateString($date, 'evening');
-            if ($evLabel !== '') {
-                $reg = clone $date;
-                $parts = explode('/', $evLabel);
-                if ((int) $parts[0] !== $day) {
-                    $reg->modify('-1 day');
-                }
-                $results[$slot][] = array(
-                    'title'      => $evLabel,
-                    'reg_course' => $reg->format('m/d/y'),
-                );
-            }
-            // Daytime row (no slash in label -> reg_course = the day itself).
-            $results[$slot][] = array(
-                'title'      => $this->_dateString($date, 'a'),
-                'reg_course' => $date->format('m/d/y'),
-            );
-            return;
-        }
-
-        $label = $this->_dateString($date, $group);
-        if ($label === '') {
-            return;
-        }
-        $reg = clone $date;
-        if (strpos($label, '/') !== false) {
-            $parts = explode('/', $label);
-            if ((int) $parts[0] !== $day) {
-                // GAS: newDate.setDate(parseInt(split[0])) — same month/year.
-                $reg->setDate(
-                    (int) $date->format('Y'),
-                    (int) $date->format('n'),
-                    (int) $parts[0]
-                );
-            }
-        }
-        $results[$slot][] = array(
-            'title'      => $label,
-            'reg_course' => $reg->format('m/d/y'),
-        );
-    }
-
-    /**
-     * Port of the GAS generateDateString(date, group).
-     */
-    protected function _dateString(DateTime $date, $group)
-    {
-        $week  = $this->getWeekOfMonth($date);
-        $day   = (int) $date->format('j');
-        $month = $date->format('M');
-        $year  = (int) $date->format('Y');
-        $dow   = $date->format('D');
-
-        if ($group === 'evening') {
-            switch ($week) {
-                case 1:
-                case 5:
-                    return $this->_evening($date, array('Thu', 'Fri'));
-                case 3:
-                    return $this->_evening($date, array('Fri'));
-                case 4:
-                case 2:
-                    return $this->_evening($date, array('Tue', 'Fri'));
-            }
-            return '';
-        }
-
-        if ($group === 'a') {
-            return $day . ' ' . $month . ' ' . $year . ' (' . $dow . ')';
-        }
-
-        if ($group === 'b') {
-            $next = clone $date;
-            $next->modify($dow === 'Fri' ? '+3 day' : '+1 day');
-            $ndow = $next->format('D');
-            $nday = (int) $next->format('j');
-            if ($nday < $day) {
-                return $day . ' ' . $month . ' / ' . $nday . ' ' . $this->_nextMonth($date)
-                    . ' ' . $year . ' (' . $dow . '/' . $ndow . ')';
-            }
-            return $day . '/' . $nday . ' ' . $month . ' ' . $year . ' (' . $dow . '/' . $ndow . ')';
-        }
-
-        // c / d / e — recurring weekend patterns, else a generic span.
-        $endDay = clone $date;
-        if ($group === 'c') {
-            $endDay->modify('+2 day');
-            if ($dow === 'Sat' && ($week === 1 || $week === 2)) {
-                return $day . '/' . ($day + 7) . '/' . ($day + 14) . ' ' . $month . ' ' . $year . ' (Sat)';
-            }
-            if ($dow === 'Sun' && ($week === 1 || $week === 2)) {
-                return $day . '/' . ($day + 7) . '/' . ($day + 14) . ' ' . $month . ' ' . $year . ' (Sun)';
-            }
-        } elseif ($group === 'd') {
-            $endDay->modify('+3 day');
-            if ($dow === 'Sat' && ($week === 1 || $week === 2 || $week === 3)) {
-                return $day . '/' . ($day + 1) . '/' . ($day + 7) . '/' . ($day + 8)
-                    . ' ' . $month . ' ' . $year . ' (Sat/Sun)';
-            }
-        } elseif ($group === 'e') {
-            $endDay->modify('+4 day');
-            if ($dow === 'Sat' && $week === 1) {
-                return $day . '/' . ($day + 7) . '/' . ($day + 14) . '/' . ($day + 21) . '/' . ($day + 22)
-                    . ' ' . $month . ' ' . $year . ' (Sat/Sun)';
-            }
-            if ($dow === 'Sat' && $week === 3) {
-                return ($day - 14) . '/' . ($day - 7) . '/' . ($day - 6) . '/' . $day . '/' . ($day + 7)
-                    . ' ' . $month . ' ' . $year . ' (Sat/Sun)';
-            }
-            if ($dow === 'Sun' && $week === 2) {
-                return ($day - 8) . '/' . ($day - 7) . '/' . $day . '/' . ($day + 7) . '/' . ($day + 14)
-                    . ' ' . $month . ' ' . $year . ' (Sat/Sun)';
-            }
-            if ($dow === 'Sun' && $week === 4) {
-                return ($day - 21) . '/' . ($day - 14) . '/' . ($day - 8) . '/' . ($day - 7) . '/' . $day
-                    . ' ' . $month . ' ' . $year . ' (Sat/Sun)';
-            }
-        }
-
-        // Generic span (weekday c/d/e fills, e.g. Mon-Wed).
-        $endDow = $endDay->format('D');
-        return $this->pairLabel($date, $endDay, '-') . ' (' . $dow . '-' . $endDow . ')';
+        $d = new DateTime($month->format('Y-m-01'));
+        $shift = ($weekday - (int) $d->format('N') + 7) % 7;
+        $d->modify('+' . ($shift + 7 * ($k - 1)) . ' day');
+        return $d;
     }
 
     /**
@@ -362,41 +344,6 @@ class MMD_Adminhtml_Model_Schedule_Generator
             return $a->format('j M Y') . ' / ' . $b->format('j M Y');
         }
         return $a->format('j M Y') . ' - ' . $b->format('j M Y');
-    }
-
-    /**
-     * Evening-row label. $backDows lists the weekdays that pair BACKWARD
-     * (evening spans day-1 + day); all other weekdays pair forward.
-     */
-    protected function _evening(DateTime $date, array $backDows)
-    {
-        $dow = $date->format('D');
-
-        if (in_array($dow, $backDows, true)) {
-            $extra = clone $date;
-            $extra->modify('-1 day');
-            return $this->pairLabel($extra, $date, '/')
-                . ' Evening (' . $extra->format('D') . '/' . $dow . ')';
-        }
-
-        if ($dow === 'Sat' || $dow === 'Sun') {
-            return '';
-        }
-
-        $extra = clone $date;
-        $extra->modify('+1 day');
-        return $this->pairLabel($date, $extra, '/')
-            . ' Evening (' . $dow . '/' . $extra->format('D') . ')';
-    }
-
-    /**
-     * Short month name of the calendar month after $date's month.
-     */
-    protected function _nextMonth(DateTime $date)
-    {
-        $d = new DateTime($date->format('Y-m-01'));
-        $d->modify('first day of next month');
-        return $d->format('M');
     }
 
     /**

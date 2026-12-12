@@ -575,7 +575,9 @@ to **every course** on that template. Fields: `template` (req — loose referenc
 (req), `end_date` (req), `slot_code?` (override).
 
 **How it works:** it resolves the template, generates class dates for the template's **slot code**
-(`A01`–`E04`, which encodes the weekday / week-of-month pattern) over `[start_date, end_date]`,
+(`A01`–`E04`; the letter is the day count, the digits the slot: `A01` = 1st Mon of the month,
+`A02` = 1st Tue … `A06` = 2nd Mon … `A20` = 4th Fri) over `[start_date, end_date]` — every month
+one weekday run and one weekend run, plus one 2-evening run for `A` (1-day) slots,
 **appends** the new dates to the template, and applies the template to **every** course using it.
 You do **not** specify weekdays/intervals — the slot code already defines them; you only give the
 template and the date range.

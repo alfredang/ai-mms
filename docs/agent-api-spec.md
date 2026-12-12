@@ -564,7 +564,8 @@ on a single course, use `api_classes add_class` instead.
 | `slot_code` | string | no | Override the slot code if the template name doesn't contain one. Normally derived from the template. |
 
 **How it works:** it resolves the template, generates class dates for the template's slot code
-over `[start_date, end_date]` (the academy's standard schedule logic), **appends** the new dates
+over `[start_date, end_date]` (each month: one weekday + one weekend run, plus one 2-evening
+run for A slots; `A01` = 1st Mon, `A06` = 2nd Mon … `A20` = 4th Fri), **appends** the new dates
 to the template (never removes or rewrites existing ones), and applies the template to **every**
 course using it.
 
