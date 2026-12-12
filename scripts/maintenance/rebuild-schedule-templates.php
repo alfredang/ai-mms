@@ -75,7 +75,13 @@ $problems = 0;
 foreach ($scope as $gid => $code) {
     $group = Mage::getModel('customoptions/group')->load($gid);
     $opts  = @unserialize($group->getHashOptions());
-    if (!is_array($opts)) { $log("SKIP $gid: hash_options does not unserialize"); $problems++; continue; }
+    if (!is_array($opts)) {
+        // A template no course uses (MY/GH carry SG's WSQ templates unused) has nothing to apply.
+        if (!(int) $db->fetchOne("SELECT COUNT(*) FROM {$rel} WHERE group_id = ?", array($gid))) {
+            $log("skip $gid {$group->getTitle()}: hash_options does not unserialize, no courses use it"); unset($scope[$gid]); continue;
+        }
+        $log("SKIP $gid: hash_options does not unserialize"); $problems++; continue;
+    }
 
     $cd = array(); $ctVals = array();
     foreach ($opts as $oid => $o) {
