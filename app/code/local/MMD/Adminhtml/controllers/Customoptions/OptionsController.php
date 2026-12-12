@@ -786,6 +786,17 @@ class MMD_Adminhtml_Customoptions_OptionsController extends Mage_Adminhtml_Contr
             return 0;
         }
 
+        // Malaysia labels evening runs "... Evening (Wed/Thu, 2 evenings)" (MyLocaliser);
+        // without this a Generate on MY adds SG-worded twins of its own dates.
+        $store = Mage::app()->getDefaultStoreView();
+        if ($store && $store->getCode() === 'malaysia') {
+            $loc = new MMD_RoleManager_Model_Sync_MyLocaliser();
+            foreach ($entries as &$e) {
+                $e['title'] = $loc->eveningLabel($e['title']);
+            }
+            unset($e);
+        }
+
         $hash = $group->getHashOptions();
         $opts = ($hash !== '' && $hash !== null) ? @unserialize($hash) : array();
         if (!is_array($opts)) {
@@ -850,6 +861,23 @@ class MMD_Adminhtml_Customoptions_OptionsController extends Mage_Adminhtml_Contr
                 if (isset($v['in_group_id']) && $v['in_group_id'] !== '') {
                     $maxInGroupId = max($maxInGroupId, (int) $v['in_group_id']);
                 }
+            }
+        }
+
+        // New ids must also clear every course's own values in this template's band
+        // (group_id * 65535 + id): a hand-added date takes the course's MAX(in_group_id) + 1,
+        // the very id the next template value maps to, so Apply would overwrite that date.
+        $band = (int) $group->getId() * 65535;
+        $pids = array_map('intval', $this->_resolveProductIds($group));
+        if ($pids) {
+            $res  = Mage::getSingleton('core/resource');
+            $pmax = (int) $res->getConnection('core_read')->fetchOne(
+                'SELECT MAX(tv.in_group_id) FROM ' . $res->getTableName('catalog_product_option_type_value') . ' tv'
+                . ' JOIN ' . $res->getTableName('catalog_product_option') . ' o ON o.option_id = tv.option_id'
+                . ' WHERE o.product_id IN (' . implode(',', $pids) . ') AND tv.in_group_id > ? AND tv.in_group_id < ?',
+                array($band, $band + 65535));
+            if ($pmax > $band) {
+                $maxInGroupId = max($maxInGroupId, $pmax - $band);
             }
         }
 
