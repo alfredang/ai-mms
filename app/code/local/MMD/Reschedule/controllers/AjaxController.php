@@ -157,7 +157,8 @@ class MMD_Reschedule_AjaxController extends Mage_Core_Controller_Front_Action
         ));
 
         try {
-            $tplId = Mage::getModel('core/email_template')->loadByCode('MMD Reschedule OTP')->getId();
+            $tplId = Mage::getModel('core/email_template')->loadByCode('Class Reschedule Verification Code (OTP)')->getId()
+                ?: Mage::getModel('core/email_template')->loadByCode('MMD Reschedule OTP')->getId();   // name before migration 1998
             if (!$tplId) {
                 Mage::throwException('OTP email template not found.');
             }

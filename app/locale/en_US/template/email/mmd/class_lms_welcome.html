@@ -1,0 +1,62 @@
+<!--@subject Welcome to {{var lms_name}} - {{var course_name}} @-->
+<!--@vars
+{"var course":"Course title",
+"var course_name":"Course title (plain text, for the subject)",
+"var code":"Course code",
+"var class_id":"Class No",
+"var dates":"Class dates",
+"var brand":"Academy name",
+"var lms_name":"LMS name",
+"var login_url":"LMS sign-in page",
+"var show_app":"The site has a learner app",
+"var app_name":"Learner app name",
+"var ios_url":"App Store link",
+"var android_url":"Google Play link",
+"var site_url":"Site address (for the badge images)",
+"var enquiry_email":"Enquiry email",
+"var support_mailto":"mailto link with the class number",
+"var team_name":"Sign-off",
+"var team_phone":"Phone under the sign-off"}
+@-->
+<div style="margin:0;padding:0;background:#F3F5F8;font-family:Arial,Helvetica,sans-serif;color:#1F2937;">
+<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background:#F3F5F8;"><tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="max-width:600px;background:#FFFFFF;border:1px solid #E3E8EF;border-radius:10px;">
+<tr><td style="padding:28px 28px 6px;font-size:14px;line-height:22px;">
+<p style="margin:0 0 14px;">Dear Learner,</p>
+<p style="margin:0 0 18px;">You can access the course materials for <strong>{{var course}}</strong> from the {{var brand}} LMS.</p>
+<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr><td align="center" bgcolor="#0B4F9C" style="border-radius:6px;"><a href="{{var login_url}}" style="display:inline-block;padding:12px 26px;font-size:15px;font-weight:bold;color:#FFFFFF;text-decoration:none;border-radius:6px;">Sign in to {{var lms_name}}</a></td></tr></table>
+<p style="margin:8px 0 22px;font-size:13px;color:#4B5563;">or go to <a href="{{var login_url}}" style="color:#0B4F9C;">{{var login_url}}</a></p>
+<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background:#F7F9FC;border:1px solid #E3E8EF;border-radius:8px;"><tr><td style="padding:14px 18px;font-size:14px;line-height:22px;">
+<p style="margin:0 0 6px;font-size:12px;font-weight:bold;letter-spacing:.5px;color:#6B7280;text-transform:uppercase;">Your class</p>
+<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="font-size:14px;line-height:22px;">
+<tr><td style="padding:0 16px 0 0;white-space:nowrap;color:#6B7280;vertical-align:top;">Course</td><td style="font-weight:bold;">{{var course}}</td></tr>
+<tr><td style="padding:0 16px 0 0;white-space:nowrap;color:#6B7280;">Course Code</td><td>{{var code}}</td></tr>
+<tr><td style="padding:0 16px 0 0;white-space:nowrap;color:#6B7280;">Class No</td><td style="font-weight:bold;">{{var class_id}}</td></tr>
+<tr><td style="padding:0 16px 0 0;white-space:nowrap;color:#6B7280;">Date</td><td>{{var dates}}</td></tr>
+</table>
+</td></tr></table>
+<h2 style="margin:26px 0 6px;font-size:16px;line-height:22px;color:#0B4F9C;">1. Sign in with a one-time password (OTP)</h2>
+<p style="margin:0;">Enter your registered email address on the LMS login page and request an OTP. Enter the OTP to sign in, then open your course to view and download the course materials. If the OTP does not arrive, please check your <strong>spam or junk folder</strong>.</p>
+<h2 style="margin:22px 0 6px;font-size:16px;line-height:22px;color:#0B4F9C;">2. Cannot sign in? Self-register</h2>
+<p style="margin:0 0 8px;">If you cannot sign in, or your course does not appear after you sign in, self-register on the login page with the following information:</p>
+<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="font-size:14px;line-height:24px;margin:0 0 0 4px;">
+<tr><td style="padding:0 14px 0 0;white-space:nowrap;color:#6B7280;">Name</td><td>Your full name</td></tr>
+<tr><td style="padding:0 14px 0 0;white-space:nowrap;color:#6B7280;">Email</td><td>Your email address</td></tr>
+<tr><td style="padding:0 14px 0 0;white-space:nowrap;color:#6B7280;">Class No</td><td><strong>{{var class_id}}</strong></td></tr>
+</table>
+{{if show_app}}<h2 style="margin:22px 0 6px;font-size:16px;line-height:22px;color:#0B4F9C;">3. Learn on the go with the mobile app</h2>
+<p style="margin:0 0 12px;">You can also access your course materials from the <strong>{{var app_name}}</strong> app. Sign in with the same email address.</p>
+<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
+{{depend ios_url}}<td style="padding:0 10px 0 0;"><a href="{{var ios_url}}"><img src="{{var site_url}}/media/email/app-store-badge.png" width="120" height="40" alt="Download on the App Store" border="0" style="display:block;width:120px;height:40px;"></a></td>{{/depend}}
+{{depend android_url}}<td><a href="{{var android_url}}"><img src="{{var site_url}}/media/email/google-play-badge.png" width="134" height="40" alt="Get it on Google Play" border="0" style="display:block;width:134px;height:40px;"></a></td>{{/depend}}
+</tr></table>{{/if}}
+</td></tr>
+<tr><td style="padding:22px 28px 26px;font-size:14px;line-height:22px;">
+<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background:#FFF8E6;border:1px solid #F5D98B;border-radius:8px;"><tr><td style="padding:14px 18px;font-size:14px;line-height:22px;">
+<p style="margin:0 0 4px;font-weight:bold;">Still having trouble?</p>
+<p style="margin:0;">Email your <strong>name</strong> and <strong>email address</strong> to <a href="{{var support_mailto}}" style="color:#0B4F9C;font-weight:bold;">{{var enquiry_email}}</a>. Our support team will check and fix the issue for you.</p>
+</td></tr></table>
+<p style="margin:20px 0 0;">Best regards,<br>{{var team_name}}{{depend team_phone}}<br><span style="color:#6B7280;font-size:13px;">Tel: {{var team_phone}}</span>{{/depend}}</p>
+</td></tr></table>
+</td></tr></table>
+</div>

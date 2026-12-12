@@ -1,42 +1,50 @@
 <?php
 /**
- * Non-WSQ (C-prefix) class emails to learners. SG only, daily 10:00 SGT (cron
- * mmd_rolemanager_class_learner_mail).
+ * Non-WSQ (C-prefix) class emails to learners, daily 10:00 store time (cron
+ * mmd_rolemanager_class_learner_mail). Runs on SG, MY and GH, each site for its own classes.
  *
  * For every CONFIRMED class (a trainer is assigned, it is not cancelled, and at
  * least one learner is registered):
  *   - Final Class Confirmation  when the class starts within 7 days
- *   - Welcome to TIA LMS        when the class starts within 3 days
- * One email per class per email (user rule 2026-12-13): From sales@tertiarycourses.com.sg,
- * To support@tertiaryinfotech.com, Cc danny@tertiaryinfotech.com, every learner
- * in Bcc. Each learner gets each email once per class start date
- * (mmd_class_learner_mail); a learner who registers later, or a class confirmed
- * late, is caught up at the next 10:00 run in a new email Bcc'd to them only.
+ *   - Welcome to LMS            when the class starts within 3 days
+ * One email per class per purpose (user rule 2026-12-13): From the site's own Gmail
+ * account (sales@tertiarycourses.com.sg / .com.my; the .com.gh mailbox on GH),
+ * To support@tertiaryinfotech.com, Cc the template's CC list (seeded
+ * danny@tertiaryinfotech.com), every learner in Bcc. Each learner gets each email
+ * once per class start date (mmd_class_learner_mail); a learner who registers
+ * later, or a class confirmed late, is caught up at the next run in a new email
+ * Bcc'd to them only.
+ *
+ * Subject and body come from the editable email templates (System > Email
+ * Templates): TEMPLATE_FINAL and TEMPLATE_WELCOME (migration 1998), with the
+ * locale files mmd/class_*.html as the fallback. CC list = the template's CC field.
  *
  * Before sending, guests on the class's Google Calendar events who are not yet
  * registered are registered on the site (learner account + class roster through
  * MMD_RoleManager_Helper_Enrol, the same path as /lmslogin self-registration)
  * and recorded in mmd_class_calendar_learner. Trainers, staff and declined
- * guests are skipped.
+ * guests are skipped. Sites with the calendar sync off (mmd/gcal_sync/enabled = 0) skip it.
  *
- * Real learner mail only goes out from www.tertiarycourses.com.sg (a localhost
- * copy of the SG database never mails learners). Kill switch:
+ * Real learner mail only goes out from the site's own live domain (a localhost
+ * copy of a database never mails learners). Kill switch:
  * mmd/class_learner_mail/enabled = 0. CLI: scripts/maintenance/class-learner-mail.php
  */
 class MMD_RoleManager_Model_ClassLearnerMail
 {
     const LOG_FILE      = 'class-learner-mail.log';
-    const SITE          = 'https://www.tertiarycourses.com.sg';
     const FINAL_DAYS    = 7;
     const WELCOME_DAYS  = 3;
     const MAX_ATTEMPTS  = 3;
-    const FROM_NAME     = 'Tertiary Infotech Academy';
-    const FROM_EMAIL    = 'sales@tertiarycourses.com.sg';
     const TO_EMAIL      = 'support@tertiaryinfotech.com';
+    const DEFAULT_CC    = 'danny@tertiaryinfotech.com';
     const PURPOSE_FINAL   = 'final_confirmation';
     const PURPOSE_WELCOME = 'lms_welcome';
+    /** Email template names (core_email_template.template_code) and their locale-file fallbacks. */
+    const TEMPLATE_FINAL   = 'Non-WSQ Final Class Confirmation (7 days before)';
+    const TEMPLATE_WELCOME = 'Non-WSQ Welcome to LMS (3 days before)';
+    const DEFAULT_FINAL    = 'mmd_class_final_confirmation';
+    const DEFAULT_WELCOME  = 'mmd_class_lms_welcome';
 
-    protected $_cc = array('danny@tertiaryinfotech.com');
     protected $_report = array();
 
     /** Cron entry point. */
@@ -52,14 +60,51 @@ class MMD_RoleManager_Model_ClassLearnerMail
     public function isEnabled()
     {
         $flag = Mage::getStoreConfig('mmd/class_learner_mail/enabled');
-        return ($flag === null || $flag === '' || (int) $flag) && strtoupper(getenv('MMS_COUNTRY_CODE') ?: 'SG') === 'SG';
+        return ($flag === null || $flag === '' || (int) $flag) && $this->site() !== null;
     }
 
-    /** The live SG site, not a localhost copy of its database. */
+    /** The live site of this country, not a localhost copy of its database. */
     public function isProductionSite()
     {
+        $site = $this->site();
         $host = parse_url((string) Mage::getStoreConfig('web/secure/base_url', Mage::app()->getDefaultStoreView()), PHP_URL_HOST);
-        return strtolower((string) $host) === 'www.tertiarycourses.com.sg';
+        return $site && strtolower((string) $host) === parse_url($site['url'], PHP_URL_HOST);
+    }
+
+    /**
+     * What differs per site: address, sender, names and contacts. SG values are the
+     * approved ones (12 Dec 2026); MY and GH read their phone and sales email from the
+     * site's own store configuration. Null on any other site.
+     */
+    public function site()
+    {
+        $country = Mage::helper('mmd_mobileapi')->countryCode();
+        $store   = Mage::app()->getDefaultStoreView();
+        $cfg     = function ($path) use ($store) { return trim((string) Mage::getStoreConfig($path, $store)); };
+        switch ($country) {
+            case 'SG':
+                $site = array('url' => 'https://www.tertiarycourses.com.sg', 'sender' => 'sales@tertiarycourses.com.sg',
+                    'brand' => 'Tertiary Infotech Academy', 'lms' => 'TIA LMS', 'team' => 'Tertiary Courses SG Team',
+                    'phone' => '6100 0613', 'enquiry' => 'enquiry@tertiaryinfotech.com', 'directions' => true);
+                break;
+            case 'MY':
+                $site = array('url' => 'https://www.tertiarycourses.com.my', 'sender' => 'sales@tertiarycourses.com.my',
+                    'brand' => 'Tertiary Courses Malaysia', 'lms' => 'TC LMS', 'team' => 'Tertiary Courses Malaysia Team',
+                    'phone' => $cfg('general/store_information/phone'), 'enquiry' => $cfg('trans_email/ident_sales/email') ?: 'sales@tertiarycourses.com.my',
+                    'directions' => false);
+                break;
+            case 'GH':
+                $site = array('url' => 'https://www.tertiarycourses.com.gh', 'sender' => '@tertiarycourses.com.gh',
+                    'brand' => 'Tertiary Courses Ghana', 'lms' => 'TC LMS', 'team' => 'Tertiary Courses Ghana Team',
+                    'phone' => $cfg('general/store_information/phone'), 'enquiry' => $cfg('trans_email/ident_sales/email'),
+                    'directions' => false);
+                break;
+            default:
+                return null;
+        }
+        $site['from_name'] = $site['brand'];
+        $site['app'] = Mage::helper('mmd_mobileapi')->storeApp();
+        return $site;
     }
 
     /**
@@ -74,10 +119,10 @@ class MMD_RoleManager_Model_ClassLearnerMail
         $this->_report = array();
         $preview = trim((string) ($opts['preview_to'] ?? ''));
         if (!$this->isEnabled()) {
-            return $this->_note('skipped: disabled (or not the SG site)');
+            return $this->_note('skipped: disabled (or not the SG, MY or GH site)');
         }
         if (!$dryRun && $preview === '' && !$this->isProductionSite()) {
-            return $this->_note('skipped: learner mail is sent only from www.tertiarycourses.com.sg (use --dry-run or --preview-to here)');
+            return $this->_note('skipped: learner mail is sent only from ' . $this->site()['url'] . ' (use --dry-run or --preview-to here)');
         }
         $today = !empty($opts['today']) ? (string) $opts['today'] : Mage::getModel('core/date')->date('Y-m-d');
         $runs  = $this->candidateRuns($today, (int) ($opts['run_id'] ?? 0));
@@ -101,7 +146,7 @@ class MMD_RoleManager_Model_ClassLearnerMail
             }
             $ctx = $this->context($run);
             foreach ($purposes as $purpose) {
-                $mail = $purpose === self::PURPOSE_FINAL ? $this->finalConfirmation($ctx) : $this->welcomeLms($ctx);
+                $mail = $this->render($purpose, $ctx);
                 if ($preview !== '') {
                     $this->_send($preview, '[PREVIEW] ' . $mail['subject'], $mail['html'], array(), array());
                     $this->_note(sprintf('%s %s: preview "%s" sent to %s', $run['class_id'], $purpose, $mail['subject'], $preview));
@@ -117,13 +162,13 @@ class MMD_RoleManager_Model_ClassLearnerMail
                     continue;
                 }
                 $line = sprintf('%s %s: to %s, cc %s, bcc %d learner(s) %s', $run['class_id'], $purpose, self::TO_EMAIL,
-                    implode(', ', $this->_cc), count($pending), implode(' ', array_map(function ($e) { return $this->_mask($e); }, $pending)));
+                    implode(', ', $mail['cc']) ?: '-', count($pending), implode(' ', array_map(function ($e) { return $this->_mask($e); }, $pending)));
                 if ($dryRun) {
                     $this->_note('would send ' . $line);
                     continue;
                 }
                 try {
-                    $this->_send(self::TO_EMAIL, $mail['subject'], $mail['html'], $this->_cc, $pending);
+                    $this->_send(self::TO_EMAIL, $mail['subject'], $mail['html'], $mail['cc'], $pending);
                     foreach ($pending as $email) $this->_finish($run, $email, $purpose, 'sent', null);
                     $this->_note('sent ' . $line);
                     $sent++;
@@ -188,6 +233,10 @@ class MMD_RoleManager_Model_ClassLearnerMail
     public function importCalendarLearners(array $runs, $readOnly)
     {
         if (!$runs) {
+            return;
+        }
+        if ((string) Mage::getStoreConfig('mmd/gcal_sync/enabled') === '0') {
+            $this->_note('calendar: sync is off on this site, no guests read');
             return;
         }
         $guests = Mage::getModel('mmd_rolemanager/classCalendarGuests');
@@ -262,146 +311,100 @@ class MMD_RoleManager_Model_ClassLearnerMail
             'mode_label' => array(1 => 'Physical class', 2 => 'Virtual class', 3 => 'Hybrid class (physical and virtual)')[$mode],
             'venue'      => $venue,
             'academy'    => $venue !== '' && ($venue === $page->academyAddress() || stripos($venue, '12 Woodlands Square') !== false),
+            'start_raw'  => $start,
             'meet'       => preg_match('#^https://#i', $meet) ? $meet : '',
         );
     }
 
-    /** Final Class Confirmation (the WSQ confirmation layout without SWDA funding and TRAQOM). */
-    public function finalConfirmation(array $c)
+    /**
+     * Subject, HTML and CC list of one email, from its editable template (or the
+     * locale file when the template row is missing). Every value is HTML-escaped
+     * except course_name, which is plain text for the subject.
+     */
+    public function render($purpose, array $c)
     {
-        $e = function ($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); };
-        $h2 = 'margin:26px 0 6px;font-size:16px;line-height:22px;color:#0B4F9C;';
-        $lbl = 'padding:0 16px 0 0;white-space:nowrap;color:#6B7280;vertical-align:top;';
-        $rows = array(array('Course', '<strong>' . $e($c['course']) . '</strong>'), array('Course Code', $e($c['code'])),
-            array('Class No', '<strong>' . $e($c['class_id']) . '</strong>'), array('Date', $e($c['dates'])));
-        if ($c['time'] !== '') $rows[] = array('Time', $e($c['time']));
-        $rows[] = array('Class', $e($c['mode_label']));
-        $table = '';
-        foreach ($rows as $r) $table .= '<tr><td style="' . $lbl . '">' . $r[0] . '</td><td>' . $r[1] . '</td></tr>';
-
-        $body = $this->_open()
-            . '<p style="margin:0 0 14px;">Dear Learner,</p>'
-            . '<p style="margin:0 0 18px;">Welcome to Tertiary Infotech Academy! This is your final confirmation for <strong>' . $e($c['course'])
-            . '</strong>, which starts on <strong>' . $e($c['start']) . '</strong>. We look forward to seeing you in class.</p>'
-            . $this->_card('Your class', '<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="font-size:14px;line-height:22px;">' . $table . '</table>');
-
-        if ($c['mode'] !== 2 && $c['venue'] !== '') {
-            $maps = 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode($c['venue']);
-            $body .= '<h2 style="' . $h2 . '">Venue</h2>';
-            if ($c['academy']) {
-                $body .= '<p style="margin:0;font-weight:bold;">Tertiary Infotech Academy</p>';
-            }
-            $body .= '<p style="margin:0 0 6px;">' . $e($c['venue']) . '</p>'
-                . '<p style="margin:0 0 10px;"><a href="' . $e($maps) . '" style="color:#0B4F9C;font-weight:bold;text-decoration:none;">View on Google Maps</a></p>';
-            if ($c['academy']) {
-                $body .= '<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="font-size:14px;line-height:24px;margin:0 0 10px;">'
-                    . '<tr><td style="' . $lbl . '">MRT</td><td>3-minute walk from Woodlands MRT (NS9), Exit 2</td></tr>'
-                    . '<tr><td style="' . $lbl . '">Parking</td><td>Woods Square: car $1.20/hour, motorcycle $0.80/hour</td></tr>'
-                    . '<tr><td style="' . $lbl . '">Entry</td><td>Get an entry pass from the lobby reception on Level 1</td></tr></table>'
-                    . '<p style="margin:0;">For corporate on-site training, the class is held at your company&rsquo;s premises as arranged.</p>';
-            }
-        }
-        if ($c['mode'] !== 1) {
-            $body .= '<h2 style="' . $h2 . '">Join the class online</h2>';
-            if ($c['meet'] !== '') {
-                $body .= '<p style="margin:0 0 14px;">' . ($c['mode'] === 3 ? 'If you are joining online, your class is on Google Meet.' : 'Your class is on Google Meet.')
-                    . ' Join a few minutes before the class starts.</p>'
-                    . $this->_button('Join Google Meet', $c['meet'])
-                    . '<p style="margin:8px 0 0;font-size:13px;color:#4B5563;">or go to <a href="' . $e($c['meet']) . '" style="color:#0B4F9C;">' . $e($c['meet']) . '</a></p>';
-            } else {
-                $body .= '<p style="margin:0;">We will email you the link to join the class online before the class starts.</p>';
-            }
-        }
-        $body .= '<h2 style="' . $h2 . '">Course materials</h2>'
-            . '<p style="margin:0;">Before the class starts, you will receive another email, <strong>Welcome to TIA LMS</strong>, on how to sign in to TIA LMS to access your course materials.</p>'
-            . '<h2 style="' . $h2 . '">Course fee</h2>'
-            . '<p style="margin:0;">All learners must <strong>pay the course fee before the class starts</strong>.</p>'
-            . '<h2 style="' . $h2 . '">What to bring</h2>'
-            . '<p style="margin:0;">Your own laptop, and your phone to check in to class.</p>'
-            . '</td></tr><tr><td style="padding:22px 28px 26px;font-size:14px;line-height:22px;">'
-            . $this->_notice('Cannot attend or have a question?', 'Please let us know before the class starts: email '
-                . '<a href="mailto:enquiry@tertiaryinfotech.com" style="color:#0B4F9C;font-weight:bold;">enquiry@tertiaryinfotech.com</a> or call <strong>6100 0613</strong>.')
-            . '<p style="margin:20px 0 14px;">Thank you for choosing us as your learning partner.</p>'
-            . '<p style="margin:0;">Best regards,<br>Tertiary Courses SG Team</p>'
-            . $this->_close();
-        return array('subject' => 'Final Class Confirmation: ' . $c['course'] . ' on ' . $c['start'], 'html' => $body);
+        $vars = $this->variables($purpose, $c);
+        $tpl  = $this->template($purpose);
+        $tpl->setDesignConfig(array('area' => 'frontend', 'store' => Mage::app()->getDefaultStoreView()->getId()));
+        $html    = $tpl->getProcessedTemplate($vars);
+        $subject = trim(preg_replace('/\s+/', ' ', $tpl->getProcessedTemplateSubject($vars)));
+        $cc = $tpl->getId() ? Mage::helper('mmd_emailtemplates')->ccList($tpl->getCcEmails()) : array(self::DEFAULT_CC);
+        return array('subject' => $subject, 'html' => $html, 'cc' => $cc);
     }
 
-    /** Welcome to TIA LMS (approved layout of 12 Dec 2026). */
-    public function welcomeLms(array $c)
+    /** The template row by name, else the locale-file default. */
+    public function template($purpose)
     {
-        $e = function ($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); };
-        $h2 = 'margin:22px 0 6px;font-size:16px;line-height:22px;color:#0B4F9C;';
-        $lbl = 'padding:0 16px 0 0;white-space:nowrap;color:#6B7280;';
-        $login = self::SITE . '/learnerlogin';
-        $cls = $e($c['class_id']);
-        $mailto = 'mailto:enquiry@tertiaryinfotech.com?subject=' . rawurlencode('TIA LMS access - Class No ' . $c['class_id'])
+        $final = $purpose === self::PURPOSE_FINAL;
+        $tpl = Mage::getModel('core/email_template')->loadByCode($final ? self::TEMPLATE_FINAL : self::TEMPLATE_WELCOME);
+        if (!$tpl->getId()) {
+            $tpl = Mage::getModel('core/email_template')->loadDefault($final ? self::DEFAULT_FINAL : self::DEFAULT_WELCOME);
+        }
+        return $tpl;
+    }
+
+    public function isClassTemplate($code)
+    {
+        return in_array(trim((string) $code), array(self::TEMPLATE_FINAL, self::TEMPLATE_WELCOME), true);
+    }
+
+    /** Variables for a test send from the Email Templates page: the next class, else sample values. */
+    public function sampleVariables($code)
+    {
+        $purpose = trim((string) $code) === self::TEMPLATE_WELCOME ? self::PURPOSE_WELCOME : self::PURPOSE_FINAL;
+        $today = Mage::getModel('core/date')->date('Y-m-d');
+        $runs  = $this->site() ? $this->candidateRuns($today) : array();
+        if ($runs) {
+            return $this->variables($purpose, $this->context($runs[0]));
+        }
+        $start = $this->_addDays($today, self::FINAL_DAYS);
+        return $this->variables($purpose, array(
+            'course' => 'Sample Course', 'code' => 'C000', 'class_id' => 'C000000', 'start' => $this->_date($start),
+            'dates' => $this->_date($start), 'time' => '9:30 AM - 5:30 PM', 'mode' => 1, 'mode_label' => 'Physical class',
+            'venue' => Mage::helper('mmd_mobileapi/classPage')->academyAddress(), 'academy' => true, 'meet' => '', 'start_raw' => $start,
+        ));
+    }
+
+    public function variables($purpose, array $c)
+    {
+        $e    = function ($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); };
+        $site = $this->site() ?: array('url' => '', 'brand' => '', 'lms' => 'LMS', 'team' => '', 'phone' => '', 'enquiry' => '', 'directions' => false, 'app' => null);
+        $app  = $site['app'] ?: array('name' => '', 'ios' => '', 'android' => '');
+        $mode = (int) $c['mode'];
+        $showVenue = $mode !== 2 && $c['venue'] !== '';
+        $mailto = 'mailto:' . $site['enquiry'] . '?subject=' . rawurlencode($site['lms'] . ' access - Class No ' . $c['class_id'])
             . '&body=' . rawurlencode("Name: \nEmail: \nClass No: " . $c['class_id']);
-        $body = $this->_open()
-            . '<p style="margin:0 0 14px;">Dear Learner,</p>'
-            . '<p style="margin:0 0 18px;">You can access the course materials for <strong>' . $e($c['course']) . '</strong> from the Tertiary Infotech Academy LMS.</p>'
-            . $this->_button('Sign in to TIA LMS', $login)
-            . '<p style="margin:8px 0 22px;font-size:13px;color:#4B5563;">or go to <a href="' . $login . '" style="color:#0B4F9C;">' . $login . '</a></p>'
-            . $this->_card('Your class', '<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="font-size:14px;line-height:22px;">'
-                . '<tr><td style="' . $lbl . 'vertical-align:top;">Course</td><td style="font-weight:bold;">' . $e($c['course']) . '</td></tr>'
-                . '<tr><td style="' . $lbl . '">Course Code</td><td>' . $e($c['code']) . '</td></tr>'
-                . '<tr><td style="' . $lbl . '">Class No</td><td style="font-weight:bold;">' . $cls . '</td></tr>'
-                . '<tr><td style="' . $lbl . '">Date</td><td>' . $e($c['dates']) . '</td></tr></table>')
-            . '<h2 style="margin:26px 0 6px;font-size:16px;line-height:22px;color:#0B4F9C;">1. Sign in with a one-time password (OTP)</h2>'
-            . '<p style="margin:0;">Enter your registered email address on the LMS login page and request an OTP. Enter the OTP to sign in, then open your course to view and download the course materials. If the OTP does not arrive, please check your <strong>spam or junk folder</strong>.</p>'
-            . '<h2 style="' . $h2 . '">2. Cannot sign in? Self-register</h2>'
-            . '<p style="margin:0 0 8px;">If you cannot sign in, or your course does not appear after you sign in, self-register on the login page with the following information:</p>'
-            . '<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="font-size:14px;line-height:24px;margin:0 0 0 4px;">'
-            . '<tr><td style="padding:0 14px 0 0;white-space:nowrap;color:#6B7280;">Name</td><td>Your full name</td></tr>'
-            . '<tr><td style="padding:0 14px 0 0;white-space:nowrap;color:#6B7280;">Email</td><td>Your email address</td></tr>'
-            . '<tr><td style="padding:0 14px 0 0;white-space:nowrap;color:#6B7280;">Class No</td><td><strong>' . $cls . '</strong></td></tr></table>'
-            . '<h2 style="' . $h2 . '">3. Learn on the go with the mobile app</h2>'
-            . '<p style="margin:0 0 12px;">You can also access your course materials from the <strong>TC LMS SG</strong> app. Sign in with the same email address.</p>'
-            . '<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>'
-            . '<td style="padding:0 10px 0 0;"><a href="https://apps.apple.com/sg/app/tc-lms-sg-tertiary-courses/id6787036413"><img src="' . self::SITE . '/media/email/app-store-badge.png" width="120" height="40" alt="Download on the App Store" border="0" style="display:block;width:120px;height:40px;"></a></td>'
-            . '<td><a href="https://play.google.com/store/apps/details?id=com.tertiaryinfotech.tertiarycoursesapp"><img src="' . self::SITE . '/media/email/google-play-badge.png" width="134" height="40" alt="Get it on Google Play" border="0" style="display:block;width:134px;height:40px;"></a></td>'
-            . '</tr></table>'
-            . '</td></tr><tr><td style="padding:22px 28px 26px;font-size:14px;line-height:22px;">'
-            . $this->_notice('Still having trouble?', 'Email your <strong>name</strong> and <strong>email address</strong> to <a href="' . $e($mailto)
-                . '" style="color:#0B4F9C;font-weight:bold;">enquiry@tertiaryinfotech.com</a>. Our support team will check and fix the issue for you.')
-            . '<p style="margin:20px 0 0;">Best regards,<br>Tertiary Courses SG Team<br><span style="color:#6B7280;font-size:13px;">Tel: 61000613</span></p>'
-            . $this->_close();
-        return array('subject' => 'Welcome to TIA LMS - ' . $c['course'], 'html' => $body);
-    }
-
-    protected function _open()
-    {
-        return '<div style="margin:0;padding:0;background:#F3F5F8;font-family:Arial,Helvetica,sans-serif;color:#1F2937;">'
-            . '<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background:#F3F5F8;"><tr><td align="center" style="padding:24px 12px;">'
-            . '<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="max-width:600px;background:#FFFFFF;border:1px solid #E3E8EF;border-radius:10px;">'
-            . '<tr><td style="padding:28px 28px 6px;font-size:14px;line-height:22px;">';
-    }
-
-    protected function _close()
-    {
-        return '</td></tr></table></td></tr></table></div>';
-    }
-
-    protected function _card($title, $inner)
-    {
-        return '<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background:#F7F9FC;border:1px solid #E3E8EF;border-radius:8px;">'
-            . '<tr><td style="padding:14px 18px;font-size:14px;line-height:22px;">'
-            . '<p style="margin:0 0 6px;font-size:12px;font-weight:bold;letter-spacing:.5px;color:#6B7280;text-transform:uppercase;">' . $title . '</p>'
-            . $inner . '</td></tr></table>';
-    }
-
-    protected function _button($label, $url)
-    {
-        $u = htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
-        return '<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr><td align="center" bgcolor="#0B4F9C" style="border-radius:6px;">'
-            . '<a href="' . $u . '" style="display:inline-block;padding:12px 26px;font-size:15px;font-weight:bold;color:#FFFFFF;text-decoration:none;border-radius:6px;">' . $label . '</a>'
-            . '</td></tr></table>';
-    }
-
-    protected function _notice($title, $html)
-    {
-        return '<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background:#FFF8E6;border:1px solid #F5D98B;border-radius:8px;">'
-            . '<tr><td style="padding:14px 18px;"><p style="margin:0 0 4px;font-weight:bold;">' . $title . '</p><p style="margin:0;">' . $html . '</p></td></tr></table>';
+        return array(
+            'course'        => $e($c['course']),
+            'course_name'   => (string) $c['course'],
+            'code'          => $e($c['code']),
+            'class_id'      => $e($c['class_id']),
+            'start'         => $e($c['start']),
+            'dates'         => $e($c['dates']),
+            'time'          => $e($c['time']),
+            'mode_label'    => $e($c['mode_label']),
+            'brand'         => $e($site['brand']),
+            'lms_name'      => $e($site['lms']),
+            'show_venue'    => $showVenue ? '1' : '',
+            'venue'         => $e($c['venue']),
+            'maps_url'      => $e('https://www.google.com/maps/search/?api=1&query=' . rawurlencode($c['venue'])),
+            'venue_is_academy'   => $showVenue && $c['academy'] ? '1' : '',
+            'academy_directions' => $showVenue && $c['academy'] && $site['directions'] ? '1' : '',
+            'show_online'   => $mode !== 1 ? '1' : '',
+            'meet_url'      => $e($c['meet']),
+            'meet_intro'    => $mode === 3 ? 'If you are joining online, your class is on Google Meet.' : 'Your class is on Google Meet.',
+            'enquiry_email' => $e($site['enquiry']),
+            'enquiry_phone' => $e($site['phone']),
+            'team_name'     => $e($site['team']),
+            'team_phone'    => $e($site['phone']),
+            'login_url'     => $e($site['url'] . '/learnerlogin'),
+            'site_url'      => $e($site['url']),
+            'show_app'      => ($app['ios'] !== '' || $app['android'] !== '') ? '1' : '',
+            'app_name'      => $e($app['name']),
+            'ios_url'       => $e($app['ios']),
+            'android_url'   => $e($app['android']),
+            'support_mailto' => $e($mailto),
+        );
     }
 
     // ── Ledger + sending ─────────────────────────────────────────────────────
@@ -452,18 +455,21 @@ class MMD_RoleManager_Model_ClassLearnerMail
                 'learner_email = ?' => $email, 'purpose = ?' => $purpose));
     }
 
-    /** Sent only from sales@tertiarycourses.com.sg (the site Gmail account); refuses any other sender. */
+    /** Sent only from the site's own Gmail account (see site()); refuses any other sender. */
     protected function _send($to, $subject, $html, array $cc, array $bcc)
     {
+        $site  = $this->site();
         $gmail = Mage::helper('mmd_email/gmail');
-        if (!$gmail->isConfigured()) {
+        if (!$site || !$gmail->isConfigured()) {
             throw new Exception('Gmail sending is not configured.');
         }
-        $config = $gmail->getConfig();
-        if (strtolower($config['user']) !== self::FROM_EMAIL) {
-            throw new Exception('The site Gmail account is ' . $config['user'] . ', not ' . self::FROM_EMAIL . '.');
+        $user = strtolower((string) $gmail->getConfig()['user']);
+        $want = $site['sender'];
+        $ok   = $want[0] === '@' ? substr($user, -strlen($want)) === $want : $user === $want;
+        if (!$ok) {
+            throw new Exception('The site Gmail account is ' . $user . ', not ' . ($want[0] === '@' ? 'a *' . $want . ' mailbox' : $want) . '.');
         }
-        $gmail->send($to, $subject, $html, self::FROM_NAME, $cc, '', $bcc);
+        $gmail->send($to, $subject, $html, $site['from_name'], $cc, '', $bcc);
     }
 
     // ── Formatting ───────────────────────────────────────────────────────────

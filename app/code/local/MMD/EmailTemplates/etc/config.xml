@@ -1,5 +1,73 @@
 <?xml version="1.0"?>
+<!--
+    System > Email Templates additions (2026-12-13):
+      - a CC list per template (core_email_template.cc_emails, migration 1998), shown
+        as a field on the edit page and a column on the grid, added to every email sent
+        with that template (both send paths: SMTPPro and core);
+      - Send Test Email on the edit page (controller override, same ACL as the page);
+      - the non-WSQ class email templates as locale-file defaults
+        (MMD_RoleManager_Model_ClassLearnerMail).
+-->
 <config>
-    <modules><MMD_EmailTemplates><version>1.0.0</version></MMD_EmailTemplates></modules>
-    <global><helpers><mmd_emailtemplates><class>MMD_EmailTemplates_Helper</class></mmd_emailtemplates></helpers></global>
+    <modules><MMD_EmailTemplates><version>1.1.0</version></MMD_EmailTemplates></modules>
+    <global>
+        <helpers><mmd_emailtemplates><class>MMD_EmailTemplates_Helper</class></mmd_emailtemplates></helpers>
+        <models><mmd_emailtemplates><class>MMD_EmailTemplates_Model</class></mmd_emailtemplates></models>
+        <blocks>
+            <mmd_emailtemplates><class>MMD_EmailTemplates_Block</class></mmd_emailtemplates>
+            <adminhtml>
+                <rewrite>
+                    <system_email_template_edit>MMD_EmailTemplates_Block_Adminhtml_Template_Edit</system_email_template_edit>
+                    <system_email_template_edit_form>MMD_EmailTemplates_Block_Adminhtml_Template_Form</system_email_template_edit_form>
+                    <system_email_template_grid>MMD_EmailTemplates_Block_Adminhtml_Template_Grid</system_email_template_grid>
+                </rewrite>
+            </adminhtml>
+        </blocks>
+        <template>
+            <email>
+                <mmd_class_final_confirmation translate="label" module="mmd_emailtemplates">
+                    <label>Non-WSQ Final Class Confirmation (7 days before)</label>
+                    <file>mmd/class_final_confirmation.html</file>
+                    <type>html</type>
+                </mmd_class_final_confirmation>
+                <mmd_class_lms_welcome translate="label" module="mmd_emailtemplates">
+                    <label>Non-WSQ Welcome to LMS (3 days before)</label>
+                    <file>mmd/class_lms_welcome.html</file>
+                    <type>html</type>
+                </mmd_class_lms_welcome>
+            </email>
+        </template>
+        <events>
+            <aschroder_smtppro_template_before_send>
+                <observers>
+                    <mmd_emailtemplates_cc><type>singleton</type><class>mmd_emailtemplates/observer</class><method>applyCc</method></mmd_emailtemplates_cc>
+                </observers>
+            </aschroder_smtppro_template_before_send>
+            <email_template_send_before>
+                <observers>
+                    <mmd_emailtemplates_cc><type>singleton</type><class>mmd_emailtemplates/observer</class><method>applyCc</method></mmd_emailtemplates_cc>
+                </observers>
+            </email_template_send_before>
+        </events>
+    </global>
+    <adminhtml>
+        <events>
+            <model_save_before>
+                <observers>
+                    <mmd_emailtemplates_cc_save><type>singleton</type><class>mmd_emailtemplates/observer</class><method>saveCc</method></mmd_emailtemplates_cc_save>
+                </observers>
+            </model_save_before>
+        </events>
+    </adminhtml>
+    <admin>
+        <routers>
+            <adminhtml>
+                <args>
+                    <modules>
+                        <mmd_emailtemplates before="Mage_Adminhtml">MMD_EmailTemplates_Adminhtml</mmd_emailtemplates>
+                    </modules>
+                </args>
+            </adminhtml>
+        </routers>
+    </admin>
 </config>

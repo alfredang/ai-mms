@@ -1,8 +1,9 @@
 # Non-WSQ class emails to learners
 
-`MMD_RoleManager_Model_ClassLearnerMail`, cron `mmd_rolemanager_class_learner_mail`, daily 10:00 SGT
-(Magento cron runs in store time). SG production only: the job does nothing on MY/GH and never mails
-learners from a localhost copy of the SG database. Kill switch: `mmd/class_learner_mail/enabled = 0`.
+`MMD_RoleManager_Model_ClassLearnerMail`, cron `mmd_rolemanager_class_learner_mail`, daily 10:00 store
+time (Magento cron runs in store time: SGT on SG and MY, GMT on GH). Runs on SG, MY and GH since
+13 Dec 2026, each site for its own classes, and only on the site's own live domain: it never mails
+learners from a localhost copy of a database. Kill switch: `mmd/class_learner_mail/enabled = 0`.
 
 ## Which classes
 
@@ -17,17 +18,31 @@ Non-WSQ classes (course SKU `C` + digit) that are **CONFIRMED**:
 | Email | When | Content |
 |---|---|---|
 | Final Class Confirmation: `<course>` on `<date>` | class starts 1 to 7 days ahead | the WSQ confirmation layout without SWDA funding, TRAQOM and SkillsFuture Credit: class card, venue (academy MRT / parking / entry) or Google Meet, course materials, course fee, what to bring |
-| Welcome to TIA LMS - `<course>` | class starts 1 to 3 days ahead | sign in by OTP, self-register with the Class No, TC LMS SG app |
+| Welcome to TIA LMS - `<course>` (TC LMS on MY/GH) | class starts 1 to 3 days ahead | sign in by OTP, self-register with the Class No, the site's TC LMS app |
 
-One email per class per email type (user rule 13 December 2026): from `sales@tertiarycourses.com.sg`
-("Tertiary Infotech Academy"; the job refuses to send if the site Gmail account is anything else), to
-`support@tertiaryinfotech.com`, cc `danny@tertiaryinfotech.com`, every learner in Bcc.
+Subject and body are editable on **System > Email Templates**: "Non-WSQ Final Class Confirmation (7
+days before)" and "Non-WSQ Welcome to LMS (3 days before)" (migration 1998). Site values (brand, LMS
+name, login page, app links, phone, enquiry email, sign-off) are template variables filled by
+`ClassLearnerMail::site()` / `variables()`; the locale files `app/locale/en_US/template/email/mmd/class_*.html`
+are the fallback when a row is missing. Use **Send Test Email** on the template page to try an edit
+with the next class's data.
+
+| Site | From (site Gmail account; refuses any other) | Brand / LMS | Phone, enquiry email |
+|---|---|---|---|
+| SG | `sales@tertiarycourses.com.sg` | Tertiary Infotech Academy / TIA LMS | 6100 0613, enquiry@tertiaryinfotech.com |
+| MY | `sales@tertiarycourses.com.my` | Tertiary Courses Malaysia / TC LMS | store phone, store sales email |
+| GH | the site's `@tertiarycourses.com.gh` mailbox | Tertiary Courses Ghana / TC LMS | store phone, store sales email |
+
+One email per class per email type (user rule 13 December 2026): to `support@tertiaryinfotech.com`,
+cc the template's **CC** field (seeded `danny@tertiaryinfotech.com`), every learner in Bcc. The
+Woodlands MRT / parking / entry lines are SG only.
 `mmd_class_learner_mail` records each email per learner per class start date: it goes once, a learner
 registered later or a class confirmed late is caught up at the next run in a new email Bcc'd to them,
 a rescheduled class gets fresh emails, and a failed email is retried at the next two runs.
 
 ## Learners from Google Calendar
 
+Sites with the calendar sync off (`mmd/gcal_sync/enabled = 0`, MY today) skip this step.
 Before sending, the job reads the guests of each class's calendar events (`course_runs.gcal_event_id`
 and `mmd_calendar_event_link`, site calendar) for every non-cancelled C-class in the 7-day window.
 A guest who is not on the roster is registered on the site through `MMD_RoleManager_Helper_Enrol`
@@ -47,7 +62,7 @@ place of a name made from the email by the calendar import, and the phone on the
 
     php scripts/maintenance/class-learner-mail.php --dry-run [--run=RUN_ID] [--today=YYYY-MM-DD]
     php scripts/maintenance/class-learner-mail.php --preview-to=you@example.com [--run=RUN_ID]
-    php scripts/maintenance/class-learner-mail.php --send            # SG prod, as www-data
+    php scripts/maintenance/class-learner-mail.php --send            # on the live site, as www-data
 
 `--dry-run` changes nothing. `--preview-to` sends the selected classes' emails to one address with a
 `[PREVIEW]` subject, registers nobody and records nothing. Log: `var/log/class-learner-mail.log`.

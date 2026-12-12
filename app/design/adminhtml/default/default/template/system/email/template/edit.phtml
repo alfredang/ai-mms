@@ -37,6 +37,7 @@
                 <?php echo $this->getToHtmlButtonHtml(); ?>
                 <?php endif ?>
                 <?php echo $this->getPreviewButtonHtml(); ?>
+                <?php if (method_exists($this, 'getTestButtonHtml')): echo $this->getTestButtonHtml(); endif; ?>
                 <?php echo $this->getSaveButtonHtml(); ?>
     </p>
 </div>
@@ -108,6 +109,27 @@
         <?php echo $this->getFormHtml() ?>
     </fieldset>
 </form>
+<?php if (method_exists($this, 'getSendTestUrl')): ?>
+<style>
+    .et-test-card { margin: 14px 0 0; padding: 14px 18px; background: var(--d3, #111827); border: 1px solid var(--b1, #1f2937); border-radius: 10px; }
+    .et-test-card h3 { margin: 0 0 6px !important; }
+    .et-test-note { margin: 0 0 10px; font-size: 12px; color: var(--t4, #94a3b8); }
+    .et-test-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .et-test-row .input-text { width: 320px; max-width: 100%; }
+    .et-test-status { margin: 8px 0 0; font-size: 12px; min-height: 16px; color: var(--t4, #94a3b8); }
+    .et-test-status.is-ok { color: var(--green, #3df5a8); }
+    .et-test-status.is-err { color: var(--red, #ff3b5c); }
+</style>
+<div id="et-test-card" class="et-test-card" style="display:none">
+    <h3><?php echo $this->__('Send Test Email') ?></h3>
+    <p class="et-test-note"><?php echo $this->__('Sends the template as it is in the editor now, saved or not, with sample data and "[TEST]" in the subject. It goes to this address only; the CC list is not copied.') ?></p>
+    <div class="et-test-row">
+        <input type="email" id="et-test-to" class="input-text" value="<?php echo $this->escapeHtml($this->getTestRecipient()) ?>" aria-label="<?php echo $this->__('Send the test to') ?>" />
+        <button type="button" id="et-test-send" class="mm-btn mm-btn-primary" onclick="templateControl.sendTest();"><?php echo $this->__('Send') ?></button>
+    </div>
+    <div id="et-test-status" class="et-test-status" role="status" aria-live="polite"></div>
+</div>
+<?php endif ?>
 <form action="<?php echo $this->getPreviewUrl() ?>" method="post" id="email_template_preview_form" target="_blank">
     <?php echo $this->getBlockHtml('formkey')?>
     <div class="no-display">
@@ -177,6 +199,47 @@
             }
 
             templatePreviewForm.submit();
+            return false;
+        },
+
+        openTest: function() {
+            var card = $('et-test-card');
+            if (!card) { return false; }
+            card.show();
+            card.scrollIntoView({behavior: 'smooth', block: 'center'});
+            $('et-test-to').focus();
+            return false;
+        },
+
+        sendTest: function() {
+            var to = $('et-test-to').value.trim(), status = $('et-test-status'), btn = $('et-test-send');
+            var text = (typeof tinyMCE == 'undefined' || !tinyMCE.getInstanceById('template_text'))
+                ? $('template_text').value : tinyMCE.getInstanceById('template_text').getHTML();
+            status.className = 'et-test-status';
+            if (!to) { status.addClassName('is-err'); status.update('<?php echo Mage::helper('core')->jsQuoteEscape($this->__('Enter an email address.')) ?>'); return false; }
+            btn.disabled = true;
+            status.update('<?php echo Mage::helper('core')->jsQuoteEscape($this->__('Sending...')) ?>');
+            new Ajax.Request('<?php echo method_exists($this, 'getSendTestUrl') ? $this->getSendTestUrl() : '' ?>', {
+                method: 'post',
+                loaderArea: false,
+                parameters: {
+                    form_key: FORM_KEY,
+                    id: '<?php echo (int) $this->getEmailTemplate()->getId() ?>',
+                    to: to,
+                    template_code: $('template_code') ? $('template_code').value : '',
+                    template_subject: $('template_subject') ? $('template_subject').value : '',
+                    template_text: text,
+                    template_styles: $('template_styles') ? $('template_styles').value : '',
+                    type: this.typeChange ? 1 : <?php echo $this->isTextType() ? 1 : 2 ?>
+                },
+                onComplete: function(transport) {
+                    btn.disabled = false;
+                    var res = {};
+                    try { res = transport.responseText.evalJSON(true); } catch (e) { res = {ok: false, message: 'Unexpected response (' + transport.status + ').'}; }
+                    status.addClassName(res.ok ? 'is-ok' : 'is-err');
+                    status.update((res.message || '').escapeHTML());
+                }
+            });
             return false;
         },
 

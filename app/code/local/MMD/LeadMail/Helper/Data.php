@@ -8,7 +8,9 @@
  */
 class MMD_LeadMail_Helper_Data extends Mage_Core_Helper_Abstract
 {
-    const TEMPLATE_CODE = 'MMD Lead Notification';
+    const TEMPLATE_CODE = 'Lead Notification to Sales Team';
+    /** Name before migration 1998 renamed it (a site that has not applied 1998 yet). */
+    const TEMPLATE_CODE_OLD = 'MMD Lead Notification';
 
     /**
      * @param string $leadType  e.g. "Trainer Application", "Franchise Enquiry"
@@ -31,7 +33,8 @@ class MMD_LeadMail_Helper_Data extends Mage_Core_Helper_Abstract
                     . nl2br($this->escapeHtml($value)) . '</td></tr>';
             }
 
-            $id = Mage::getModel('core/email_template')->loadByCode(self::TEMPLATE_CODE)->getId();
+            $id = Mage::getModel('core/email_template')->loadByCode(self::TEMPLATE_CODE)->getId()
+                ?: Mage::getModel('core/email_template')->loadByCode(self::TEMPLATE_CODE_OLD)->getId();
             if (!$id) {
                 Mage::log('MMD_LeadMail: template "' . self::TEMPLATE_CODE . '" not found', null, 'mmd_leadmail.log');
                 return false;

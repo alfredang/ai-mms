@@ -214,11 +214,11 @@
                 <schedule><cron_expr>*/15 * * * *</cron_expr></schedule>
                 <run><model>mmd_rolemanager/cron_googleCalendarSync::run</model></run>
             </mmd_rolemanager_gcal_sync>
-            <!-- Non-WSQ class emails to learners — daily 10:00 SGT (store time).
+            <!-- Non-WSQ class emails to learners — daily 10:00 store time, SG/MY/GH.
                  Confirmed C-prefix classes: Final Class Confirmation 7 days ahead,
-                 Welcome to TIA LMS 3 days ahead; one email per class from sales@,
-                 to support@, cc danny@, learners in bcc; registers
-                 Google Calendar guests first. SG production only. Kill switch:
+                 Welcome to LMS 3 days ahead; one email per class from the site's Gmail
+                 account, to support@, cc the template's CC list, learners in bcc;
+                 registers Google Calendar guests first. Live domains only. Kill switch:
                  mmd/class_learner_mail/enabled = 0. See docs/class-learner-emails.md. -->
             <mmd_rolemanager_class_learner_mail>
                 <schedule><cron_expr>0 10 * * *</cron_expr></schedule>

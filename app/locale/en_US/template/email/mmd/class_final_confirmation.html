@@ -1,0 +1,76 @@
+<!--@subject Final Class Confirmation: {{var course_name}} on {{var start}} @-->
+<!--@vars
+{"var course":"Course title",
+"var course_name":"Course title (plain text, for the subject)",
+"var code":"Course code",
+"var class_id":"Class No",
+"var start":"First class date",
+"var dates":"Class dates",
+"var time":"Class time",
+"var mode_label":"Class mode",
+"var brand":"Academy name",
+"var lms_name":"LMS name",
+"var show_venue":"Physical or hybrid class with a venue",
+"var venue":"Venue address",
+"var maps_url":"Google Maps link to the venue",
+"var venue_is_academy":"The venue is the academy",
+"var academy_directions":"Show the Woodlands directions (SG academy only)",
+"var show_online":"Virtual or hybrid class",
+"var meet_url":"Google Meet link",
+"var meet_intro":"Sentence before the Google Meet button",
+"var enquiry_email":"Enquiry email",
+"var enquiry_phone":"Enquiry phone",
+"var team_name":"Sign-off"}
+@-->
+<div style="margin:0;padding:0;background:#F3F5F8;font-family:Arial,Helvetica,sans-serif;color:#1F2937;">
+<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background:#F3F5F8;"><tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="max-width:600px;background:#FFFFFF;border:1px solid #E3E8EF;border-radius:10px;">
+<tr><td style="padding:28px 28px 6px;font-size:14px;line-height:22px;">
+<p style="margin:0 0 14px;">Dear Learner,</p>
+<p style="margin:0 0 18px;">Welcome to {{var brand}}! This is your final confirmation for <strong>{{var course}}</strong>, which starts on <strong>{{var start}}</strong>. We look forward to seeing you in class.</p>
+<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background:#F7F9FC;border:1px solid #E3E8EF;border-radius:8px;"><tr><td style="padding:14px 18px;font-size:14px;line-height:22px;">
+<p style="margin:0 0 6px;font-size:12px;font-weight:bold;letter-spacing:.5px;color:#6B7280;text-transform:uppercase;">Your class</p>
+<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="font-size:14px;line-height:22px;">
+<tr><td style="padding:0 16px 0 0;white-space:nowrap;color:#6B7280;vertical-align:top;">Course</td><td><strong>{{var course}}</strong></td></tr>
+<tr><td style="padding:0 16px 0 0;white-space:nowrap;color:#6B7280;vertical-align:top;">Course Code</td><td>{{var code}}</td></tr>
+<tr><td style="padding:0 16px 0 0;white-space:nowrap;color:#6B7280;vertical-align:top;">Class No</td><td><strong>{{var class_id}}</strong></td></tr>
+<tr><td style="padding:0 16px 0 0;white-space:nowrap;color:#6B7280;vertical-align:top;">Date</td><td>{{var dates}}</td></tr>
+{{depend time}}<tr><td style="padding:0 16px 0 0;white-space:nowrap;color:#6B7280;vertical-align:top;">Time</td><td>{{var time}}</td></tr>{{/depend}}
+<tr><td style="padding:0 16px 0 0;white-space:nowrap;color:#6B7280;vertical-align:top;">Class</td><td>{{var mode_label}}</td></tr>
+</table>
+</td></tr></table>
+{{depend show_venue}}
+<h2 style="margin:26px 0 6px;font-size:16px;line-height:22px;color:#0B4F9C;">Venue</h2>
+{{if venue_is_academy}}<p style="margin:0;font-weight:bold;">{{var brand}}</p>{{/if}}
+<p style="margin:0 0 6px;">{{var venue}}</p>
+<p style="margin:0 0 10px;"><a href="{{var maps_url}}" style="color:#0B4F9C;font-weight:bold;text-decoration:none;">View on Google Maps</a></p>
+{{if academy_directions}}<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="font-size:14px;line-height:24px;margin:0 0 10px;">
+<tr><td style="padding:0 16px 0 0;white-space:nowrap;color:#6B7280;vertical-align:top;">MRT</td><td>3-minute walk from Woodlands MRT (NS9), Exit 2</td></tr>
+<tr><td style="padding:0 16px 0 0;white-space:nowrap;color:#6B7280;vertical-align:top;">Parking</td><td>Woods Square: car $1.20/hour, motorcycle $0.80/hour</td></tr>
+<tr><td style="padding:0 16px 0 0;white-space:nowrap;color:#6B7280;vertical-align:top;">Entry</td><td>Get an entry pass from the lobby reception on Level 1</td></tr>
+</table>
+<p style="margin:0;">For corporate on-site training, the class is held at your company&rsquo;s premises as arranged.</p>{{/if}}
+{{/depend}}
+{{depend show_online}}
+<h2 style="margin:26px 0 6px;font-size:16px;line-height:22px;color:#0B4F9C;">Join the class online</h2>
+{{if meet_url}}<p style="margin:0 0 14px;">{{var meet_intro}} Join a few minutes before the class starts.</p>
+<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr><td align="center" bgcolor="#0B4F9C" style="border-radius:6px;"><a href="{{var meet_url}}" style="display:inline-block;padding:12px 26px;font-size:15px;font-weight:bold;color:#FFFFFF;text-decoration:none;border-radius:6px;">Join Google Meet</a></td></tr></table>
+<p style="margin:8px 0 0;font-size:13px;color:#4B5563;">or go to <a href="{{var meet_url}}" style="color:#0B4F9C;">{{var meet_url}}</a></p>{{else}}<p style="margin:0;">We will email you the link to join the class online before the class starts.</p>{{/if}}
+{{/depend}}
+<h2 style="margin:26px 0 6px;font-size:16px;line-height:22px;color:#0B4F9C;">Course materials</h2>
+<p style="margin:0;">Before the class starts, you will receive another email, <strong>Welcome to {{var lms_name}}</strong>, on how to sign in to {{var lms_name}} to access your course materials.</p>
+<h2 style="margin:26px 0 6px;font-size:16px;line-height:22px;color:#0B4F9C;">Course fee</h2>
+<p style="margin:0;">All learners must <strong>pay the course fee before the class starts</strong>.</p>
+<h2 style="margin:26px 0 6px;font-size:16px;line-height:22px;color:#0B4F9C;">What to bring</h2>
+<p style="margin:0;">Your own laptop, and your phone to check in to class.</p>
+</td></tr>
+<tr><td style="padding:22px 28px 26px;font-size:14px;line-height:22px;">
+<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background:#FFF8E6;border:1px solid #F5D98B;border-radius:8px;"><tr><td style="padding:14px 18px;font-size:14px;line-height:22px;">
+<p style="margin:0 0 4px;font-weight:bold;">Cannot attend or have a question?</p>
+<p style="margin:0;">Please let us know before the class starts: email <a href="mailto:{{var enquiry_email}}" style="color:#0B4F9C;font-weight:bold;">{{var enquiry_email}}</a>{{if enquiry_phone}} or call <strong>{{var enquiry_phone}}</strong>{{/if}}.</p>
+</td></tr></table>
+<p style="margin:20px 0 14px;">Thank you for choosing us as your learning partner.</p>
+<p style="margin:0;">Best regards,<br>{{var team_name}}</p>
+</td></tr></table>
+</td></tr></table>
+</div>
