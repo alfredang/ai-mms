@@ -216,7 +216,8 @@
             </mmd_rolemanager_gcal_sync>
             <!-- Non-WSQ class emails to learners — daily 10:00 SGT (store time).
                  Confirmed C-prefix classes: Final Class Confirmation 7 days ahead,
-                 Welcome to TIA LMS 3 days ahead, cc danny@ + angch@; registers
+                 Welcome to TIA LMS 3 days ahead; one email per class from sales@,
+                 to support@, cc danny@, learners in bcc; registers
                  Google Calendar guests first. SG production only. Kill switch:
                  mmd/class_learner_mail/enabled = 0. See docs/class-learner-emails.md. -->
             <mmd_rolemanager_class_learner_mail>

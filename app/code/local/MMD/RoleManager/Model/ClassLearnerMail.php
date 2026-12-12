@@ -7,9 +7,11 @@
  * least one learner is registered):
  *   - Final Class Confirmation  when the class starts within 7 days
  *   - Welcome to TIA LMS        when the class starts within 3 days
- * One email per learner, cc danny@ + angch@. Each learner gets each email once
- * per class start date (mmd_class_learner_mail); a learner who registers later,
- * or a class confirmed late, is caught up at the next 10:00 run.
+ * One email per class per email (user rule 2026-12-13): From sales@tertiarycourses.com.sg,
+ * To support@tertiaryinfotech.com, Cc danny@tertiaryinfotech.com, every learner
+ * in Bcc. Each learner gets each email once per class start date
+ * (mmd_class_learner_mail); a learner who registers later, or a class confirmed
+ * late, is caught up at the next 10:00 run in a new email Bcc'd to them only.
  *
  * Before sending, guests on the class's Google Calendar events who are not yet
  * registered are registered on the site (learner account + class roster through
@@ -29,10 +31,12 @@ class MMD_RoleManager_Model_ClassLearnerMail
     const WELCOME_DAYS  = 3;
     const MAX_ATTEMPTS  = 3;
     const FROM_NAME     = 'Tertiary Infotech Academy';
+    const FROM_EMAIL    = 'sales@tertiarycourses.com.sg';
+    const TO_EMAIL      = 'support@tertiaryinfotech.com';
     const PURPOSE_FINAL   = 'final_confirmation';
     const PURPOSE_WELCOME = 'lms_welcome';
 
-    protected $_cc = array('danny@tertiaryinfotech.com', 'angch@tertiaryinfotech.com');
+    protected $_cc = array('danny@tertiaryinfotech.com');
     protected $_report = array();
 
     /** Cron entry point. */
@@ -99,29 +103,35 @@ class MMD_RoleManager_Model_ClassLearnerMail
             foreach ($purposes as $purpose) {
                 $mail = $purpose === self::PURPOSE_FINAL ? $this->finalConfirmation($ctx) : $this->welcomeLms($ctx);
                 if ($preview !== '') {
-                    $this->_send($preview, '[PREVIEW] ' . $mail['subject'], $mail['html'], array());
+                    $this->_send($preview, '[PREVIEW] ' . $mail['subject'], $mail['html'], array(), array());
                     $this->_note(sprintf('%s %s: preview "%s" sent to %s', $run['class_id'], $purpose, $mail['subject'], $preview));
                     continue;
                 }
+                $pending = array();
                 foreach ($roster as $email) {
-                    if ($dryRun) {
-                        if (!$this->_alreadySent($run, $email, $purpose)) {
-                            $this->_note(sprintf('%s %s: would send to %s', $run['class_id'], $purpose, $this->_mask($email)));
-                        }
-                        continue;
+                    if ($dryRun ? !$this->_alreadySent($run, $email, $purpose) : $this->_claim($run, $email, $purpose)) {
+                        $pending[] = $email;
                     }
-                    if (!$this->_claim($run, $email, $purpose)) {
-                        continue;
-                    }
-                    try {
-                        $this->_send($email, $mail['subject'], $mail['html'], array_values(array_diff($this->_cc, array($email))));
-                        $this->_finish($run, $email, $purpose, 'sent', null);
-                        $sent++;
-                    } catch (Exception $e) {
-                        $this->_finish($run, $email, $purpose, 'failed', $e->getMessage());
-                        Mage::log($run['class_id'] . ' ' . $purpose . ' ' . $email . ': ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
-                        $failed++;
-                    }
+                }
+                if (!$pending) {
+                    continue;
+                }
+                $line = sprintf('%s %s: to %s, cc %s, bcc %d learner(s) %s', $run['class_id'], $purpose, self::TO_EMAIL,
+                    implode(', ', $this->_cc), count($pending), implode(' ', array_map(function ($e) { return $this->_mask($e); }, $pending)));
+                if ($dryRun) {
+                    $this->_note('would send ' . $line);
+                    continue;
+                }
+                try {
+                    $this->_send(self::TO_EMAIL, $mail['subject'], $mail['html'], $this->_cc, $pending);
+                    foreach ($pending as $email) $this->_finish($run, $email, $purpose, 'sent', null);
+                    $this->_note('sent ' . $line);
+                    $sent++;
+                } catch (Exception $e) {
+                    foreach ($pending as $email) $this->_finish($run, $email, $purpose, 'failed', $e->getMessage());
+                    $this->_note('FAILED ' . $line . ': ' . $e->getMessage());
+                    Mage::log($run['class_id'] . ' ' . $purpose . ': ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
+                    $failed++;
                 }
             }
         }
@@ -442,13 +452,18 @@ class MMD_RoleManager_Model_ClassLearnerMail
                 'learner_email = ?' => $email, 'purpose = ?' => $purpose));
     }
 
-    protected function _send($to, $subject, $html, array $cc)
+    /** Sent only from sales@tertiarycourses.com.sg (the site Gmail account); refuses any other sender. */
+    protected function _send($to, $subject, $html, array $cc, array $bcc)
     {
         $gmail = Mage::helper('mmd_email/gmail');
         if (!$gmail->isConfigured()) {
             throw new Exception('Gmail sending is not configured.');
         }
-        $gmail->send($to, $subject, $html, self::FROM_NAME, $cc);
+        $config = $gmail->getConfig();
+        if (strtolower($config['user']) !== self::FROM_EMAIL) {
+            throw new Exception('The site Gmail account is ' . $config['user'] . ', not ' . self::FROM_EMAIL . '.');
+        }
+        $gmail->send($to, $subject, $html, self::FROM_NAME, $cc, '', $bcc);
     }
 
     // ── Formatting ───────────────────────────────────────────────────────────

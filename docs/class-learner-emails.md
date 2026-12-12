@@ -19,11 +19,12 @@ Non-WSQ classes (course SKU `C` + digit) that are **CONFIRMED**:
 | Final Class Confirmation: `<course>` on `<date>` | class starts 1 to 7 days ahead | the WSQ confirmation layout without SWDA funding, TRAQOM and SkillsFuture Credit: class card, venue (academy MRT / parking / entry) or Google Meet, course materials, course fee, what to bring |
 | Welcome to TIA LMS - `<course>` | class starts 1 to 3 days ahead | sign in by OTP, self-register with the Class No, TC LMS SG app |
 
-One email per learner, cc `danny@tertiaryinfotech.com` and `angch@tertiaryinfotech.com`, sent from the
-site Gmail account as "Tertiary Infotech Academy". `mmd_class_learner_mail` records each email per
-learner per class start date: it goes once, a learner registered later or a class confirmed late is
-caught up at the next run, a rescheduled class gets fresh emails, and a failed email is retried at the
-next two runs.
+One email per class per email type (user rule 13 December 2026): from `sales@tertiarycourses.com.sg`
+("Tertiary Infotech Academy"; the job refuses to send if the site Gmail account is anything else), to
+`support@tertiaryinfotech.com`, cc `danny@tertiaryinfotech.com`, every learner in Bcc.
+`mmd_class_learner_mail` records each email per learner per class start date: it goes once, a learner
+registered later or a class confirmed late is caught up at the next run in a new email Bcc'd to them,
+a rescheduled class gets fresh emails, and a failed email is retried at the next two runs.
 
 ## Learners from Google Calendar
 
@@ -55,4 +56,5 @@ place of a name made from the email by the calendar import, and the phone on the
 
 lms-tms can also mail MMS C-classes: its start-day courseware email (`runMmsCourseware`, when
 `training_provider.mms_courseware_enabled` is on) and its course confirmation jobs for C-code runs it
-holds. Keep only one sender per email, or learners get two.
+holds. Owner decision (12 Dec 2026): ai-mms is the only sender of these emails for C-classes, so
+keep those lms-tms emails off for C-classes, or learners get two.
