@@ -9,7 +9,7 @@
  *   php -d memory_limit=2G scripts/maintenance/rebuild-schedule-templates.php [--end=YYYY-MM-DD]           dry run
  *   php -d memory_limit=2G scripts/maintenance/rebuild-schedule-templates.php [--end=YYYY-MM-DD] --apply   write
  * Back up every catalog_product_option* / custom_options_* table first.
- * First used 2026-12-12 (all 75 A-E templates to 2027-06-30).
+ * First used 2026-12-12 (all 75 A-E templates to 2027-06-30); same day-rule on MY and GH.
  */
 if (PHP_SAPI !== 'cli') { exit(1); }
 ob_start();
@@ -20,7 +20,8 @@ Mage::register('isSecureArea', true);
 if (session_status() === PHP_SESSION_NONE) { @session_start(); }
 
 $APPLY = in_array('--apply', $argv, true);
-$START = date('Y-m-d', strtotime('tomorrow'));   // today's classes are already running
+$today = Mage::getModel('core/date')->date('Y-m-d');           // the site's own date (PHP runs in UTC)
+$START = date('Y-m-d', strtotime($today . ' +1 day'));        // today's classes are already running
 $END   = '2027-06-30';
 foreach ($argv as $a) { if (preg_match('/^--end=(\d{4}-\d{2}-\d{2})$/', $a, $m)) $END = $m[1]; }
 $out   = array();
@@ -29,12 +30,18 @@ $log   = function ($s) use (&$out) { $out[] = $s; };
 $res   = Mage::getSingleton('core/resource');
 $db    = $res->getConnection('core_write');
 $gen   = Mage::getModel('mmd/schedule_generator');
+// Malaysia words evening runs "... Evening (Wed/Thu, 2 evenings)" (MyLocaliser); match its labels there.
+$loc   = Mage::app()->getDefaultStoreView()->getCode() === 'malaysia' ? new MMD_RoleManager_Model_Sync_MyLocaliser() : null;
+$genFor = function ($code) use ($gen, $loc, &$START, &$END) {
+    $rows = $gen->generateForCode($code, $START, $END);
+    if ($loc) { foreach ($rows as &$e) { $e['title'] = $loc->eveningLabel($e['title']); } unset($e); }
+    return $rows;
+};
 $tv    = $res->getTableName('catalog_product_option_type_value');
 $tt    = $res->getTableName('catalog_product_option_type_title');
 $po    = $res->getTableName('catalog_product_option');
 $pot   = $res->getTableName('catalog_product_option_title');
 $rel   = $res->getTableName('custom_options_relation');
-$today = date('Y-m-d');
 $log("mode=" . ($APPLY ? 'APPLY' : 'DRY') . " range=$START..$END");
 
 /* ---- 1. scope: (SG) WSQ-X00 / X00 templates with a known slot code ---- */
@@ -109,7 +116,7 @@ foreach ($scope as $gid => $code) {
     $oldByTitle = array();
     foreach ((array) $opts[$cdOid]['values'] as $k => $v) $oldByTitle[trim($v['title'])] = $v;
     $newVals = array(); $titleIgi = array(); $reused = 0; $added = 0; $sort = 0;
-    foreach ($gen->generateForCode($code, $START, $END) as $e) {
+    foreach ($genFor($code) as $e) {
         $isEve = stripos($e['title'], 'Evening') !== false;
         if (isset($oldByTitle[$e['title']])) {
             $v = $oldByTitle[$e['title']]; $reused++;
@@ -268,7 +275,7 @@ $svc = new MMD_RoleManager_Model_CourseRunEnrolmentService();
 foreach ($scope as $gid => $code) {
     $members = array_map('intval', $db->fetchCol("SELECT DISTINCT product_id FROM {$rel} WHERE group_id = ?", array($gid)));
     if (!$members) continue;
-    $want = array(); foreach ($gen->generateForCode($code, $START, $END) as $e) $want[$e['title']] = 1;
+    $want = array(); foreach ($genFor($code) as $e) $want[$e['title']] = 1;
     foreach ($members as $pid) {
         $cdOpts = $db->fetchCol("SELECT o.option_id FROM {$po} o JOIN {$pot} ot ON ot.option_id=o.option_id AND ot.store_id=0 WHERE o.product_id=? AND LOWER(TRIM(ot.title))='course date'", array($pid));
         if (count($cdOpts) !== 1) { $bad['cd_options']++; if ($APPLY) $log("VERIFY pid $pid: " . count($cdOpts) . " Course Date options"); continue; }
