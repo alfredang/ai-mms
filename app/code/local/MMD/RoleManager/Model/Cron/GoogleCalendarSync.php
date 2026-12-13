@@ -15,16 +15,17 @@
  *  1. Look for an existing event that day whose title contains the course
  *     title or the class id (ops' own "[VIRTUAL] <title>" events count) and
  *     adopt it — the event itself is never modified.
- *  2. Otherwise create one: title, venue or link, description, the trainer as
- *     attendee (they get the invite), daily recurrence for consecutive days.
+ *  2. Otherwise create one: title, venue or link, description, daily recurrence
+ *     for consecutive days. No attendees and no invite emails (2026-12-14): the
+ *     trainer gets the class emails instead of a calendar invite.
  *     A virtual class (mode != 1, same rule as the class page) with no link
  *     gets a Google Meet link generated on the event.
  *  3. A virtual class with no saved link takes the event's link (location URL
  *     or Meet) into course_runs.virtual_link, so the class page shows it.
  *
  * Co-host: the Calendar API cannot assign Meet co-hosts (that needs the Meet
- * API with a meetings.* scope, not delegated). The trainer is invited as an
- * attendee; co-host is granted from the Meet call itself.
+ * API with a meetings.* scope, not delegated); co-host is granted from the Meet
+ * call itself.
  *
  * Kill switch: mmd/gcal_sync/enabled = 0.
  */
@@ -261,16 +262,9 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
         if ($span > 1 && (!$n || $n === $span)) {
             $ev['recurrence'] = array('RRULE:FREQ=DAILY;COUNT=' . $span);
         }
-        if ((int) $r['trainer_user_id']) {
-            $email = (string) $read->fetchOne(
-                "SELECT email FROM " . $res->getTableName('admin_user') . " WHERE user_id = ?",
-                array((int) $r['trainer_user_id'])
-            );
-            if ($email !== '') {
-                $ev['attendees'] = array(array('email' => $email));
-            }
-        }
-        $qs = array('sendUpdates' => 'all');
+        // No attendees and no Google invite emails (user rule 2026-12-14): the trainer gets the class details in the
+        // 7-day confirmation and 3-day Welcome emails (ClassLearnerMail), not a calendar invite.
+        $qs = array('sendUpdates' => 'none');
         if ($virtual && $link === '') {
             $ev['conferenceData'] = array('createRequest' => array(
                 'requestId'             => $r['class_id'] . '-' . time(),

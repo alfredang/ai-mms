@@ -344,11 +344,13 @@ class MMD_Email_Helper_Gmail extends Mage_Core_Helper_Abstract
      * @param string $fromName
      * @param array  $cc
      * @param string $replyTo
+     * @param array  $bcc      Optional blind copies (Gmail delivers them and strips the header).
      * @return string Gmail message id
      * @throws Exception
      */
     public function sendWithAttachment($to, $subject, $bodyHtml, $attachBytes, $attachName,
-                                       $attachMime = 'application/pdf', $fromName = '', array $cc = array(), $replyTo = '')
+                                       $attachMime = 'application/pdf', $fromName = '', array $cc = array(), $replyTo = '',
+                                       array $bcc = array())
     {
         $c = $this->getConfig();
         $from = $fromName !== '' ? '"' . str_replace('"', '\"', $fromName) . '" <' . $c['user'] . '>'
@@ -365,6 +367,10 @@ class MMD_Email_Helper_Gmail extends Mage_Core_Helper_Abstract
         $cc = array_values(array_filter(array_map('trim', $cc)));
         if (!empty($cc)) {
             $headers[] = 'Cc: ' . implode(', ', $cc);
+        }
+        $bcc = array_values(array_filter(array_map('trim', $bcc)));
+        if (!empty($bcc)) {
+            $headers[] = 'Bcc: ' . implode(', ', $bcc);
         }
         if ($replyTo !== '') {
             $headers[] = 'Reply-To: ' . $replyTo;

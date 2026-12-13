@@ -7,7 +7,8 @@ learners from a localhost copy of a database. Kill switch: `mmd/class_learner_ma
 
 ## Which classes
 
-Non-WSQ classes (course SKU `C` + digit) that are **CONFIRMED**:
+Non-WSQ classes (course SKU `C` + digit) that are **CONFIRMED**, on SG, MY and GH. WSQ and other funded
+courses (TGS-) get their confirmation, welcome and certificate emails from ai-lms-tms, never from ai-mms:
 
 - a trainer is assigned (`trainer_user_id`, `trainer_option_id`, or the TMS handover trainer), and the
   class is not cancelled: `MMD_MobileApi_Helper_ClassDrive::isConfirmed`, the class page's rule;

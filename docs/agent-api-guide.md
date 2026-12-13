@@ -369,9 +369,10 @@ GET /courses/api_trainer_classes?course_sku=C817&date=2026-10-23&trainer_email=a
   `trainer.in_course_trainer_pool` is `false` (they aren't on that course's approved trainer list),
   then run `assign_trainer` (preview → confirm → commit) and re-run the lookup to confirm
   `assigned_to_trainer: true`.
-- `google_calendar_event: true` → the class already has a Google Calendar event. Assigning a
-  trainer does **not** add them to that existing invite, so tell them it will show in their MMS
-  trainer calendar and My Assigned Classes, but ops has to add them to the Google invite.
+- `google_calendar_event: true` → the class already has a Google Calendar event. Trainers are
+  not invited to class calendar events (no Google invite email); tell them the class shows in
+  their MMS trainer calendar and My Assigned Classes, and they get the 7-day confirmation and
+  3-day Welcome emails.
 
 `trainer_email` on its own lists that trainer's upcoming assigned classes. Without `date` you get
 every class ending today or later.

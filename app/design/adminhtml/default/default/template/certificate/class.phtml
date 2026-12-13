@@ -26,7 +26,6 @@ foreach ($learners as $l) {
     if (in_array($l['cert_status'], array('issued', 'sent'), true)) $sentTotal++;
     if (!empty($l['meets_attendance'])) $qualify++;
 }
-$unsent   = count($learners) - $sentTotal;
 $certName = $h->certificateName();
 $adminUrl = Mage::helper('adminhtml');
 $sendUrl      = $adminUrl->getUrl('adminhtml/certificate/sendSelected');
@@ -77,7 +76,7 @@ $dates = $run['course_start_date']
             <?php else: ?>
             Automatic sending at 6:30pm is switched off on this site, so certificates are sent from this page only.
             <?php endif; ?>
-            A certificate you send here is emailed to the learner straight away<?php if (!$isMy): ?>, whatever their attendance<?php endif; ?>.
+            A certificate you send here is emailed to the learner straight away<?php if (!$isMy): ?>, whatever their attendance<?php endif; ?>. Use <strong>Send to All</strong> or tick learners and use <strong>Send Selected</strong>; a learner who already has a certificate is sent it again.
         </div>
         <?php if (!$isMy && $h->canChangeSettings()): ?>
         <div style="display:flex;align-items:center;gap:8px;color:var(--t4, #94a3b8);font-size:12px;">
@@ -98,13 +97,13 @@ $dates = $run['course_start_date']
     <p class="cert-sub">No learners are registered for this class yet. They appear here once they enrol or check in.</p>
     <?php else: ?>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px;">
-        <button type="button" class="mm-btn-primary" id="cert-send-all" <?php echo $unsent ? '' : 'disabled' ?> onclick="certSend(true)">Send to All<?php echo $unsent ? ' (' . (int) $unsent . ')' : '' ?></button>
+        <button type="button" class="mm-btn-primary" id="cert-send-all" onclick="certSend(true)">Send to All (<?php echo count($learners) ?>)</button>
         <button type="button" class="mm-btn mm-btn-ghost" id="cert-send-selected" disabled onclick="certSend(false)">Send Selected</button>
     </div>
     <table class="mm-table cert-table" style="width:100%;">
         <thead>
             <tr>
-                <th class="center" style="width:36px;"><?php if ($unsent): ?><input type="checkbox" onchange="certToggleAll(this)" aria-label="Select all learners without a certificate" /><?php endif; ?></th>
+                <th class="center" style="width:36px;"><input type="checkbox" onchange="certToggleAll(this)" aria-label="Select all learners" /></th>
                 <th>Name</th>
                 <th>Email</th>
                 <th>Contact</th>
@@ -121,11 +120,7 @@ $dates = $run['course_start_date']
             ?>
             <tr>
                 <td class="center">
-                    <?php if ($isSent): ?>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2" aria-label="Sent"><polyline points="20 6 9 17 4 12"/></svg>
-                    <?php else: ?>
-                    <input type="checkbox" class="cert-pick" data-email="<?php echo htmlspecialchars($email, ENT_QUOTES) ?>" onchange="certCount()" aria-label="Select <?php echo htmlspecialchars($email, ENT_QUOTES) ?>" />
-                    <?php endif; ?>
+                    <input type="checkbox" class="cert-pick" data-email="<?php echo htmlspecialchars($email, ENT_QUOTES) ?>" data-sent="<?php echo $isSent ? '1' : '0' ?>" onchange="certCount()" aria-label="Select <?php echo htmlspecialchars($email, ENT_QUOTES) ?>" />
                 </td>
                 <td class="strong"><?php echo htmlspecialchars($l['learner_name'] !== '' ? $l['learner_name'] : '—') ?></td>
                 <td class="muted"><?php echo htmlspecialchars($email) ?></td>
@@ -189,7 +184,10 @@ $dates = $run['course_start_date']
     window.certSend = function (all) {
         var emails = picks(!all);
         if (!emails.length) return;
-        if (!confirm('Email the ' + CERT + ' to ' + (all ? 'all ' : '') + emails.length + ' learner(s) now?')) return;
+        var again = 0, nodes = document.querySelectorAll('.cert-pick' + (all ? '' : ':checked'));
+        for (var j = 0; j < nodes.length; j++) if (nodes[j].getAttribute('data-sent') === '1') again++;
+        if (!confirm('Email the ' + CERT + ' to ' + (all ? 'all ' : '') + emails.length + ' learner(s) now?'
+            + (again ? '\n' + again + ' of them already have it and will be sent it again.' : ''))) return;
         var allBtn = document.getElementById('cert-send-all'), selBtn = document.getElementById('cert-send-selected');
         allBtn.disabled = true; selBtn.disabled = true;
         (all ? allBtn : selBtn).textContent = 'Sending…';

@@ -125,7 +125,8 @@ class MMD_Certificate_Adminhtml_CertificateController extends Mage_Adminhtml_Con
 
     /**
      * POST JSON — manually issue + send certificates to SELECTED learners of a
-     * class (trainer multi-select on the Certificate of Achievement panel).
+     * class (trainer multi-select on the Certificate of Achievement panel; Send to All
+     * posts every learner). A learner who already has one is sent it again.
      * Manual send is a deliberate trainer override: no attendance threshold and
      * not affected by the auto_enabled flag (Malaysia excepted: its threshold-of-
      * training-time rule and the recorded trainer confirmation still apply). Only roster members are accepted.
@@ -173,11 +174,14 @@ class MMD_Certificate_Adminhtml_CertificateController extends Mage_Adminhtml_Con
                     $below[] = $email . ' (' . (int)$byEmail[$email]['attendance_pct'] . '%)';
                     continue;
                 }
-                $r = $h->issueAndSend($run, $byEmail[$email], $adminId);
+                // A learner picked here is sent the certificate even when they already have one (resend: same
+                // certificate number and link, the PDF is re-rendered).
+                $r = $h->issueAndSend($run, $byEmail[$email], $adminId, true);
                 if ($r['status'] === 'sent') $sent++;
-                elseif ($r['status'] === 'skipped') $skipped++;
+                elseif ($r['status'] === 'skipped') { $skipped++; $msgs[] = $r['message']; }
                 else { $errors++; $msgs[] = $email . ': ' . $r['message']; }
             }
+            $msgs = array_values(array_unique($msgs));
 
             $message = sprintf('Sent %d, skipped %d, errors %d.', $sent, $skipped, $errors);
             if ($below) $message .= ' Not sent, below ' . $h->attendanceRuleLabel() . ': ' . implode(', ', array_slice($below, 0, 5)) . '.';

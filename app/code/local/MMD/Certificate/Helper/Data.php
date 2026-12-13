@@ -580,6 +580,9 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
         $read  = $res->getConnection('core_read');
         $tbl   = $res->getTableName('mmd_course_run_certificate');
 
+        if (!$this->isNonWsqRun($run)) {
+            return array('status' => 'skipped', 'message' => 'Certificates for WSQ and funded courses are issued by ai-lms-tms.');
+        }
         $email = trim((string)$learner['learner_email']);
         $name  = trim((string)($learner['learner_name'] ?: $email));
         if ($email === '') {
@@ -761,6 +764,7 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
     protected function _emailCertificate($toEmail, $toName, array $run, $token, $pdfBytes)
     {
         $info     = $this->companyInfo();
+        $info['support_email'] = $this->certificateReplyTo();
         $my       = $this->_isMalaysia();
         $subject  = ($my ? 'Certificate of Attendance: ' : 'Certificate for Completing ') . $run['course_title'];
         $body     = $this->buildEmailBody($toName, $run['course_title'], $token, $info);
@@ -773,7 +777,7 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
         if ($gmail->isConfigured()) {
             $gmail->sendWithAttachment(
                 $toEmail, $subject, $body, $pdfBytes, $fileName, 'application/pdf',
-                $info['short_name'], array(), $info['support_email']
+                $info['short_name'], array(), $info['support_email'], $this->certificateBcc()
             );
             return;
         }
@@ -788,7 +792,49 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
                  Zend_Mime::DISPOSITION_ATTACHMENT, Zend_Mime::ENCODING_BASE64, $fileName
              );
         if ($info['support_email']) $mail->setReplyTo($info['support_email']);
+        foreach ($this->certificateBcc() as $b) $mail->addBcc($b);
         $mail->send();
+    }
+
+    /** Reply-To (and the signature's email) of the certificate email, per site (user rule 2026-12-14). */
+    public function certificateReplyTo()
+    {
+        switch (Mage::helper('mmd_mobileapi')->countryCode()) {
+            case 'MY': return 'sales@tertiarycourses.com.my';
+            case 'GH': return 'siraj@tertiarycourses.com.gh';
+            default:   return 'sales@tertiarycourses.com.sg';
+        }
+    }
+
+    /**
+     * Blind copy of every certificate email, per site (user rule 2026-12-14). The email goes out from the
+     * site's own Gmail account (MY sales@tertiarycourses.com.my, GH siraj@tertiarycourses.com.gh).
+     */
+    public function certificateBcc()
+    {
+        switch (Mage::helper('mmd_mobileapi')->countryCode()) {
+            case 'MY': return array('saeid@tertiarycourses.com.my');
+            case 'GH': return array('siraj@tertiarycourses.com.gh');
+            default:   return array();
+        }
+    }
+
+    /**
+     * ai-mms issues certificates for non-WSQ (C-prefix) courses only; WSQ and other funded courses get theirs
+     * from ai-lms-tms (user rule 2026-12-14). Uses the live product SKU, the run's snapshot as fallback.
+     */
+    public function isNonWsqRun(array $run)
+    {
+        $sku = '';
+        if (!empty($run['product_id'])) {
+            $res = Mage::getSingleton('core/resource');
+            $sku = (string) $res->getConnection('core_read')->fetchOne(
+                'SELECT sku FROM ' . $res->getTableName('catalog/product') . ' WHERE entity_id = ?',
+                array((int) $run['product_id'])
+            );
+        }
+        if ($sku === '') $sku = (string) (isset($run['course_sku']) ? $run['course_sku'] : '');
+        return (bool) preg_match('/^C[0-9]/i', trim($sku));
     }
 
     public function buildEmailBody($name, $course, $token, array $info)
