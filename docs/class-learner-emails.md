@@ -27,14 +27,15 @@ name, login page, app links, phone, enquiry email, sign-off) are template variab
 are the fallback when a row is missing. Use **Send Test Email** on the template page to try an edit
 with the next class's data.
 
-| Site | From (site Gmail account; refuses any other) | Brand / LMS | Phone, enquiry email |
-|---|---|---|---|
-| SG | `sales@tertiarycourses.com.sg` | Tertiary Infotech Academy / TIA LMS | 6100 0613, enquiry@tertiaryinfotech.com |
-| MY | `sales@tertiarycourses.com.my` | Tertiary Courses Malaysia / TC LMS | store phone, store sales email |
-| GH | the site's `@tertiarycourses.com.gh` mailbox | Tertiary Courses Ghana / TC LMS | store phone, store sales email |
+| Site | From (site Gmail account; refuses any other) | To | Brand / LMS | Phone, enquiry email |
+|---|---|---|---|---|
+| SG | `sales@tertiarycourses.com.sg` | `support@tertiaryinfotech.com` | Tertiary Infotech Academy / TIA LMS | 6100 0613, enquiry@tertiaryinfotech.com |
+| MY | `sales@tertiarycourses.com.my` | `saeid@tertiarycourses.com.my` | Tertiary Courses Malaysia / TC LMS | store phone, store sales email |
+| GH | `siraj@tertiarycourses.com.gh` | `siraj@tertiarycourses.com.gh` | Tertiary Courses Ghana / TC LMS | store phone, store sales email |
 
-One email per class per email type (user rule 13 December 2026): to `support@tertiaryinfotech.com`,
-cc the template's **CC** field (seeded `danny@tertiaryinfotech.com`), every learner in Bcc. The
+One email per class per email type (user rule 13 December 2026): to the site's address in the table
+above (user rule 14 December 2026), cc the template's **CC** field (an address already in To is
+dropped), every learner in Bcc. The
 Woodlands MRT / parking / entry lines are SG only.
 `mmd_class_learner_mail` records each email per learner per class start date: it goes once, a learner
 registered later or a class confirmed late is caught up at the next run in a new email Bcc'd to them,

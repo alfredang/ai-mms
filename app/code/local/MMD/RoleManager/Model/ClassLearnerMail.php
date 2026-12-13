@@ -8,9 +8,10 @@
  *   - Final Class Confirmation  when the class starts within 7 days
  *   - Welcome to LMS            when the class starts within 3 days
  * One email per class per purpose (user rule 2026-12-13): From the site's own Gmail
- * account (sales@tertiarycourses.com.sg / .com.my; the .com.gh mailbox on GH),
- * To support@tertiaryinfotech.com, Cc the template's CC list (seeded
- * danny@tertiaryinfotech.com), every learner in Bcc. Each learner gets each email
+ * account, To the site's class-mail address (user rule 2026-12-14: SG sales@.com.sg ->
+ * support@tertiaryinfotech.com, MY sales@.com.my -> saeid@.com.my, GH siraj@.com.gh ->
+ * siraj@.com.gh; site()['sender'] / ['to']), Cc the template's CC list (an address
+ * already in To is dropped), every learner in Bcc. Each learner gets each email
  * once per class start date (mmd_class_learner_mail); a learner who registers
  * later, or a class confirmed late, is caught up at the next run in a new email
  * Bcc'd to them only.
@@ -42,7 +43,6 @@ class MMD_RoleManager_Model_ClassLearnerMail
     const FINAL_DAYS    = 7;
     const WELCOME_DAYS  = 3;
     const MAX_ATTEMPTS  = 3;
-    const TO_EMAIL      = 'support@tertiaryinfotech.com';
     const DEFAULT_CC    = 'danny@tertiaryinfotech.com';
     const PURPOSE_FINAL   = 'final_confirmation';
     const PURPOSE_WELCOME = 'lms_welcome';
@@ -90,18 +90,18 @@ class MMD_RoleManager_Model_ClassLearnerMail
         $cfg     = function ($path) use ($store) { return trim((string) Mage::getStoreConfig($path, $store)); };
         switch ($country) {
             case 'SG':
-                $site = array('url' => 'https://www.tertiarycourses.com.sg', 'sender' => 'sales@tertiarycourses.com.sg',
+                $site = array('url' => 'https://www.tertiarycourses.com.sg', 'sender' => 'sales@tertiarycourses.com.sg', 'to' => 'support@tertiaryinfotech.com',
                     'brand' => 'Tertiary Infotech Academy', 'lms' => 'TIA LMS', 'team' => 'Tertiary Courses SG Team',
                     'phone' => '6100 0613', 'enquiry' => 'enquiry@tertiaryinfotech.com', 'directions' => true);
                 break;
             case 'MY':
-                $site = array('url' => 'https://www.tertiarycourses.com.my', 'sender' => 'sales@tertiarycourses.com.my',
+                $site = array('url' => 'https://www.tertiarycourses.com.my', 'sender' => 'sales@tertiarycourses.com.my', 'to' => 'saeid@tertiarycourses.com.my',
                     'brand' => 'Tertiary Courses Malaysia', 'lms' => 'TC LMS', 'team' => 'Tertiary Courses Malaysia Team',
                     'phone' => $cfg('general/store_information/phone'), 'enquiry' => $cfg('trans_email/ident_sales/email') ?: 'sales@tertiarycourses.com.my',
                     'directions' => false);
                 break;
             case 'GH':
-                $site = array('url' => 'https://www.tertiarycourses.com.gh', 'sender' => '@tertiarycourses.com.gh',
+                $site = array('url' => 'https://www.tertiarycourses.com.gh', 'sender' => 'siraj@tertiarycourses.com.gh', 'to' => 'siraj@tertiarycourses.com.gh',
                     'brand' => 'Tertiary Courses Ghana', 'lms' => 'TC LMS', 'team' => 'Tertiary Courses Ghana Team',
                     'phone' => $cfg('general/store_information/phone'), 'enquiry' => $cfg('trans_email/ident_sales/email'),
                     'directions' => false);
@@ -171,14 +171,14 @@ class MMD_RoleManager_Model_ClassLearnerMail
                 if (!$pending) {
                     continue;
                 }
-                $line = sprintf('%s %s: to %s, cc %s, bcc %d learner(s) %s', $run['class_id'], $purpose, self::TO_EMAIL,
+                $line = sprintf('%s %s: to %s, cc %s, bcc %d learner(s) %s', $run['class_id'], $purpose, $this->site()['to'],
                     implode(', ', $mail['cc']) ?: '-', count($pending), implode(' ', array_map(function ($e) { return $this->_mask($e); }, $pending)));
                 if ($dryRun) {
                     $this->_note('would send ' . $line);
                     continue;
                 }
                 try {
-                    $this->_send(self::TO_EMAIL, $mail['subject'], $mail['html'], $mail['cc'], $pending);
+                    $this->_send($this->site()['to'], $mail['subject'], $mail['html'], $mail['cc'], $pending);
                     foreach ($pending as $email) $this->_finish($run, $email, $purpose, 'sent', null);
                     $this->_note('sent ' . $line);
                     $sent++;
@@ -560,6 +560,7 @@ class MMD_RoleManager_Model_ClassLearnerMail
         if (!$ok) {
             throw new Exception('The site Gmail account is ' . $user . ', not ' . ($want[0] === '@' ? 'a *' . $want . ' mailbox' : $want) . '.');
         }
+        $cc = array_values(array_filter($cc, function ($c) use ($to) { return strcasecmp(trim($c), trim($to)) !== 0; }));
         $gmail->send($to, $subject, $html, $site['from_name'], $cc, '', $bcc);
     }
 
