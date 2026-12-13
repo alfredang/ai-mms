@@ -300,7 +300,7 @@ class MMD_Attendance_Adminhtml_AttendanceController extends Mage_Adminhtml_Contr
             }
 
             // Malaysia: correcting attendance for a FINISHED class needs a recorded reason; every changed value is
-            // logged (old -> new, reason, who, when). The 75% certificate rule itself is never bypassed. A change after
+            // logged (old -> new, reason, who, when). The certificate attendance threshold itself is never bypassed. A change after
             // the final attendance was confirmed reopens that confirmation (the trainer must confirm again).
             $logs     = array();
             $finished = $helper->isFinishedRun($run);
@@ -388,7 +388,7 @@ class MMD_Attendance_Adminhtml_AttendanceController extends Mage_Adminhtml_Contr
 
     /**
      * POST JSON — Malaysia: the trainer (or an admin) confirms a finished class's attendance as final. Certificates
-     * are then sent automatically to learners with at least 75% of the training time (when automatic sending is on).
+     * are then sent automatically to learners with at least the threshold of the training time (when automatic sending is on).
      * body: { run_id, confirmed: true }
      */
     public function recordConfirmationAction()

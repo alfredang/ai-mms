@@ -7,11 +7,12 @@
  * header, blue chevron geometry, left-aligned body, signature block, seal.
  *
  * Gate: a learner gets a certificate only for a COMPLETED class where their
- * OVERALL session attendance exceeds the threshold (attendanceThresholdPct(), default 60%) — present sessions / total sessions
+ * OVERALL attendance is AT LEAST the threshold (attendanceThresholdPct(), default 60%, the same on SG, MY and GH —
+ * user rule 2026-12-13) — present sessions / total sessions
  * of the run (each class day has an AM + PM session; see
  * MMD_Attendance_Helper_Data::sessionsForRun). No assessment data in MMS.
- * Malaysia (partner sign-off 21 Oct 2026): a "Certificate of Attendance" at 75% OR MORE of total training
- * TIME, exact (no rounding up): training minutes attended / the class's confirmed timetable minutes
+ * Malaysia (partner sign-off 21 Oct 2026; threshold 75% until 2026-12-13, now the shared threshold): a
+ * "Certificate of Attendance" at the threshold OR MORE of total training TIME, exact (no rounding up): training minutes attended / the class's confirmed timetable minutes
  * (MMD_Attendance_Helper_Data::timetableForRun). A present session counts its full training minutes unless
  * actual minutes were recorded (late arrival / early departure). No certificate while the timetable is
  * unconfirmed, nor before the trainer confirms the final attendance (partner rule 22 Oct 2026).
@@ -20,12 +21,11 @@
 class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
 {
     const ENABLED_CONFIG_PATH = 'mmd/certificate/auto_enabled';
-    /** Overall session attendance a learner must EXCEED for a certificate (percent). Admin-editable on the
-     *  class Certificate page; config.xml default 60 (user rule 16 Nov 2026, was a fixed 70%). Not Malaysia. */
+    /** Overall attendance a learner must REACH for a certificate (percent), on every site (user rule 2026-12-13:
+     *  60% on SG, MY and GH; Malaysia measures training minutes, the others sessions). Admin-editable on the
+     *  class Certificate page; config.xml default 60 (user rule 16 Nov 2026, was a fixed 70%). */
     const THRESHOLD_CONFIG_PATH = 'mmd/certificate/attendance_threshold_pct';
     const ATTENDANCE_THRESHOLD_DEFAULT_PCT = 60;
-    /** Malaysia: at least 75% of total training hours, including exactly 75%. */
-    const ATTENDANCE_MIN_PCT_MY = 75;
     const LOG_FILE            = 'certificates.log';
     const SIGNER_NAME         = 'Dr. Alfred Ang';
     /** Every site's certificate (SG, and MY + GH, which Singapore issues) is signed Dr. Alfred Ang, Principal,
@@ -45,7 +45,7 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
     {
         return Mage::getStoreConfigFlag(self::ENABLED_CONFIG_PATH);
     }
-    /** Percent of sessions a learner must exceed (non-Malaysia sites). */
+    /** Percent of attendance a learner must reach (every site). */
     public function attendanceThresholdPct()
     {
         $v = Mage::getStoreConfig(self::THRESHOLD_CONFIG_PATH);
@@ -90,7 +90,7 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
 
         if ($this->_isMalaysia()) {
             // Malaysia: classes whose trainer confirmation was recorded in the window — a confirmation recorded days
-            // after the class ended still gets its certificates sent. getEligibleLearners() applies the 75% rule.
+            // after the class ended still gets its certificates sent. getEligibleLearners() applies the threshold.
             $conf = $res->getTableName(self::CONFIRM_TABLE);
             return $read->fetchCol(
                 "SELECT c.run_id FROM `$conf` c
@@ -351,7 +351,7 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
 
     /**
      * The class's current confirmation state = its latest row: 'confirmed' (certificates may be issued to learners
-     * at 75% or more who are not on the trainer's below-75% list), 'reopened' (attendance changed afterwards — record
+     * at the threshold or more who are not on the trainer's below-threshold list), 'reopened' (attendance changed afterwards — record
      * it again), 'excluded' (no certificates for this class) or 'none'. Null on other sites.
      *
      * @return array|null { status, trainer_name, below: [{email,name,pct}], note, recorded_by, recorded_at }
@@ -392,8 +392,8 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
 
     /**
      * The trainer confirms a finished class's attendance as final (partner rule, 22 Oct 2026); certificates are then
-     * sent automatically to learners with at least 75% of the training time (sendAfterConfirmation). The list of
-     * learners below 75% at this moment is kept with the confirmation. Corrections afterwards are logged with their
+     * sent automatically to learners with at least the threshold of the training time (sendAfterConfirmation). The list of
+     * learners below the threshold at this moment is kept with the confirmation. Corrections afterwards are logged with their
      * reason and reopen the confirmation — there is no bypass.
      */
     public function recordTrainerConfirmation(array $run, $adminId)
@@ -431,7 +431,7 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
 
     /**
      * Right after the trainer confirms the final attendance: send the certificates of the qualifying learners
-     * (at least 75%, not yet issued) when automatic sending is on. The 6:30 pm sweep picks up anything missed.
+     * (at least the threshold, not yet issued) when automatic sending is on. The 6:30 pm sweep picks up anything missed.
      *
      * @return array { auto: bool, sent: int, errors: int }
      */
@@ -486,7 +486,7 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
             $mins = $this->_minutesOf($myAtt, $email);
             $tot  = (int)$myAtt['total_minutes'];
             $row['minutes_attended'] = $mins;
-            // Rounded DOWN so a learner just under 75% never shows "75%".
+            // Rounded DOWN so a learner just under the threshold never shows it.
             $row['attendance_pct']   = ($myAtt['confirmed'] && $tot > 0) ? intdiv($mins * 100, $tot) : 0;
             $row['meets_attendance'] = $myAtt['confirmed'] && $this->meetsAttendance($mins, $tot);
         }
@@ -802,9 +802,9 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
         $url = rtrim($base, '/') . '/certificate/download/index?token=' . $token;
         $e   = function($s){ return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
         $intro = $this->_isMalaysia()
-            ? '<p>Thank you for attending the course <i>' . $e($course) . '</i>! '
-            . 'We appreciate your participation and commitment throughout the program.</p>'
-            . '<p>Please find attached your Certificate of Attendance.</p>'
+            ? '<p>Congratulations on completing the course <i>' . $e($course) . '</i>! '
+            . 'Thank you for your participation and commitment throughout the program.</p>'
+            . '<p>Please find attached your Certificate of Attendance in recognition of your achievement.</p>'
             : '<p>Congratulations on successfully completing the course <i>' . $e($course) . '</i>! '
             . 'We are truly proud of your perseverance, dedication, and motivation throughout the program.</p>'
             . '<p>Please find attached your Certificate of Achievement in recognition of your accomplishment.</p>';
@@ -813,7 +813,7 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
             . '<p>You can also download your certificate here: <a href="' . $e($url) . '">' . $e($url) . '</a></p>'
             . '<p>Your commitment to learning and professional growth is commendable, and we wish you continued success '
             . 'in applying your new skills.</p>'
-            . ($this->_isMalaysia() ? '' :
+            . (!$this->_isSingapore() ? '' :
               '<p>For learners who have achieved at least 75% attendance and passed their assessment for WSQ courses, '
             . 'they can view and download their WSQ SOA (Statement of Attainment) through '
             . '<a href="https://www.MySkillsFuture.gov.sg">www.MySkillsFuture.gov.sg</a>.</p>'
@@ -836,17 +836,15 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
     }
 
     /**
-     * The certificate attendance gate. Integer maths so exactly 75% passes and 74.9% never rounds up (Malaysia —
-     * called with attended / total training MINUTES); other sites need strictly more than attendanceThresholdPct() of sessions.
+     * The certificate attendance gate, the same on every site: at least attendanceThresholdPct() (user rule
+     * 2026-12-13). Integer maths so exactly 60% passes and 59.9% never rounds up. Malaysia calls it with attended /
+     * total training MINUTES, the other sites with present / total sessions.
      */
     public function meetsAttendance($present, $total)
     {
         $present = (int) $present;
         $total   = max(1, (int) $total);
-        if ($this->_isMalaysia()) {
-            return $present * 100 >= $total * self::ATTENDANCE_MIN_PCT_MY;
-        }
-        return $present * 100 > $total * $this->attendanceThresholdPct();
+        return $present * 100 >= $total * $this->attendanceThresholdPct();
     }
 
     /** The certificate's name as shown to learners on this site. */
@@ -859,14 +857,21 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
     public function attendanceRuleLabel()
     {
         return $this->_isMalaysia()
-            ? 'at least ' . self::ATTENDANCE_MIN_PCT_MY . '% of total training hours'
-            : 'above ' . $this->attendanceThresholdPct() . '%';
+            ? 'at least ' . $this->attendanceThresholdPct() . '% of total training hours'
+            : 'at least ' . $this->attendanceThresholdPct() . '%';
     }
 
     /**
      * Malaysia partner site? Certificates are issued from admin / cron, so key off the site's
      * own store view rather than the current (admin) store.
      */
+    /** Singapore site? Only SG mentions WSQ / SkillsFuture (Ghana and Malaysia never show Singapore schemes). */
+    protected function _isSingapore()
+    {
+        $store = Mage::app()->getDefaultStoreView();
+        return $store && $store->getCode() === 'singapore';
+    }
+
     protected function _isMalaysia()
     {
         $store = Mage::app()->getDefaultStoreView();

@@ -40,6 +40,15 @@ Woodlands MRT / parking / entry lines are SG only.
 registered later or a class confirmed late is caught up at the next run in a new email Bcc'd to them,
 a rescheduled class gets fresh emails, and a failed email is retried at the next two runs.
 
+**The trainer gets both emails too** (user rule 14 December 2026), in an email of their own: To the
+class's trainer (`MMD_RoleManager_Helper_Trainer::resolveRunTrainer`: the assigned account, else the
+`courses_trainers` email), no Cc or Bcc, greeted by name, with a line saying it is the email their
+learners received. Recorded in the same ledger under the trainer's email, so it also goes once per class
+start date. A class whose trainer is known only by email is first assigned to that trainer's active
+dashboard account (`course_runs.trainer_user_id`, never replacing an assigned account), so the class shows
+in the trainer's LMS when they sign in with the Welcome email's OTP. `--preview-to` also sends the
+trainer version (`[PREVIEW trainer]`).
+
 ## Learners from Google Calendar
 
 Sites with the calendar sync off (`mmd/gcal_sync/enabled = 0`, MY today) skip this step.

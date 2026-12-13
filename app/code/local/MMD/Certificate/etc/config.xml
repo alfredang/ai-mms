@@ -111,7 +111,7 @@
                 <enabled>1</enabled>
             </class_day_email>
             <certificate>
-                <!-- Auto-send needs overall session attendance ABOVE this percent (not Malaysia: 75% of training time). -->
+                <!-- Auto-send needs overall attendance of AT LEAST this percent, every site (Malaysia: of training time). -->
                 <attendance_threshold_pct>60</attendance_threshold_pct>
             </certificate>
         </mmd>

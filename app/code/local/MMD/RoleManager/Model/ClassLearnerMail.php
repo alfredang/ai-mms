@@ -15,6 +15,13 @@
  * later, or a class confirmed late, is caught up at the next run in a new email
  * Bcc'd to them only.
  *
+ * The class's trainer gets both emails too (user rule 2026-12-14), in an email of
+ * their own: To the trainer, no Cc / Bcc, "Dear <trainer>" and a line saying it is
+ * the email their learners received; once per class start date in the same ledger.
+ * A class whose trainer is known only by email (courses_trainers) is first assigned
+ * to that trainer's active dashboard account (course_runs.trainer_user_id), so the
+ * class shows in the trainer's LMS when they sign in.
+ *
  * Subject and body come from the editable email templates (System > Email
  * Templates): TEMPLATE_FINAL and TEMPLATE_WELCOME (migration 1998), with the
  * locale files mmd/class_*.html as the fallback. CC list = the template's CC field.
@@ -147,6 +154,9 @@ class MMD_RoleManager_Model_ClassLearnerMail
             $ctx = $this->context($run);
             foreach ($purposes as $purpose) {
                 $mail = $this->render($purpose, $ctx);
+                $t = $this->_trainerCopy($run, $purpose, $mail, $dryRun, $preview);
+                $sent   += $t > 0 ? 1 : 0;
+                $failed += $t < 0 ? 1 : 0;
                 if ($preview !== '') {
                     $this->_send($preview, '[PREVIEW] ' . $mail['subject'], $mail['html'], array(), array());
                     $this->_note(sprintf('%s %s: preview "%s" sent to %s', $run['class_id'], $purpose, $mail['subject'], $preview));
@@ -453,6 +463,87 @@ class MMD_RoleManager_Model_ClassLearnerMail
             array('status' => $status, 'last_error' => $error === null ? null : mb_substr($error, 0, 500), 'updated_at' => gmdate('Y-m-d H:i:s')),
             array('run_id = ?' => (int) $run['run_id'], 'start_date = ?' => $run['course_start_date'],
                 'learner_email = ?' => $email, 'purpose = ?' => $purpose));
+    }
+
+    // ── Trainer copy ─────────────────────────────────────────────────────────
+
+    /**
+     * Send the class's trainer their own copy of this email.
+     * @return int 1 sent, -1 failed, 0 nothing to send
+     */
+    protected function _trainerCopy(array $run, $purpose, array $mail, $dryRun, $preview)
+    {
+        $t     = Mage::helper('mmd_rolemanager/trainer')->resolveRunTrainer($run);
+        $email = $t ? strtolower(trim((string) $t['email'])) : '';
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $this->_note(sprintf('%s %s: trainer has no email, no trainer copy', $run['class_id'], $purpose));
+            return 0;
+        }
+        $readOnly = $dryRun || $preview !== '';
+        $this->_assignTrainerAccount($run, $email, $readOnly);
+        $html = $this->_forTrainer($mail['html'], trim((string) $t['name']));
+        if ($preview !== '') {
+            $this->_send($preview, '[PREVIEW trainer] ' . $mail['subject'], $html, array(), array());
+            $this->_note(sprintf('%s %s: trainer preview sent to %s', $run['class_id'], $purpose, $preview));
+            return 0;
+        }
+        if ($dryRun ? $this->_alreadySent($run, $email, $purpose) : !$this->_claim($run, $email, $purpose)) {
+            return 0;
+        }
+        $line = sprintf('%s %s: trainer copy to %s', $run['class_id'], $purpose, $this->_mask($email));
+        if ($dryRun) {
+            $this->_note('would send ' . $line);
+            return 0;
+        }
+        try {
+            $this->_send($email, $mail['subject'], $html, array(), array());
+            $this->_finish($run, $email, $purpose, 'sent', null);
+            $this->_note('sent ' . $line);
+            return 1;
+        } catch (Exception $e) {
+            $this->_finish($run, $email, $purpose, 'failed', $e->getMessage());
+            $this->_note('FAILED ' . $line . ': ' . $e->getMessage());
+            Mage::log($line . ': ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
+            return -1;
+        }
+    }
+
+    /** The learner email, greeting the trainer by name, with a note that their learners received it. */
+    protected function _forTrainer($html, $name)
+    {
+        $e    = function ($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); };
+        $note = '<p style="margin:0 0 14px;padding:10px 12px;background:#eff6ff;border-left:3px solid #2563eb;font-size:14px;">'
+            . 'You are the trainer for this class. This is the email your learners received.</p>';
+        $out = preg_replace('/Dear Learner,<\/p>/', 'Dear ' . $e($name !== '' ? $name : 'Trainer') . ',</p>' . $note, (string) $html, 1, $n);
+        return $n ? $out : $note . $html;
+    }
+
+    /**
+     * A class whose trainer is known only by email gets that trainer's active dashboard account as its
+     * trainer (course_runs.trainer_user_id), so it shows in their LMS. Never replaces an assigned account.
+     */
+    protected function _assignTrainerAccount(array $run, $email, $readOnly)
+    {
+        if ((int) $run['trainer_user_id'] > 0) {
+            return;
+        }
+        $res = Mage::getSingleton('core/resource');
+        $uid = (int) $res->getConnection('core_read')->fetchOne(
+            'SELECT u.user_id FROM ' . $res->getTableName('admin_user') . ' u'
+            . ' JOIN ' . $res->getTableName('mmd_user_role_map') . " m ON m.user_id = u.user_id AND m.role_code = 'trainer'"
+            . ' WHERE LOWER(u.email) = ? AND u.is_active = 1 LIMIT 1', array($email)
+        );
+        if (!$uid) {
+            $this->_note(sprintf('%s: trainer %s has no active trainer account to assign', $run['class_id'], $this->_mask($email)));
+            return;
+        }
+        if ($readOnly) {
+            $this->_note(sprintf('%s: would assign trainer account %d to the class', $run['class_id'], $uid));
+            return;
+        }
+        $res->getConnection('core_write')->update($res->getTableName('course_runs'), array('trainer_user_id' => $uid),
+            array('run_id = ?' => (int) $run['run_id'], '(trainer_user_id IS NULL OR trainer_user_id = 0)'));
+        $this->_note(sprintf('%s: trainer account %d assigned to the class', $run['class_id'], $uid));
     }
 
     /** Sent only from the site's own Gmail account (see site()); refuses any other sender. */

@@ -279,7 +279,7 @@ $certCanToggle = Mage::helper('mmd_rolemanager')->isRoleAllowed(array('admin', '
             <div>
                 <div style="font-size:13px;font-weight:600;color:var(--t2, #e2e8f0);">Auto-send <?php echo $this->escapeHtml($certHelper->certificateName()) ?> after class</div>
                 <div style="font-size:11px;color:var(--t5, #64748b);margin-top:1px;"><?php echo $isMy
-                    ? 'When ON, certificates are emailed as soon as the trainer confirms the final attendance (with a daily check at 6:30 pm), to learners with at least 75% of the training hours.'
+                    ? 'When ON, certificates are emailed as soon as the trainer confirms the final attendance (with a daily check at 6:30 pm), to learners with at least ' . (int) $certHelper->attendanceThresholdPct() . '% of the training hours.'
                     : 'When ON, a daily sweep emails certificates to learners marked Present once their class has ended. Manual sending below always works.' ?></div>
             </div>
         </div>
@@ -462,7 +462,7 @@ $certCanToggle = Mage::helper('mmd_rolemanager')->isRoleAllowed(array('admin', '
         <div id="att-conf" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--b1, #1e293b);">
             <label class="att-label" style="margin:0;">Final Attendance Confirmation</label>
             <div id="att-conf-status" class="att-status" style="margin-bottom:6px;"></div>
-            <p class="att-sub" style="margin:0 0 10px;font-size:12px;">When the class has ended, the trainer checks the attendance above and confirms it is final. Certificates are then sent automatically to learners with at least 75% of the training hours (when automatic sending is on). Nothing is sent before this confirmation. A later change to the attendance must have a reason and reopens the confirmation.</p>
+            <p class="att-sub" style="margin:0 0 10px;font-size:12px;">When the class has ended, the trainer checks the attendance above and confirms it is final. Certificates are then sent automatically to learners with at least <?php echo (int) $certHelper->attendanceThresholdPct() ?>% of the training hours (when automatic sending is on). Nothing is sent before this confirmation. A later change to the attendance must have a reason and reopens the confirmation.</p>
             <div style="overflow-x:auto;">
             <table class="att-table">
                 <thead><tr><th>Learner</th><th>Email</th><th style="width:140px;">Training Time</th><th style="width:160px;">Certificate</th></tr></thead>
@@ -760,7 +760,7 @@ function certToggle(cb) {
     var val = cb.checked ? 1 : 0;
     cb.checked = (val === 0); // hold until server confirms
     if (val === 1 && !confirm(ATT_IS_MY
-        ? 'Enable automatic certificate emails?\n\nCertificates will be emailed once the trainer confirms the final attendance, to learners with at least 75% of the training hours.'
+        ? 'Enable automatic certificate emails?\n\nCertificates will be emailed once the trainer confirms the final attendance, to learners with at least <?php echo (int) $certHelper->attendanceThresholdPct() ?>% of the training hours.'
         : 'Enable automatic certificate emails?\n\nA daily sweep will email certificates to learners marked Present once their class has ended.')) return;
     cb.disabled = true; certSpinStart();
     var fd = new FormData(); fd.append('value', val); fd.append('form_key', ATT_FORM_KEY);
@@ -924,7 +924,7 @@ function attRenderConfirmation() {
     if (c.status === 'confirmed') {
         st.style.color = '#22c55e';
         st.textContent = '✓ Final attendance confirmed by ' + (c.recorded_by || c.trainer_name || 'the trainer') + ' on ' + attFmtWhen(c.recorded_at)
-            + ' · ' + c.below.length + ' learner(s) below 75% · certificates go to the others automatically';
+            + ' · ' + c.below.length + ' learner(s) below <?php echo (int) $certHelper->attendanceThresholdPct() ?>% · certificates go to the others automatically';
     } else if (c.status === 'excluded') {
         st.style.color = '#94a3b8';
         st.textContent = '— Excluded from certificates' + (c.note ? ': ' + c.note : '');
@@ -940,7 +940,7 @@ function attRenderConfirmation() {
         html += '<tr><td>' + esc(l.name) + '</td><td>' + esc(l.email) + '</td>'
             + '<td style="color:' + (l.meets ? '#22c55e' : '#f59e0b') + ';">' + (ttOk ? l.pct + '%' : '—') + '</td>'
             + '<td style="color:' + (sent ? '#22c55e' : (l.meets ? '#cbd5e1' : '#f59e0b')) + ';">'
-            + (sent ? 'Sent' : (!ttOk ? '—' : (l.meets ? 'Qualifies (75% or more)' : 'Below 75%'))) + '</td></tr>';
+            + (sent ? 'Sent' : (!ttOk ? '—' : (l.meets ? 'Qualifies (<?php echo (int) $certHelper->attendanceThresholdPct() ?>% or more)' : 'Below <?php echo (int) $certHelper->attendanceThresholdPct() ?>%'))) + '</td></tr>';
     });
     body.innerHTML = html || '<tr><td colspan="4" class="att-empty">No learners in this class.</td></tr>';
     var form = document.getElementById('att-conf-form');

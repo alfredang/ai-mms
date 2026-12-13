@@ -71,7 +71,7 @@ class MMD_Certificate_Adminhtml_CertificateController extends Mage_Adminhtml_Con
             Mage::getConfig()->reinit();
             Mage::app()->reinitStores();
             $this->_json(array('success' => true, 'value' => $v,
-                'message' => 'Certificates now auto-send to learners with attendance above ' . $v . '%.'));
+                'message' => 'Certificates now auto-send to learners with attendance of at least ' . $v . '%.'));
         } catch (Exception $e) {
             $this->_json(array('success' => false, 'message' => $e->getMessage()));
         }
@@ -127,7 +127,7 @@ class MMD_Certificate_Adminhtml_CertificateController extends Mage_Adminhtml_Con
      * POST JSON — manually issue + send certificates to SELECTED learners of a
      * class (trainer multi-select on the Certificate of Achievement panel).
      * Manual send is a deliberate trainer override: no attendance threshold and
-     * not affected by the auto_enabled flag (Malaysia excepted: its 75%-of-
+     * not affected by the auto_enabled flag (Malaysia excepted: its threshold-of-
      * training-time rule and the recorded trainer confirmation still apply). Only roster members are accepted.
      * params: run_id, emails[] (or comma-separated emails)
      */
@@ -154,7 +154,7 @@ class MMD_Certificate_Adminhtml_CertificateController extends Mage_Adminhtml_Con
             foreach ($roster['learners'] as $l) $byEmail[$l['learner_email']] = $l;
 
             $adminId = Mage::getSingleton('admin/session')->getUser() ? (int)Mage::getSingleton('admin/session')->getUser()->getId() : null;
-            // Malaysia: no override — the partner's rule (>= 75% of confirmed training time, never rounded
+            // Malaysia: no override — the partner's rule (>= the threshold of confirmed training time, never rounded
             // up, no certificate without a confirmed timetable) applies to manual sends too.
             $isMy = $roster['timetable_confirmed'] !== null;
             if ($isMy && !$roster['timetable_confirmed']) {
