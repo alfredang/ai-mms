@@ -121,6 +121,180 @@ class MMD_Courses_Model_TmsRegistrationFeed
         return $value;
     }
 
+    /** Bound the initial backfill and replay subsequent order/assignment changes on the primary. */
+    public function refreshCalendarBookingIndex()
+    {
+        if (strtoupper((string)getenv('MMS_COUNTRY_CODE')) !== 'SG'
+            || getenv('MMS_REGISTRATION_FEED_ENABLED') !== '1'
+            || !Mage::getStoreConfigFlag('mmd/tms_registration/feed_enabled', 0)) return;
+
+        $this->assertEnabled();
+        $target = array(
+            'providerId' => (string)Mage::getStoreConfig('mmd/tms_registration/provider_id', 0),
+            'siteKey' => (string)Mage::getStoreConfig('mmd/tms_registration/site_key', 0),
+            'storeId' => (int)Mage::getStoreConfig('mmd/tms_registration/store_id', 0),
+        );
+        if ($target['providerId'] === '' || $target['siteKey'] === '') $this->fail('registration_feed_unconfigured', 503);
+
+        $scope = $this->calendarIndexScope($target);
+        $resource = Mage::getSingleton('core/resource');
+        $db = $resource->getConnection('core_write');
+        $index = $resource->getTableName('mmd_tms_calendar_booking_date');
+        $progress = $resource->getTableName('mmd_tms_calendar_booking_index_progress');
+        $limit = 1000;
+        $clock = gmdate('Y-m-d H:i:s', time() - 2);
+        $db->beginTransaction();
+        try {
+            // The unique scope locks concurrent refreshes and fixes both backfill boundaries.
+            $maxItemId = $db->fetchOne($db->select()->from($resource->getTableName('sales/order_item'),
+                new Zend_Db_Expr('COALESCE(MAX(item_id), 0)')));
+            $db->insertOnDuplicate($progress, array(
+                'scope' => $scope,
+                'backfill_through_item_id' => (int)$maxItemId,
+                'changes_after_at' => $clock,
+            ), array('scope'));
+            $where = $db->quoteInto('scope = ?', $scope);
+            $position = $db->fetchRow($db->select()->from($progress)->where($where)->forUpdate(true));
+            $backfill = (int)$position['backfill_after_item_id'] < (int)$position['backfill_through_item_id'];
+            $candidates = $backfill ? null : array('candidate' =>
+                $this->calendarIndexChangeCandidates($db, $resource, $position['changes_after_at'], $clock));
+            list($select, $changed) = $this->salesItemSelect($db, $resource, $target['storeId'], true, true, $candidates);
+            if ($backfill) {
+                $select->where('i.item_id > ?', (int)$position['backfill_after_item_id'])
+                    ->where('i.item_id <= ?', (int)$position['backfill_through_item_id'])->order('i.item_id ASC');
+            } else {
+                $this->selectChangedItems($db, $select, $changed, $position['changes_after_at'], (int)$position['changes_after_item_id'], $clock);
+            }
+
+            $rows = $db->fetchAll($select->limit($limit + 1));
+            $hasMore = count($rows) > $limit;
+            if ($hasMore) array_pop($rows);
+            $parser = Mage::getModel('mmd_rolemanager/courseRunEnrolmentService');
+            foreach ($rows as $row) {
+                $db->insertOnDuplicate($index, array(
+                    'scope' => $scope,
+                    'item_id' => (int)$row['item_id'],
+                    'class_start_date' => $this->effectiveClassStartDate($row, $target, $parser),
+                    'source_modified_at' => $row['modified_at'],
+                ), array('class_start_date', 'source_modified_at'));
+            }
+
+            $last = end($rows);
+            $next = $backfill
+                ? array('backfill_after_item_id' => $hasMore ? (int)$last['item_id'] : (int)$position['backfill_through_item_id'])
+                : array('changes_after_at' => $hasMore ? $last['modified_at'] : max($clock, $position['changes_after_at']),
+                    'changes_after_item_id' => $hasMore ? (int)$last['item_id'] : 0,
+                    'ready' => ((int)$position['ready'] || !$hasMore) ? 1 : 0);
+            $db->update($progress, $next, $where);
+            $db->commit();
+        } catch (Throwable $error) {
+            $db->rollBack();
+            throw $error;
+        }
+    }
+
+    private function calendarIndexScope(array $target)
+    {
+        return hash('sha256', json_encode(array($target['providerId'], $target['siteKey'], $target['storeId'])));
+    }
+
+    private function validClassDate($value)
+    {
+        if (!is_string($value) || !preg_match('/^[1-9]\d{3}-\d{2}-\d{2}$/D', $value)) return false;
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value, new DateTimeZone('Asia/Singapore'));
+        return $date && $date->format('Y-m-d') === $value;
+    }
+
+    private function effectiveClassStartDate(array $row, array $target, $parser)
+    {
+        if ($this->hasScopedAssignment($row, $target)) {
+            $schedule = json_decode($row['current_assignment_json'], true);
+            $start = $schedule['startDate'] ?? null;
+            if ($this->validClassDate($start)) return $start;
+        }
+        $issues = array();
+        $labels = $this->bookingOptionLabels($row['product_options'], $issues);
+        $dates = $this->dates($parser, $labels['Course Date'] ?? '');
+        return $this->validClassDate($dates[0] ?? null) ? $dates[0] : null;
+    }
+
+    private function hasScopedAssignment(array $row, array $target)
+    {
+        return !empty($row['current_assignment_json']) && $row['assignment_provider_id'] === $target['providerId']
+            && $row['assignment_site_key'] === $target['siteKey'];
+    }
+
+    private function salesItemSelect($db, $resource, $storeId, $calendarPurpose, $indexOnly = false, $calendarCandidates = null)
+    {
+        $assignments = $resource->getTableName('mmd_tms_registration_assignment');
+        $hasAssignment = $db->isTableExists($assignments);
+        $changed = $hasAssignment
+            ? 'GREATEST(COALESCE(o.updated_at,o.created_at),COALESCE(i.updated_at,i.created_at),COALESCE(a.updated_at,i.updated_at,i.created_at))'
+            : 'GREATEST(COALESCE(o.updated_at,o.created_at),COALESCE(i.updated_at,i.created_at))';
+
+        $itemFields = array('item_id', 'product_options', 'modified_at' => new Zend_Db_Expr($changed));
+        $orderFields = array();
+        if (!$indexOnly) {
+            $itemFields = array_merge($itemFields, array('order_id', 'product_id', 'sku', 'name', 'qty_ordered', 'qty_canceled'));
+            $orderFields = array('increment_id', 'store_id', 'status', 'state', 'customer_email', 'customer_firstname',
+                'customer_lastname', 'grand_total', 'total_paid', 'total_due', 'total_refunded', 'email_sent');
+        }
+        $items = $resource->getTableName('sales/order_item');
+        $select = $db->select();
+        if ($calendarCandidates !== null) {
+            // Start with the date range or recent changes, then load only the matching sales rows.
+            $candidateAlias = key($calendarCandidates);
+            $select->useStraightJoin()->from($calendarCandidates, array())
+                ->join(array('i' => $items), 'i.item_id='.$candidateAlias.'.item_id', $itemFields);
+        } else {
+            $select->from(array('i' => $items), $itemFields);
+        }
+        $select->join(array('o' => $resource->getTableName('sales/order')), 'o.entity_id=i.order_id', $orderFields);
+
+        if ($hasAssignment) {
+            $assignmentFields = array('current_assignment_json' => 'assignment_json', 'assignment_provider_id' => 'provider_id',
+                'assignment_site_key' => 'site_key');
+            if (!$indexOnly) {
+                $assignmentFields += array('assignment_registration_id' => 'registration_id', 'assignment_class_id' => 'operational_class_id',
+                    'assignment_transfer_id' => 'transfer_id', 'assignment_native_run_id' => 'native_run_id');
+            }
+            $select->joinLeft(array('a' => $assignments), 'a.item_id=i.item_id', $assignmentFields);
+        }
+        $select->where('o.store_id = ?', $storeId)->where('i.parent_item_id IS NULL')
+            ->where('i.sku REGEXP ?', $calendarPurpose
+                ? '^(TGS-[A-Za-z0-9-]+|C[A-Za-z0-9-]+|P[0-9]+|TPG-[A-Za-z0-9-]+|K[0-9]+)$'
+                : '^(TGS-[A-Za-z0-9-]+|C[A-Za-z0-9-]+)$');
+        return array($select, $changed);
+    }
+
+    private function calendarIndexChangeCandidates($db, $resource, $after, $through)
+    {
+        $items = $resource->getTableName('sales/order_item');
+        $orders = $resource->getTableName('sales/order');
+        $assignments = $resource->getTableName('mmd_tms_registration_assignment');
+        $itemChanges = $db->select()->from(array('changed_item' => $items), array('item_id'));
+        $orderChanges = $db->select()->useStraightJoin()->from(array('changed_order' => $orders), array())
+            ->join(array('order_item' => $items), 'order_item.order_id=changed_order.entity_id', array('item_id'));
+        $streams = array();
+        foreach (array('changed_item' => $itemChanges, 'changed_order' => $orderChanges) as $alias => $source) {
+            $streams[] = (clone $source)->where($alias.'.updated_at >= ?', $after)->where($alias.'.updated_at <= ?', $through);
+            $streams[] = (clone $source)->where($alias.'.updated_at IS NULL')
+                ->where($alias.'.created_at >= ?', $after)->where($alias.'.created_at <= ?', $through);
+        }
+        if ($db->isTableExists($assignments)) {
+            $streams[] = $db->select()->from($assignments, array('item_id'))
+                ->where('updated_at >= ?', $after)->where('updated_at <= ?', $through);
+        }
+        return $db->select()->union($streams);
+    }
+
+    private function selectChangedItems($db, $select, $changed, $afterAt, $afterItemId, $through)
+    {
+        $after = $db->quote($afterAt);
+        $select->where('('.$changed.' > '.$after.' OR ('.$changed.' = '.$after.' AND i.item_id > '.$afterItemId.'))')
+            ->where($changed.' <= ?', $through)->order(new Zend_Db_Expr($changed.' ASC'))->order('i.item_id ASC');
+    }
+
     public function page(array $input)
     {
         $this->assertEnabled();
@@ -132,7 +306,12 @@ class MMD_Courses_Model_TmsRegistrationFeed
         }
         if (($target['countryCode']??'')!=='SG' || !is_int($target['storeId']??null)) $this->fail('registration_feed_scope_mismatch',403);
         $scan=$input['scan']??'changes';$limit=$input['limit']??25;
-        if (!in_array($scan,array('changes','snapshot'),true) || !is_int($limit) || $limit<1 || $limit>100) $this->fail('invalid_feed_page');
+        if (!in_array($scan,array('changes','snapshot','upcoming'),true) || !is_int($limit) || $limit<1 || $limit>100) $this->fail('invalid_feed_page');
+        $calendarPurpose = ($input['purpose'] ?? '') === 'calendar';
+        $classStartFrom = $input['classStartFrom'] ?? null;
+        if ($scan === 'upcoming' && (!$calendarPurpose || !$this->validClassDate($classStartFrom))) {
+            $this->fail('invalid_upcoming_feed_scope');
+        }
         $after=$input['after']??array('modifiedAt'=>'1970-01-01 00:00:00','itemId'=>0);
         if (!is_array($after) || !is_int($after['itemId']??null) || $after['itemId']<0) $this->fail('invalid_feed_cursor');
         $modified=$this->timestamp($after['modifiedAt']??'1970-01-01 00:00:00');
@@ -142,35 +321,40 @@ class MMD_Courses_Model_TmsRegistrationFeed
         // must not replay an old participation state after a newer withdrawal.
         $read=Mage::getSingleton('core/resource')->getConnection('core_write');
         $resource=Mage::getSingleton('core/resource');
-        $orders=$resource->getTableName('sales/order');$items=$resource->getTableName('sales/order_item');
+        $items=$resource->getTableName('sales/order_item');
         $clock=gmdate('Y-m-d H:i:s',time()-2);
         $through=$this->timestamp($input['through']??$clock);
         if ($through>$clock || $scan==='changes' && $modified>$through) $this->fail('invalid_feed_window');
         $throughItem=$input['throughItemId']??(int)$read->fetchOne('SELECT COALESCE(MAX(item_id),0) FROM '.$items);
-        if (!is_int($throughItem) || $throughItem<0 || $after['itemId']>$throughItem && $scan==='snapshot') $this->fail('invalid_feed_cursor');
-        $hasAssignment=$read->isTableExists($resource->getTableName('mmd_tms_registration_assignment'));
-        $changed=$hasAssignment?'GREATEST(COALESCE(o.updated_at,o.created_at),COALESCE(i.updated_at,i.created_at),COALESCE(a.updated_at,i.updated_at,i.created_at))'
-            :'GREATEST(COALESCE(o.updated_at,o.created_at),COALESCE(i.updated_at,i.created_at))';
-        $select=$read->select()->from(array('i'=>$items),array('item_id','order_id','product_id','sku','name','qty_ordered','qty_canceled','product_options',
-                'modified_at'=>new Zend_Db_Expr($changed)))
-            ->join(array('o'=>$orders),'o.entity_id=i.order_id',array('increment_id','store_id','status','state','customer_email','customer_firstname','customer_lastname',
-                'grand_total','total_paid','total_due','total_refunded','email_sent'));
-        if ($hasAssignment) $select->joinLeft(array('a'=>$resource->getTableName('mmd_tms_registration_assignment')),'a.item_id=i.item_id',array(
-                'current_assignment_json'=>'assignment_json','assignment_provider_id'=>'provider_id','assignment_site_key'=>'site_key',
-                'assignment_registration_id'=>'registration_id','assignment_class_id'=>'operational_class_id','assignment_transfer_id'=>'transfer_id','assignment_native_run_id'=>'native_run_id'));
-        $select->where('o.store_id = ?',$target['storeId'])->where('i.parent_item_id IS NULL')
-            ->where('i.sku REGEXP ?', ($input['purpose']??'')==='calendar'
-                ? '^(TGS-[A-Za-z0-9-]+|C[A-Za-z0-9-]+|P[0-9]+|TPG-[A-Za-z0-9-]+|K[0-9]+)$'
-                : '^(TGS-[A-Za-z0-9-]+|C[A-Za-z0-9-]+)$');
-        if ($scan==='snapshot') $select->where('i.item_id > ?',$after['itemId'])->where('i.item_id <= ?',$throughItem)->order('i.item_id ASC');
-        else $select->where('('.$changed.' > '.$read->quote($modified).' OR ('.$changed.' = '.$read->quote($modified).' AND i.item_id > '.(int)$after['itemId'].'))')
-            ->where($changed.' <= ?',$through)->order(new Zend_Db_Expr($changed.' ASC'))->order('i.item_id ASC');
+        if (!is_int($throughItem) || $throughItem<0 || $after['itemId']>$throughItem && $scan!=='changes') $this->fail('invalid_feed_cursor');
+        $index = null;
+        if ($scan === 'upcoming') {
+            $scope = $this->calendarIndexScope($target);
+            $index = $resource->getTableName('mmd_tms_calendar_booking_date');
+            $progress = $resource->getTableName('mmd_tms_calendar_booking_index_progress');
+            if (!$read->isTableExists($index) || !$read->isTableExists($progress)
+                || !(int)$read->fetchOne($read->select()->from($progress, array('ready'))->where('scope = ?', $scope))) {
+                $this->fail('upcoming_calendar_index_not_ready', 503);
+            }
+        }
+        list($select, $changed) = $this->salesItemSelect($read, $resource, $target['storeId'], $calendarPurpose, false, $index === null ? null : array('d' => $index));
+        if ($scan === 'upcoming') {
+            $select->where('d.scope = ?', $scope)->where('d.class_start_date >= ?', $classStartFrom)
+                ->where('d.source_modified_at = '.$changed)->where($changed.' <= ?', $through);
+        }
+        if ($scan !== 'changes') {
+            $select->where('i.item_id > ?', $after['itemId'])->where('i.item_id <= ?', $throughItem)->order('i.item_id ASC');
+        } else {
+            $this->selectChangedItems($read, $select, $changed, $modified, $after['itemId'], $through);
+        }
         $select->limit($limit+1);$rows=$read->fetchAll($select);$more=count($rows)>$limit;if ($more) array_pop($rows);
-        $receipts=array();foreach ($rows as $row) $receipts[]=$this->receipt($read,$row,$target,($input['purpose']??'')==='calendar');
+        $receipts=array();foreach ($rows as $row) $receipts[]=$this->receipt($read,$row,$target,$calendarPurpose);
         $last=$rows?end($rows):null;
         return array('schemaVersion'=>1,'mode'=>'feed','target'=>$target,'scan'=>$scan,'through'=>$through,'throughItemId'=>$throughItem,
             'complete'=>true,'hasMore'=>$more,'next'=>$last?array('modifiedAt'=>$last['modified_at'],'itemId'=>(int)$last['item_id']):$after,
-            'receipts'=>$receipts,'capturedAt'=>gmdate('Y-m-d\TH:i:s\Z'))+($observation!==null?array('observationId'=>$observation):array());
+            'receipts'=>$receipts,'capturedAt'=>gmdate('Y-m-d\TH:i:s\Z'))
+            + ($scan === 'upcoming' ? array('classStartFrom' => $classStartFrom) : array())
+            + ($observation!==null?array('observationId'=>$observation):array());
     }
 
     private function receipt($read,array $row,array $target,$calendarPurpose=false)
@@ -178,24 +362,12 @@ class MMD_Courses_Model_TmsRegistrationFeed
         $resource=Mage::getSingleton('core/resource');$issues=array();
         $currentAssignment=null;
         if (!empty($row['current_assignment_json'])) {
-            if ($row['assignment_provider_id']!==$target['providerId'] || $row['assignment_site_key']!==$target['siteKey']) $issues[]='current_assignment_scope_requires_review';
+            if (!$this->hasScopedAssignment($row, $target)) $issues[]='current_assignment_scope_requires_review';
             else $currentAssignment=array('registrationId'=>$row['assignment_registration_id'],'operationalClassId'=>$row['assignment_class_id'],
                 'transferId'=>$row['assignment_transfer_id'],'nativeRunId'=>$row['assignment_native_run_id']?(int)$row['assignment_native_run_id']:null,
                 'schedule'=>json_decode($row['current_assignment_json'],true,32,JSON_THROW_ON_ERROR));
         }
-        $raw=(string)$row['product_options'];
-        $options=$raw!==''?@unserialize($raw,array('allowed_classes'=>false)):array();
-        if (!is_array($options)) $options=json_decode($raw,true);
-        if (!is_array($options)) {$options=array();$issues[]='unreadable_product_options';}
-        $labels=array();
-        foreach (is_array($options['options']??null)?$options['options']:array() as $option) {
-            if (!is_array($option)) continue;
-            $print=$option['print_value']??null;$rawValue=$print!==null && $print!==''?$print:($option['value']??'');
-            if (!is_string($option['label']??null) || !is_scalar($rawValue)) {$issues[]='unsupported_option_label_value';continue;}
-            $key=trim($option['label']);$value=trim((string)$rawValue);
-            if (isset($labels[$key]) && $labels[$key]!==$value) $issues[]='conflicting_option_labels';
-            $labels[$key]=mb_substr($value,0,2000);
-        }
+        $labels = $this->bookingOptionLabels($row['product_options'], $issues);
         $parser=Mage::getModel('mmd_rolemanager/courseRunEnrolmentService');
         $delivery=$this->delivery($labels);$issues=array_merge($issues,$delivery['issues']);
         $dates=$this->dates($parser,$labels['Course Date']??'');$times=$this->singleTimeSpan($labels['Course Time']??'');
@@ -308,6 +480,24 @@ class MMD_Courses_Model_TmsRegistrationFeed
     {
         $dates=$this->dates(Mage::getModel('mmd_rolemanager/courseRunEnrolmentService'),$rawDate);$times=$this->singleTimeSpan($rawTime);
         return $dates && $times?array('startDate'=>$dates[0],'endDate'=>$dates[1],'startTime'=>$times[0],'endTime'=>$times[1]):null;
+    }
+
+    private function bookingOptionLabels($raw, array &$issues)
+    {
+        $raw=(string)$raw;
+        $options=$raw!==''?@unserialize($raw,array('allowed_classes'=>false)):array();
+        if (!is_array($options)) $options=json_decode($raw,true);
+        if (!is_array($options)) {$options=array();$issues[]='unreadable_product_options';}
+        $labels=array();
+        foreach (is_array($options['options']??null)?$options['options']:array() as $option) {
+            if (!is_array($option)) continue;
+            $print=$option['print_value']??null;$rawValue=$print!==null && $print!==''?$print:($option['value']??'');
+            if (!is_string($option['label']??null) || !is_scalar($rawValue)) {$issues[]='unsupported_option_label_value';continue;}
+            $key=trim($option['label']);$value=trim((string)$rawValue);
+            if (isset($labels[$key]) && $labels[$key]!==$value) $issues[]='conflicting_option_labels';
+            $labels[$key]=mb_substr($value,0,2000);
+        }
+        return $labels;
     }
 
     private function dates($parser,$raw)

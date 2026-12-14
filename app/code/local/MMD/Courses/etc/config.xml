@@ -139,6 +139,10 @@
          back when renewed. Never changes status or visibility. -->
     <crontab>
         <jobs>
+            <mmd_courses_calendar_booking_date_index>
+                <schedule><cron_expr>*/5 * * * *</cron_expr></schedule>
+                <run><model>courses/tmsRegistrationFeed::refreshCalendarBookingIndex</model></run>
+            </mmd_courses_calendar_booking_date_index>
             <mmd_courses_funding_expiry>
                 <schedule><cron_expr>0 11 * * *</cron_expr></schedule>
                 <run><model>courses/cron_fundingExpiry::run</model></run>

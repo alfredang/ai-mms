@@ -6,10 +6,7 @@ if (getenv('MMS_CALENDAR_ISOLATED_TEST')!=='1' || getenv('MMS_CALENDAR_TEST_HOST
 require '/var/www/html/vendor/autoload.php';
 set_include_path('/var/www/html/lib'.PATH_SEPARATOR.get_include_path());
 spl_autoload_register(function($name){$file=str_replace('_','/',$name).'.php';foreach(explode(PATH_SEPARATOR,get_include_path()) as $root)if(is_file($root.'/'.$file)){require_once $root.'/'.$file;return;}});
-class CalendarFixtureAdapter extends Zend_Db_Adapter_Pdo_Mysql {
-    public function isTableExists($name) {return (bool)$this->fetchOne('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?',array($name));}
-}
-$db=new CalendarFixtureAdapter(array('host'=>getenv('MMS_CALENDAR_TEST_HOST'),'username'=>'root','password'=>'isolated-calendar-only','dbname'=>'calendar_fixture','charset'=>'utf8'));
+$db=new Varien_Db_Adapter_Pdo_Mysql(array('host'=>getenv('MMS_CALENDAR_TEST_HOST'),'username'=>'root','password'=>'isolated-calendar-only','dbname'=>'calendar_fixture','charset'=>'utf8'));
 if ($db->fetchOne('SELECT DATABASE()')!=='calendar_fixture')throw new RuntimeException('Wrong fixture database.');
 class CalendarFixtureResource {
     public function getConnection($name){global $db;return $db;}
@@ -52,8 +49,8 @@ if(getenv('MMS_CALENDAR_HTTP_FIXTURE')==='1'){
     Mage::$config['mmd/tms_registration/feed_enabled']='1';putenv('MMS_COUNTRY_CODE=SG');putenv('MMS_REGISTRATION_FEED_ENABLED=1');return;
 }
 $checks=0;function check($condition,$label){global $checks;if(!$condition)throw new RuntimeException($label);$checks++;}
-$db->query('CREATE TABLE IF NOT EXISTS sales_flat_order(entity_id int PRIMARY KEY,increment_id varchar(50),store_id int,status varchar(50),state varchar(50),customer_email varchar(255),customer_firstname varchar(100),customer_lastname varchar(100),grand_total decimal(12,2),total_paid decimal(12,2),total_due decimal(12,2),total_refunded decimal(12,2),email_sent int,created_at datetime,updated_at datetime)');
-$db->query('CREATE TABLE IF NOT EXISTS sales_flat_order_item(item_id int PRIMARY KEY,order_id int,product_id int,sku varchar(100),name varchar(255),qty_ordered decimal(12,2),qty_canceled decimal(12,2),product_options text,parent_item_id int NULL,created_at datetime,updated_at datetime)');
+$db->query('CREATE TABLE IF NOT EXISTS sales_flat_order(entity_id int PRIMARY KEY,increment_id varchar(50),store_id int,status varchar(50),state varchar(50),customer_email varchar(255),customer_firstname varchar(100),customer_lastname varchar(100),grand_total decimal(12,2),total_paid decimal(12,2),total_due decimal(12,2),total_refunded decimal(12,2),email_sent int,created_at datetime,updated_at datetime,KEY idx_updated_at (updated_at))');
+$db->query('CREATE TABLE IF NOT EXISTS sales_flat_order_item(item_id int PRIMARY KEY,order_id int,product_id int,sku varchar(100),name varchar(255),qty_ordered decimal(12,2),qty_canceled decimal(12,2),product_options text,parent_item_id int NULL,created_at datetime,updated_at datetime,KEY idx_order (order_id))');
 $db->query('CREATE TABLE IF NOT EXISTS sales_flat_order_address(entity_id int PRIMARY KEY,parent_id int,address_type varchar(30),firstname varchar(100),lastname varchar(100),telephone varchar(50),street text,city varchar(100),region varchar(100),postcode varchar(50),country_id varchar(3))');
 $db->query('CREATE TABLE IF NOT EXISTS course_runs(run_id int PRIMARY KEY,class_id varchar(50),product_id int,course_start_date date,course_end_date date,course_start_time time,course_end_time time,gcal_event_id varchar(100))');
 $db->query('CREATE TABLE IF NOT EXISTS course_learner_excludes(product_id int,learner_email varchar(255))');
@@ -94,4 +91,70 @@ Mage::$config['mmd/gcal_sync/lms_owned_calendar_id']='fixture-calendar';Mage::$c
 check((new MMD_RoleManager_Model_Cron_GoogleCalendarSync())->sync()===array('skipped: Singapore Calendar is managed by LMS'),'Manual and cron writer ownership fence');
 check((int)$db->fetchOne('SELECT COUNT(*) FROM sales_flat_order')===1 && (int)$db->fetchOne('SELECT COUNT(*) FROM sales_flat_order_item')===4,'Feed created no sales records');
 $db->update('sales_flat_order_item',array('qty_canceled'=>0),'item_id=1');
+// The upcoming feed must filter by effective start date before applying its page limit.
+$db->query('CREATE TABLE IF NOT EXISTS mmd_tms_registration_assignment (
+    item_id int PRIMARY KEY, assignment_json text, provider_id varchar(100), site_key varchar(100),
+    registration_id varchar(100), operational_class_id varchar(100), transfer_id varchar(100), native_run_id int,
+    updated_at datetime
+)');
+$migration = file_get_contents($root.'/migrations/9999zzzzzzzzzzz-calendar-booking-date-index.sql');
+foreach (explode(';', $migration) as $sql) if (trim($sql) !== '') $db->query($sql);
+$db->query('DELETE FROM mmd_tms_calendar_booking_date');
+$db->query('DELETE FROM mmd_tms_calendar_booking_index_progress');
+$db->query('DELETE FROM mmd_tms_registration_assignment');
+foreach (array(5=>'24 Jan 2015', 6=>'2026-12-09 to 2026-12-12', 7=>'10 Dec 2026',
+    8=>'24 Jan 2015', 9=>'11 Dec 2026') as $id => $date) {
+    $dated = $options;
+    $dated['options'][0]['value'] = $date;
+    $db->insert('sales_flat_order_item', array('item_id'=>$id, 'order_id'=>1, 'product_id'=>200+$id,
+        'sku'=>'TGS-2023036653', 'name'=>'Synthetic Upcoming Course', 'qty_ordered'=>1, 'qty_canceled'=>0,
+        'product_options'=>serialize($dated), 'parent_item_id'=>null, 'created_at'=>'2026-12-01 00:00:00',
+        'updated_at'=>'2026-12-01 00:00:00'));
+}
+foreach (array(8=>'2026-12-11', 9=>'2026-12-08') as $id => $assignedDate) {
+    $db->insert('mmd_tms_registration_assignment', array('item_id'=>$id, 'provider_id'=>'fixture',
+        'site_key'=>'sg', 'assignment_json'=>json_encode(array('startDate'=>$assignedDate, 'endDate'=>$assignedDate)),
+        'updated_at'=>'2026-12-02 00:00:00'));
+}
+$upcoming = array_replace($calendarRequest, array('scan'=>'upcoming', 'classStartFrom'=>'2026-12-10', 'limit'=>1));
+try {
+    $service->page($upcoming);
+    throw new RuntimeException('Unready index returned an incomplete upcoming page');
+} catch (MMD_Courses_Model_TmsRegistrationException $error) {
+    check($error->getCode() === 503, 'Unready index preserves the catch-up cursor');
+}
+$wrongPurpose = $upcoming;
+unset($wrongPurpose['purpose']);
+try {
+    $service->page($wrongPurpose);
+    throw new RuntimeException('Upcoming feed accepted a non-Calendar purpose');
+} catch (MMD_Courses_Model_TmsRegistrationException $error) {
+    check($error->getCode() === 422, 'Upcoming mode is scoped to Calendar');
+}
+$service->refreshCalendarBookingIndex();
+$service->refreshCalendarBookingIndex();
+$page1 = $service->page($upcoming);
+check(array_column($page1['receipts'], 'orderItemId') === array(7) && $page1['hasMore'],
+    'Today qualifies and expired or already-started bookings are filtered before LIMIT');
+check($page1['classStartFrom'] === '2026-12-10', 'Upcoming page echoes its start-date boundary');
+$nextPage = $upcoming + array('after'=>$page1['next'], 'through'=>$page1['through'], 'throughItemId'=>$page1['throughItemId']);
+$page2 = $service->page($nextPage);
+check(array_column($page2['receipts'], 'orderItemId') === array(8) && !$page2['hasMore'],
+    'Old booking transferred into the future qualifies and a transfer into the past is excluded');
+$updatedOptions = $options;
+$updatedOptions['options'][0]['value'] = '12 Dec 2026';
+$editTime = gmdate('Y-m-d H:i:s', time() - 10);
+$db->update('sales_flat_order_item', array('product_options'=>serialize($updatedOptions), 'updated_at'=>$editTime), 'item_id=6');
+$db->update('mmd_tms_registration_assignment', array('assignment_json'=>'{"startDate":"2026-12-08"}', 'updated_at'=>$editTime), 'item_id=8');
+$ud = array_replace($upcoming, array('limit'=>100));
+check(array_column($service->page($ud)['receipts'], 'orderItemId') === array(7),
+    'Stale index entries cannot be used after the order or current assignment changes');
+// Rewind only the isolated fixture clock, to represent updates after the last refresh.
+$db->update('mmd_tms_calendar_booking_index_progress', array('changes_after_at'=>gmdate('Y-m-d H:i:s', time()-60), 'changes_after_item_id'=>0));
+$service->refreshCalendarBookingIndex();
+check(array_column($service->page($ud)['receipts'], 'orderItemId') === array(6,7),
+    'Incremental index refresh honors amended booking dates and transfers');
+$db->query('DELETE FROM mmd_tms_registration_assignment');
+$db->query('DELETE FROM sales_flat_order_item WHERE item_id >= 5');
+$db->query('DELETE FROM mmd_tms_calendar_booking_date WHERE item_id >= 5');
 echo 'PASS: '.$checks." isolated MySQL/feed/controller checks; no Google or mail access\n";
