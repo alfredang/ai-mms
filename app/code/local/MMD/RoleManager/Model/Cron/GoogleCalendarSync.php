@@ -14,8 +14,9 @@
  * service account the Gmail sender uses (mmd_email/google/sa_key). No SA key =
  * no-op, so a site without credentials is skipped.
  *
- * 1. Event. A class starting within WINDOW_DAYS with no gcal_event_id gets one
- *    event. To never duplicate, an event already on that day whose title names
+ * 1. Event. A class starting within WINDOW_DAYS with no gcal_event_id, not
+ *    cancelled and with at least one registered learner whose order is not
+ *    cancelled, gets one event. To never duplicate, an event already on that day whose title names
  *    the course or the class id is linked instead of creating a second one
  *    (that look-up is the only read). A new event carries the title with the
  *    class id, venue or link, description and a daily recurrence for
@@ -142,6 +143,12 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
         }
         if (trim((string) $r['gcal_event_id']) !== '') {
             return $r['class_id'] . ': event already linked';
+        }
+        if ($this->_cancelled($r)) {
+            return $r['class_id'] . ': class is cancelled, no event';
+        }
+        if (!$this->_roster($r)) {
+            return $r['class_id'] . ': no registered learner yet, no event';
         }
         $res   = Mage::getSingleton('core/resource');
         $write = $res->getConnection('core_write');
@@ -292,6 +299,39 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
         ));
     }
 
+    /** Cancelled = the class page's rule: its TMS handover link is inactive. */
+    protected function _cancelled(array $r)
+    {
+        $link = Mage::helper('mmd_rolemanager/handover')->link((int) $r['run_id']);
+        return $link && !(int) $link['active'];
+    }
+
+    /**
+     * The learners who belong on the event: the class roster (valid emails, never
+     * the trainer) minus anyone whose every order for this course is cancelled or
+     * closed. A learner with no order (Quick Register, QR check-in, /lmslogin) stays.
+     */
+    protected function _roster(array $r)
+    {
+        $res   = Mage::getSingleton('core/resource');
+        $read  = $res->getConnection('core_read');
+        $order = $res->getTableName('sales/order');
+        $item  = $res->getTableName('sales/order_item');
+        $out   = array();
+        foreach (Mage::getSingleton('mmd_rolemanager/classLearnerMail')->roster($r) as $email) {
+            $states = $read->fetchCol(
+                "SELECT o.state FROM `$order` o JOIN `$item` i ON i.order_id = o.entity_id
+                  WHERE i.product_id = ? AND LOWER(o.customer_email) = ?",
+                array((int) $r['product_id'], $email)
+            );
+            if ($states && !array_diff($states, array('canceled', 'closed'))) {
+                continue;
+            }
+            $out[] = $email;
+        }
+        return $out;
+    }
+
     /** Classes that have an event and have not ended (or the one class asked for). */
     protected function _guestRuns($read, $res, $today, $runId)
     {
@@ -317,7 +357,10 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
      */
     protected function _syncGuests(array $r, $dryRun)
     {
-        $roster = Mage::getSingleton('mmd_rolemanager/classLearnerMail')->roster($r);   // valid emails, never the trainer
+        if ($this->_cancelled($r)) {
+            return null;
+        }
+        $roster = $this->_roster($r);
         sort($roster);
         $hash = sha1(implode("\n", $roster));
         if (!$roster || $hash === (string) $r['gcal_guests_hash']) {
