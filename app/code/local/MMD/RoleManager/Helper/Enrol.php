@@ -55,6 +55,9 @@ class MMD_RoleManager_Helper_Enrol extends Mage_Core_Helper_Abstract
             array((int) $run['product_id'], (int) $run['run_id'], $email, $name)
         )->rowCount() > 0;
         Mage::helper('mmd_rolemanager/handover')->noteIndependentMembership($run['run_id'], $email);
+        if ($added) {
+            Mage::dispatchEvent('mmd_class_changed', array('run_id' => (int) $run['run_id']));
+        }
         return $added;
     }
 

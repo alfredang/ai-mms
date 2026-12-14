@@ -1674,6 +1674,7 @@ class MMD_Attendance_Helper_Data extends Mage_Core_Helper_Abstract
                 array((int) $run['product_id'], (int) $run['run_id'], $email, $name)
             );
             Mage::helper('mmd_rolemanager/handover')->noteIndependentMembership($run['run_id'], $email);
+            Mage::dispatchEvent('mmd_class_changed', array('run_id' => (int) $run['run_id']));
             $registered = true;
         }
         if ($phone !== '') {

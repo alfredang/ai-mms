@@ -477,6 +477,7 @@ class MMD_Attendance_Adminhtml_AttendanceController extends Mage_Adminhtml_Contr
                 );
                 // course_run_enrolments has UNIQUE (product_id, run_id, learner_email)
                 $write->insertOnDuplicate($enrolTbl, $enrolData, array('learner_name'));
+                Mage::dispatchEvent('mmd_class_changed', array('run_id' => (int) $runId));
             }
             Mage::helper('mmd_rolemanager/handover')->noteIndependentMembership($runId, $email);
 

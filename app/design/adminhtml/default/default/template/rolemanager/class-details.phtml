@@ -93,6 +93,13 @@ $renderLink = function ($url) {
             <div><dt><?php echo $this->__('Event Reference'); ?></dt><dd><?php echo $this->displayValue($event['event_id']); ?></dd></div></dl>
         <?php if ($this->calendarUrl($event)): ?><a class="mm-btn mm-btn-sm" href="<?php echo $this->escapeHtml($this->calendarUrl($event)); ?>" target="_blank" rel="noopener noreferrer"><?php echo $this->__('Open in Google Calendar'); ?></a><?php endif; ?>
         <?php endforeach; ?>
+        <?php if (preg_match('/^C[0-9]/', (string) $run['course_code'])): ?>
+        <form method="post" action="<?php echo $this->escapeHtml($this->getUrl('adminhtml/classes/syncGoogle', array('run_id' => (int) $run['run_id']))); ?>" class="mms-class-gcal-sync">
+            <input type="hidden" name="form_key" value="<?php echo $this->escapeHtml(Mage::getSingleton('core/session')->getFormKey()); ?>">
+            <button type="submit" class="mm-btn mm-btn-sm"><?php echo $this->__('Sync to Google Calendar'); ?></button>
+            <span class="mms-class-gcal-note"><?php echo $this->__('The event is written when a learner registers or the class changes. Use this if it did not go through. Learners are not notified.'); ?></span>
+        </form>
+        <?php endif; ?>
     </section>
     <section class="lcd-section" data-lcd-collapsible="static" aria-label="<?php echo $this->__('Trainers'); ?>">
         <div class="lcd-section-title" role="heading" aria-level="2"><?php echo $this->__('Trainers'); ?></div>

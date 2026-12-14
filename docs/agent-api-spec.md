@@ -371,6 +371,8 @@ Add / Remove Learner. Same C-prefix guard as the other class ops. Any other site
 | `learner_email` | string | yes | The learner's email (their login) |
 | `learner_name` | string | add_learner, when the email has no account | Ignored for an existing account - the account's own name is used, so roster and account never disagree |
 
+- Google Calendar: `add_learner`, `update_class` and `remove_class` write the class's Google Calendar event at once
+  (guest added / details rewritten / event deleted; learners are never notified). A Google failure never fails the op.
 - `add_learner` finds the learner's account by email or creates it (**no email is sent** to the learner; the
   learner dashboard account follows automatically, as for every new customer), then adds the roster row.
   Already on the class -> `409 conflict`. New email without `learner_name` -> `400`.

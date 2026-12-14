@@ -583,6 +583,8 @@ class MMD_RoleManager_Model_CourseRunEnrolmentService
 
         if ($affected > 0) {
             $this->_log("run_id=$runId: enrolled $email");
+            // New learner on the class: its Google Calendar event is written now (no cron).
+            Mage::dispatchEvent('mmd_class_changed', array('run_id' => (int) $runId));
             // Remove any prior exclusion row, matching manual Add Learner behaviour.
             try {
                 $write->query(

@@ -1703,6 +1703,9 @@ class MMD_RoleManager_Adminhtml_CoursesaveController extends Mage_Adminhtml_Cont
                 array($productId, $runId, $email, $name)
             );
             Mage::helper('mmd_rolemanager/handover')->noteIndependentMembership($runId, $email);
+            if ($runId) {
+                Mage::dispatchEvent('mmd_class_changed', array('run_id' => (int) $runId));
+            }
             // If this learner was previously hidden via Remove, clear the
             // exclusion so they reappear in the roster.
             $write->delete(

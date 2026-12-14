@@ -381,6 +381,11 @@ every class ending today or later.
 
 ### op: add_learner / op: remove_learner — Malaysia site only
 
+Google Calendar side effect (non-WSQ classes): `add_learner` adds the learner as a guest of the class's Google
+Calendar event straight away (the event and a Meet link are created if the class had none), `update_class` rewrites the
+event's title, time, venue and link from the class, and `remove_class` deletes the event. Google never emails the
+learner. If Google is unreachable the op still succeeds; an admin can press **Sync to Google Calendar** on the class page.
+
 Put a learner on a class, or take them off. On any other site you get `404 not_available`.
 
 ```json

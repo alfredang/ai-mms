@@ -376,6 +376,8 @@ class MMD_AgentApi_Model_Schedule extends MMD_AgentApi_Model_Abstract
             if ($synced) { $this->_resortCourseDateValues($optionId); $this->_touchProduct($p['product_id']); }
             $reindexed[] = $synced ? 'option_value' : 'run_only';
         }
+        // The class was edited: its Google Calendar event is rewritten from it now (no cron).
+        Mage::dispatchEvent('mmd_class_changed', array('run_id' => (int) $p['run_id'], 'details' => true));
         return array('target' => $p['class_id'], 'reindexed' => $reindexed, 'after' => $p['fields']);
     }
 
@@ -433,7 +435,10 @@ class MMD_AgentApi_Model_Schedule extends MMD_AgentApi_Model_Abstract
         $optionId = $this->_courseDateOptionId($p['product_id']);
         $removed  = $optionId ? $this->_removeCourseDateValueSql($optionId, $p['start'], $p['end']) : false;
         if ($removed) { $this->_touchProduct($p['product_id']); }
+        $eventId = (string) $write->fetchOne('SELECT gcal_event_id FROM ' . $table . ' WHERE run_id = ?', array($p['run_id']));
         $write->delete($table, array('run_id = ?' => $p['run_id']));
+        // The class is gone: so is its Google Calendar event (one way, MMS to Google).
+        Mage::getSingleton('mmd_rolemanager/cron_googleCalendarSync')->removeEvent($eventId);
 
         return array('target' => $p['class_id'], 'reindexed' => array($removed ? 'option_value' : 'run_only'),
             'after' => array('removed_class_id' => $p['class_id']));
@@ -597,6 +602,7 @@ class MMD_AgentApi_Model_Schedule extends MMD_AgentApi_Model_Abstract
             . ' (product_id, run_id, learner_email, learner_name) VALUES (?, ?, ?, ?)',
             array($p['product_id'], $p['run_id'], $p['email'], $acc['name']));
         Mage::helper('mmd_rolemanager/handover')->noteIndependentMembership($p['run_id'], $p['email']);
+        Mage::dispatchEvent('mmd_class_changed', array('run_id' => (int) $p['run_id']));
         $write->delete($resource->getTableName('course_learner_excludes'),
             array('product_id = ?' => $p['product_id'], 'learner_email = ?' => $p['email']));
         return array('target' => $p['class_id'], 'reindexed' => array(),

@@ -18,3 +18,5 @@
     .mms-class-fields { grid-template-columns: minmax(0, 1fr); }
     .mms-class-details .lcd-section { padding: 14px; }
 }
+.mms-class-gcal-sync { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.mms-class-gcal-note { color: var(--t4); font-size: 12px; }

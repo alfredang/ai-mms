@@ -28,12 +28,40 @@ class MMD_RoleManager_Adminhtml_ClassesController extends Mage_Adminhtml_Control
             return;
         }
         $this->loadLayout();
+        $this->_initLayoutMessages('adminhtml/session');
         $this->_setActiveMenu('catalog');
         $this->_title($this->__('Class Details'));
         $this->getLayout()->getBlock('head')->addCss('class-details.css');
         $block = $this->getLayout()->createBlock('mmd_rolemanager/adminhtml_classDetails')->setDetails($details);
         $this->getLayout()->getBlock('content')->append($block);
         $this->renderLayout();
+    }
+
+    /**
+     * Manual trigger: write this class to Google Calendar now (event, Meet link,
+     * learners as guests, details). The automatic write happens when a learner
+     * joins or the class is edited; this is the fallback when that write failed.
+     */
+    public function syncGoogleAction()
+    {
+        $runId   = (int) $this->getRequest()->getParam('run_id');
+        $session = Mage::getSingleton('adminhtml/session');
+        if (!$this->getRequest()->isPost() || !$this->_validateFormKey() || !$runId) {
+            $session->addError($this->__('Invalid request.'));
+        } else {
+            $lines = Mage::getSingleton('mmd_rolemanager/cron_googleCalendarSync')->push($runId, true);
+            if (!$lines) {
+                $session->addNotice($this->__('Nothing to write: the class has no registered learner yet, so it has no Google Calendar event.'));
+            }
+            foreach ($lines as $line) {
+                if (stripos($line, 'ERROR') !== false || strpos($line, 'skipped') === 0) {
+                    $session->addError($this->__('Google Calendar: %s', $line));
+                } else {
+                    $session->addSuccess($this->__('Google Calendar: %s', $line));
+                }
+            }
+        }
+        $this->_redirect('*/*/view', array('run_id' => $runId));
     }
 
     public function indexAction()

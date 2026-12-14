@@ -127,6 +127,18 @@
                     </mmd_rolemanager_grid_store_columns>
                 </observers>
             </adminhtml_block_html_before>
+            <!-- A learner joined a class, or a class was edited: write that class to
+                 Google Calendar now (ONE WAY, MMS to Google). No cron does this any more
+                 (user rule 2026-12-14); the class page's "Sync to Google Calendar" button
+                 is the manual fallback. Kill switch: mmd/gcal_sync/enabled = 0. -->
+            <mmd_class_changed>
+                <observers>
+                    <mmd_rolemanager_gcal_push>
+                        <class>mmd_rolemanager/cron_googleCalendarSync</class>
+                        <method>onClassChanged</method>
+                    </mmd_rolemanager_gcal_push>
+                </observers>
+            </mmd_class_changed>
         </events>
     </global>
 
@@ -205,14 +217,6 @@
                 <schedule><cron_expr>* * * * *</cron_expr></schedule>
                 <run><model>mmd_rolemanager/cron_classFormation::run</model></run>
             </mmd_rolemanager_class_formation>
-            <!-- Google Calendar writer, every 15 min, ONE WAY (MMS to Google, never
-                 back): gives each upcoming non-WSQ class one site-calendar event with
-                 a Meet link and adds its registered learners as guests. No-op without
-                 the service-account key. Kill switch: mmd/gcal_sync/enabled = 0. -->
-            <mmd_rolemanager_gcal_sync>
-                <schedule><cron_expr>*/15 * * * *</cron_expr></schedule>
-                <run><model>mmd_rolemanager/cron_googleCalendarSync::run</model></run>
-            </mmd_rolemanager_gcal_sync>
             <!-- Non-WSQ class emails to learners — daily 10:00 store time, SG/MY/GH.
                  Confirmed C-prefix classes: Final Class Confirmation 7 days ahead,
                  Welcome to LMS 3 days ahead; one email per class from the site's Gmail
