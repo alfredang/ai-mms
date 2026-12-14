@@ -35,6 +35,7 @@ RUN apt-get update && apt-get install -y \
     libonig-dev \
     unzip \
     curl \
+    wget \
     brotli \
     gzip \
     && rm -rf /var/lib/apt/lists/*
