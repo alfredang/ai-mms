@@ -268,6 +268,8 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
             'summary'     => ($virtual ? '[VIRTUAL] ' : '') . $title . ' (' . $r['class_id'] . ')',
             'location'    => $virtual ? ($link !== '' ? $link : 'Virtual Class') : $venue,
             'description' => implode("\n", $desc),
+            'guestsCanSeeOtherGuests' => false,
+            'guestsCanInviteOthers'   => false,
         );
         if ($r['course_start_time'] && $r['course_end_time']) {
             $ev['start'] = array('dateTime' => $start . 'T' . substr($r['course_start_time'], 0, 8), 'timeZone' => $this->_tz);
@@ -395,7 +397,12 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
                 $guests[] = array('email' => $email);
             }
             $invite = (string) Mage::getStoreConfig('mmd/gcal_sync/learner_invites') === '0' ? 'none' : 'all';
-            $this->_api('PATCH', $path . '?sendUpdates=' . $invite, array('attendees' => $guests));
+            // Learners of one class are strangers to each other: never show them the guest list.
+            $this->_api('PATCH', $path . '?sendUpdates=' . $invite, array(
+                'attendees'               => $guests,
+                'guestsCanSeeOtherGuests' => false,
+                'guestsCanInviteOthers'   => false,
+            ));
         }
         $res = Mage::getSingleton('core/resource');
         $res->getConnection('core_write')->update($res->getTableName('course_runs'),
