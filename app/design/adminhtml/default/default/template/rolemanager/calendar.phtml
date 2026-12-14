@@ -21,7 +21,7 @@ if (!in_array($_mode, array('trainer', 'learner', 'admin'), true)) {
     $_mode = 'admin';
 }
 $_req   = Mage::app()->getRequest();
-$_views = array('day' => 'timeGridDay', 'week' => 'timeGridWeek', 'month' => 'dayGridMonth');
+$_views = array('day' => 'timeGridDay', 'week' => 'timeGridWeek', 'month' => 'dayGridMonth', 'year' => 'multiMonthYear', 'list' => 'listMonth');
 $_view  = (string) $_req->getParam('view', 'month');
 if (!isset($_views[$_view])) $_view = 'month';
 $_today = Mage::getModel('core/date')->date('Y-m-d');
@@ -46,7 +46,16 @@ $_config = array(
 .mmd-cal-wrap { max-width: none; }
 .mmd-cal-toolbar { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 12px; flex-wrap:wrap; }
 .mmd-cal-nav, .mmd-cal-views { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
-.mmd-cal-label { margin:0 0 0 8px; font-size:16px; font-weight:700; color:var(--t1); }
+.mmd-cal-nav { position:relative; }
+/* Period title = month/year quick-jump (ai-lms-tms InAppCalendar toolbar). */
+.admin-main button.mmd-cal-label { margin:0 0 0 14px; padding:0 !important; height:auto !important; min-height:0 !important; border:none !important; background:transparent !important; box-shadow:none !important;
+  font-size:22px !important; font-weight:700 !important; color:var(--t1) !important; cursor:pointer; display:inline-flex; align-items:center; gap:8px; }
+.admin-main button.mmd-cal-label:hover .mmd-cal-label-text { text-decoration:underline; }
+#mmd-cal-label, #mmd-cal-label .mmd-cal-label-text { color:var(--t1) !important; }
+.mmd-cal-label-caret { font-size:11px; color:var(--t4); }
+.mmd-cal-jump { position:absolute; z-index:30; left:0; top:calc(100% + 8px); display:none; align-items:center; gap:8px; padding:10px; background:var(--d3); border:1px solid var(--b2); border-radius:8px; box-shadow:0 12px 28px rgba(0,0,0,0.18); }
+.mmd-cal-jump.open { display:flex; }
+.mmd-cal-jump select { height:30px; padding:0 8px; font-size:13px; border:1px solid var(--b2); border-radius:6px; background:var(--d1); color:var(--t1); }
 /* Toolbar buttons: card fill + strong ink so they stand off the page canvas;
    the current view is the solid brand pill (same as the branch filter pills). */
 .admin-main button.mmd-cal-view-btn { height:32px; min-height:0 !important; padding:2px 16px !important; font-size:13px !important; font-weight:600 !important; border-radius:6px !important; border:1px solid var(--b2) !important; background:var(--d3) !important; background-image:none !important; color:var(--t1) !important; cursor:pointer; box-shadow:none !important; text-shadow:none !important; transition:background .15s ease, border-color .15s ease, color .15s ease; }
@@ -157,6 +166,18 @@ $_config = array(
 #mmd-fc .fc-list-event.tms-ev-cancelled .fc-list-event-dot { border-color: var(--red, #f87171) !important; }
 #mmd-fc .fc-list-event.tms-holiday-row .fc-list-event-dot { border-color: var(--red, #f87171) !important; }
 
+/* Year view (ai-lms-tms ClassCalendarKit). */
+#mmd-fc .fc-multimonth { border:1px solid var(--b1) !important; }
+#mmd-fc .fc-multimonth-title { color: var(--t1); font-size: 15px; font-weight: 700; padding: 8px 0; }
+#mmd-fc .fc-multimonth-header { background: var(--d1); }
+#mmd-fc .fc-multimonth-daygrid { background: var(--d3); }
+#mmd-fc .fc-multimonth .fc-daygrid-day-frame { min-height: 0; }
+#mmd-fc .fc-multimonth .fc-daygrid-day-bottom { display: flex; justify-content: center; margin: 0 0 3px; }
+#mmd-fc .fc-multimonth a.fc-daygrid-more-link { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5rem; padding: 0 5px;
+  border-radius: 9999px; background: rgba(96,165,250,0.14); color: var(--blue) !important; font-size: 11px; font-weight: 600; line-height: 1.1rem; border: none; }
+#mmd-fc .fc-multimonth a.fc-daygrid-more-link:hover { background: rgba(96,165,250,0.26); }
+#mmd-fc .fc-multimonth .fc-bg-event.tms-holiday .fc-event-title { display: none; }
+
 /* Popups (class + day). */
 .mmd-cal-pop-bg { position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:10000; display:none; align-items:center; justify-content:center; padding:16px; }
 .mmd-cal-pop-bg.open { display:flex; }
@@ -198,7 +219,12 @@ $_config = array(
             <button type="button" class="mmd-cal-view-btn" data-nav="prev" aria-label="Previous">&larr; Prev</button>
             <button type="button" class="mmd-cal-view-btn" data-nav="today">Today</button>
             <button type="button" class="mmd-cal-view-btn" data-nav="next" aria-label="Next">Next &rarr;</button>
-            <div class="mmd-cal-label" id="mmd-cal-label" role="heading" aria-level="2"></div>
+            <button type="button" class="mmd-cal-label" id="mmd-cal-label" title="Jump to a month" aria-haspopup="true" aria-expanded="false"><span class="mmd-cal-label-text" role="heading" aria-level="2"></span><span class="mmd-cal-label-caret" aria-hidden="true">&#9662;</span></button>
+            <div class="mmd-cal-jump" id="mmd-cal-jump">
+                <select id="mmd-cal-jump-m" aria-label="Month"><?php foreach (array('January','February','March','April','May','June','July','August','September','October','November','December') as $_mi => $_mn): ?><option value="<?php echo $_mi ?>"><?php echo $_mn ?></option><?php endforeach; ?></select>
+                <select id="mmd-cal-jump-y" aria-label="Year"><?php $_yNow = (int) substr($_today, 0, 4); for ($_y = $_yNow - 5; $_y <= $_yNow + 5; $_y++): ?><option value="<?php echo $_y ?>"><?php echo $_y ?></option><?php endfor; ?></select>
+                <button type="button" class="mmd-cal-view-btn" data-nav="today">Today</button>
+            </div>
         </div>
         <?php if ($_mode === 'admin'): ?>
         <div class="mmd-cal-legend">
@@ -208,7 +234,7 @@ $_config = array(
         </div>
         <?php endif; ?>
         <div class="mmd-cal-views" role="group" aria-label="Calendar view">
-            <?php foreach (array('day' => 'Day', 'week' => 'Week', 'month' => 'Month') as $_vk => $_vl): ?>
+            <?php foreach (array('day' => 'Day', 'week' => 'Week', 'month' => 'Month', 'year' => 'Year', 'list' => 'List') as $_vk => $_vl): ?>
             <button type="button" class="mmd-cal-view-btn" data-view="<?php echo $_views[$_vk] ?>"><?php echo $_vl ?></button>
             <?php endforeach; ?>
         </div>
@@ -437,6 +463,18 @@ $_config = array(
 
     // ── Calendar ────────────────────────────────────────────────────────────
     var label = document.getElementById('mmd-cal-label');
+    var labelText = label.querySelector('.mmd-cal-label-text');
+    var jump = document.getElementById('mmd-cal-jump');
+    var jumpM = document.getElementById('mmd-cal-jump-m');
+    var jumpY = document.getElementById('mmd-cal-jump-y');
+    function jumpOpen(open) { jump.classList.toggle('open', open); label.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+    label.addEventListener('click', function (e) { e.stopPropagation(); jumpOpen(!jump.classList.contains('open')); });
+    jump.addEventListener('click', function (e) { e.stopPropagation(); });
+    document.addEventListener('click', function () { jumpOpen(false); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') jumpOpen(false); });
+    function jumpTo() { cal.gotoDate(new Date(+jumpY.value, +jumpM.value, 1)); jumpOpen(false); }
+    jumpM.addEventListener('change', jumpTo);
+    jumpY.addEventListener('change', jumpTo);
     var viewKeys = {};
     Object.keys(CFG.views).forEach(function (k) { viewKeys[CFG.views[k]] = k; });
 
@@ -463,6 +501,20 @@ $_config = array(
         allDayText: 'All day',
         nowIndicator: true,
         noEventsContent: 'No classes in this period.',
+        multiMonthMaxColumns: 3,
+        // Year view: each day shows only its number of classes; clicking it lists them.
+        views: {
+            multiMonthYear: {
+                dayMaxEvents: 0,
+                moreLinkContent: function (arg) { return String(arg.num); },
+                moreLinkHint: function (num) { return num + ' class day' + (num === 1 ? '' : 's'); }
+            }
+        },
+        moreLinkClick: function (info) {
+            if (info.view.type !== 'multiMonthYear') return 'popover';
+            openDay(iso(info.date));
+            return true; // anything but 'popover' / a view name: no FullCalendar popover
+        },
         events: source,
         eventContent: content,
         eventClick: function (arg) {
@@ -473,7 +525,13 @@ $_config = array(
         },
         dateClick: function (arg) { openDay(arg.dateStr.slice(0, 10)); },
         datesSet: function (arg) {
-            label.textContent = arg.view.title;
+            labelText.textContent = arg.view.title;
+            var cur = cal ? cal.getDate() : arg.view.currentStart;
+            jumpM.value = String(cur.getMonth());
+            if (!jumpY.querySelector('option[value="' + cur.getFullYear() + '"]')) {
+                var o = document.createElement('option'); o.value = o.textContent = String(cur.getFullYear()); jumpY.appendChild(o);
+            }
+            jumpY.value = String(cur.getFullYear());
             // Holiday rows go to List view only, and a range fetch still sees the
             // previous view type: refetch once when moving into or out of List.
             var nowList = arg.view.type.indexOf('list') === 0;
@@ -494,7 +552,7 @@ $_config = array(
     cal.render();
 
     document.querySelectorAll('.mmd-cal-nav [data-nav]').forEach(function (b) {
-        b.addEventListener('click', function () { cal[b.getAttribute('data-nav')](); });
+        b.addEventListener('click', function () { cal[b.getAttribute('data-nav')](); jumpOpen(false); });
     });
     document.querySelectorAll('.mmd-cal-views [data-view]').forEach(function (b) {
         b.addEventListener('click', function () { cal.changeView(b.getAttribute('data-view')); });
