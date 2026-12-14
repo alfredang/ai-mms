@@ -185,6 +185,8 @@ class MMD_RoleManager_Model_TrainerInvitationService
                 array('trainer_user_id' => (int)$inv['trainer_user_id']),
                 array('run_id = ?' => (int)$inv['run_id'])
             );
+            // Trainer confirmed: the event's Trainer line and the Meet co-host follow now (no cron).
+            Mage::dispatchEvent('mmd_class_changed', array('run_id' => (int) $inv['run_id'], 'details' => true));
         } elseif (!empty($inv['trainer_option_id'])) {
             $this->_write->update(
                 $this->_resource->getTableName(self::TABLE_RUNS),

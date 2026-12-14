@@ -399,6 +399,26 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
         if ($room !== '' && stripos($venue, $room) === false) {
             $venue = trim($venue . ($venue !== '' ? ', ' : '') . $room);
         }
+        if ($venue === '' && !$virtual) {
+            // No venue on the class: the class page shows the academy address, so does the event.
+            try {
+                $venue = trim((string) Mage::helper('mmd_mobileapi/classPage')->venue($r, 1));
+            } catch (Exception $e) {
+                $venue = '';
+            }
+        }
+        // The class days: the order option's own day list when the days are not
+        // consecutive ("18/19/25/26 Jul"), else the start-to-end span.
+        $days = array();
+        try {
+            $days = array_values(array_unique(array_filter((array) Mage::helper('mmd_attendance')->classDaysForRun($r))));
+            sort($days);
+        } catch (Exception $e) {
+            $days = array();
+        }
+        if (count($days) < 2 || $days[0] !== $start) {
+            $days = array();
+        }
         $trainer = Mage::helper('mmd_rolemanager/trainer')->resolveRunTrainer($r);
         $trainerName = $trainer ? trim((string) $trainer['name']) : '';
         $lms = Mage::getBaseUrl(Mage_Core_Model_Store::URL_TYPE_WEB) . 'lmslogin';
@@ -409,8 +429,7 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
             'Course Title: ' . $title,
             'Course Code: ' . $r['course_sku'],
             'Class ID (Course Run ID): ' . $r['class_id'],
-            'Dates: ' . $start . ($span > 1 ? ' to ' . $end : '')
-                . ($span > 1 && $n && $n !== $span ? ' (' . $n . ' sessions, see the class schedule)' : ''),
+            'Dates: ' . ($days ? implode(', ', $days) : $start . ($span > 1 ? ' to ' . $end : '')),
         );
         if ($r['course_start_time'] && $r['course_end_time']) {
             $desc[] = 'Time: ' . substr($r['course_start_time'], 0, 5) . ' to ' . substr($r['course_end_time'], 0, 5);
@@ -437,9 +456,16 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
             $ev['start'] = array('date' => $start);
             $ev['end']   = array('date' => date('Y-m-d', strtotime($start . ' +1 day')));
         }
-        // Consecutive multi-day class → one daily series. Non-consecutive
-        // sessions (num_sessions < span) stay a single first-day event.
-        if ($span > 1 && (!$n || $n === $span)) {
+        // ONE event (so one Meet link) that repeats on every class day: a daily series for
+        // consecutive days, the listed days otherwise.
+        if ($days && count($days) !== $span) {
+            $timed = isset($ev['start']['dateTime']);
+            $more  = array();
+            foreach (array_slice($days, 1) as $d) {
+                $more[] = str_replace('-', '', $d) . ($timed ? 'T' . str_replace(':', '', substr($r['course_start_time'], 0, 8)) : '');
+            }
+            $ev['recurrence'] = array(($timed ? 'RDATE;TZID=' . $this->_tz . ':' : 'RDATE;VALUE=DATE:') . implode(',', $more));
+        } elseif ($span > 1 && (!$n || $n === $span || $days)) {
             $ev['recurrence'] = array('RRULE:FREQ=DAILY;COUNT=' . $span);
         }
         return $ev;

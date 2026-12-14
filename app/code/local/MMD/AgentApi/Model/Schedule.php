@@ -506,6 +506,8 @@ class MMD_AgentApi_Model_Schedule extends MMD_AgentApi_Model_Abstract
         $write = $resource->getConnection('core_write');
         $table = $resource->getTableName('course_runs');
         $write->update($table, array('trainer_user_id' => $userId), array('run_id = ?' => $p['run_id']));
+        // Trainer changed: the event's Trainer line and the Meet co-host follow now (no cron).
+        Mage::dispatchEvent('mmd_class_changed', array('run_id' => (int) $p['run_id'], 'details' => true));
         return array('target' => $p['class_id'], 'reindexed' => array(),
             'after' => array('trainer_user_id' => $userId, 'trainer' => $p['name']),
             'extra' => $extra);
