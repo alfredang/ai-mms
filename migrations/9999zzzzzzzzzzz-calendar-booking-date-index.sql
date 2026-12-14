@@ -20,6 +20,10 @@ CREATE TABLE IF NOT EXISTS mmd_tms_calendar_booking_index_progress (
 
 -- The sales order already has IDX_UPDATED_AT. Add timestamp access for the two
 -- other sources where the installation does not already have a suitable index.
+-- Older MMS databases use an all-zero TIMESTAMP default on order items. MySQL
+-- revalidates that default even for an index-only ALTER.
+SET @mmd_calendar_previous_sql_mode = @@SESSION.sql_mode;
+SET SESSION sql_mode = TRIM(BOTH ',' FROM REPLACE(CONCAT(',', @@SESSION.sql_mode, ','), ',NO_ZERO_DATE,', ','));
 SET @mmd_calendar_index_sql = IF(
     EXISTS (SELECT 1 FROM information_schema.statistics WHERE table_schema=DATABASE()
         AND table_name='sales_flat_order_item' AND seq_in_index=1 AND column_name='updated_at'),
@@ -29,6 +33,7 @@ SET @mmd_calendar_index_sql = IF(
 PREPARE mmd_calendar_index_stmt FROM @mmd_calendar_index_sql;
 EXECUTE mmd_calendar_index_stmt;
 DEALLOCATE PREPARE mmd_calendar_index_stmt;
+SET SESSION sql_mode = @mmd_calendar_previous_sql_mode;
 
 SET @mmd_calendar_index_sql = IF(
     EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE()
