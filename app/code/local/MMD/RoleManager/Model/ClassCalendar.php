@@ -11,10 +11,13 @@
  *   holidays the site's public holidays in the range
  *
  * Scope per mode:
- *   trainer  the signed-in trainer's own CONFIRMED classes
+ *   trainer  the signed-in trainer's own CONFIRMED and CANCELLED classes
  *   learner  the CONFIRMED classes the learner is enrolled in (no roster)
- *   admin    every class: CONFIRMED, PENDING and CANCELLED, with the roster
+ *   admin    CONFIRMED and CANCELLED classes, plus PENDING ones that have not
+ *            started yet (no trainer assigned), with the roster
  * A class with no registered learner is left out of every calendar (user rule 2026-12-14).
+ * A class that has started or ended is Confirmed or Cancelled, never Pending: one
+ * still without a trainer is left out (user rule 2026-12-15).
  *
  * Status (same rule as MMD_RoleManager_Model_ClassDetails): Cancelled = its TMS
  * handover link is inactive; Confirmed = a trainer is assigned; Pending = no
@@ -42,6 +45,7 @@ class MMD_RoleManager_Model_ClassCalendar
         $classes   = array();
         $days      = array(); // [run_id, date, start, end]
 
+        $today = Mage::getModel('core/date')->date('Y-m-d'); // site-local, not UTC
         foreach ($rows as $r) {
             $runId = (int) $r['run_id'];
             $link  = $handover->link($runId);
@@ -52,7 +56,11 @@ class MMD_RoleManager_Model_ClassCalendar
                 $status = ((int) $r['trainer_user_id'] > 0 || (int) $r['trainer_option_id'] > 0 || array_filter($linkTrainers))
                     ? 'confirmed' : 'pending';
             }
-            if ($mode !== 'admin' && $status !== 'confirmed') continue;
+            // Who sees what (user rule 2026-12-15): learner = Confirmed; trainer = Confirmed
+            // and Cancelled; admin = those two, plus Pending for classes that have not started.
+            if ($status === 'cancelled' && $mode === 'learner') continue;
+            if ($status === 'pending'
+                && ($mode !== 'admin' || substr((string) $r['course_start_date'], 0, 10) <= $today)) continue;
             // A class nobody is registered for is not on any calendar (user rule 2026-12-14).
             if ((int) $r['enrolled'] === 0) continue;
 
@@ -60,8 +68,11 @@ class MMD_RoleManager_Model_ClassCalendar
             $venue = '';
             if ($m !== 2) {
                 $venue = (string) $classPage->venue($r, $m);
-                $room  = trim((string) $r['room']);
-                if ($room !== '' && stripos($venue, $room) === false) {
+                // The room can hold a pasted address with a "Map https://..." link: drop the link.
+                $room  = trim((string) preg_replace('~\s*(?:\bMap\b\s*)?https?://\S+~i', '', (string) $r['room']), " ,\t\n");
+                if ($room !== '' && preg_match('/\b\d{5,6}\b/', $room)) {
+                    $venue = $room;   // a full address (has a postal code) is the venue; add no second address
+                } elseif ($room !== '' && stripos($venue, $room) === false) {
                     $venue = $room . ($venue !== '' ? ', ' . $venue : '');
                 }
             }
