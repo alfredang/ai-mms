@@ -27,9 +27,9 @@
  *    guest of its event. A new registration is added to the existing event;
  *    guests are only ever added, never removed. course_runs.gcal_guests_hash
  *    remembers the roster already written, so an unchanged class costs no API call.
- *    Google emails the invitation to the learners added (sendUpdates=all);
- *    mmd/gcal_sync/learner_invites = 0 adds them silently. The trainer is not
- *    a guest (user rule 2026-12-14: no trainer calendar invite).
+ *    Google never emails a learner: every write uses sendUpdates=none, so nobody
+ *    is notified of being added or of a later change to the event (user rule
+ *    2026-12-14). The trainer is not a guest (no trainer calendar invite).
  *
  * Co-host: the Calendar API cannot assign Meet co-hosts (that needs the Meet
  * API with a meetings.* scope, not delegated); co-host is granted from the Meet
@@ -396,9 +396,9 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
             foreach ($add as $email) {
                 $guests[] = array('email' => $email);
             }
-            $invite = (string) Mage::getStoreConfig('mmd/gcal_sync/learner_invites') === '0' ? 'none' : 'all';
             // Learners of one class are strangers to each other: never show them the guest list.
-            $this->_api('PATCH', $path . '?sendUpdates=' . $invite, array(
+            // sendUpdates=none: Google never emails a learner about being added or about a change.
+            $this->_api('PATCH', $path . '?sendUpdates=none', array(
                 'attendees'               => $guests,
                 'guestsCanSeeOtherGuests' => false,
                 'guestsCanInviteOthers'   => false,
