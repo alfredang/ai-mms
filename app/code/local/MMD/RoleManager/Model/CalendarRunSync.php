@@ -223,13 +223,19 @@ class MMD_RoleManager_Model_CalendarRunSync extends MMD_RoleManager_Model_Cron_G
                 if (!empty($a['self']) || !empty($a['organizer']) || !empty($a['resource']) || ($a['responseStatus']??'')==='declined') continue;
                 $email=strtolower(trim($a['email']??''));
                 if ($email===strtolower($event['organizer']['email']??'') || $email===strtolower($this->_calendarId)) continue;
-                if (filter_var($email,FILTER_VALIDATE_EMAIL) && strlen($email)<=128) $emails[$email]=true;
+                if (filter_var($email,FILTER_VALIDATE_EMAIL) && strlen($email)<=128) $emails[$email][]=$event['id'];
             }
         }
         usort($sessions,function($a,$b){ return strcmp($a['date'].$a['start_time'],$b['date'].$b['start_time']); });
         if (!$sessions) throw new RuntimeException('Calendar class has no timed sessions.');
-        for ($i=1;$i<count($sessions);$i++) if ($sessions[$i]['date']===$sessions[$i-1]['date'] && $sessions[$i]['start_time']<$sessions[$i-1]['end_time']) throw new RuntimeException('Calendar class contains overlapping or duplicate sessions.');
-        return array($sessions,array_keys($emails),array_values(array_unique($warnings)));
+        $overlap=false;
+        for ($i=1;$i<count($sessions);$i++) {
+            if ($sessions[$i]['date']===$sessions[$i-1]['date'] && $sessions[$i]['start_time']<$sessions[$i-1]['end_time']) {
+                $overlap=true;
+                break;
+            }
+        }
+        return array($sessions,$emails,array_values(array_unique($warnings)),$overlap);
     }
 
     protected function meetLinkForEvent(array $event)
@@ -245,8 +251,10 @@ class MMD_RoleManager_Model_CalendarRunSync extends MMD_RoleManager_Model_Cron_G
         $products=$db->fetchCol('SELECT p.entity_id FROM '.$this->table('catalog/product').' p JOIN '.$this->table('catalog/product_website').' pw ON pw.product_id=p.entity_id WHERE UPPER(TRIM(p.sku))=? AND pw.website_id=?',array($group['code'],$website));
         if (count($products)!==1) throw new RuntimeException('Resolve one existing MMS course in the configured website.');
         $product=(int)$products[0]; $id=$group['id'];
-        list($sessions,$emails,$warnings)=$this->sessions(array_values($group['events']),$id?($before[$id]??null):null);
+        list($sessions,$emails,$warnings,$overlap)=$this->sessions(array_values($group['events']),$id?($before[$id]??null):null);
         $first=reset($sessions); $last=end($sessions);
+        $overlapMessage='Calendar class contains overlapping or duplicate sessions.';
+        if ($overlap && !$id) throw new RuntimeException($overlapMessage.' An exact MMS class is required for trainer lookup.');
         if (!$id) {
             $matches=$db->fetchAll('SELECT * FROM '.$this->table('course_runs').' WHERE product_id=? AND course_start_date=? AND course_end_date=?',array($product,$first['date'],$last['date']));
             if (count($matches)>1) throw new RuntimeException('Multiple MMS runs match this course and date range; specify MMS Class ID.');
@@ -258,21 +266,34 @@ class MMD_RoleManager_Model_CalendarRunSync extends MMD_RoleManager_Model_Cron_G
         }
         $prior=$id?($before[$id]??null):null;
         if ($prior && (int)$prior['product_id']!==$product) throw new RuntimeException('Class identity conflicts with the course.');
+        if ($overlap && (!$prior || $first['date']!==$prior['course_start_date'] || $last['date']!==($prior['course_end_date'] ?: $prior['course_start_date'])
+            || $last['date']<(new DateTimeImmutable('today',new DateTimeZone($this->_tz)))->format('Y-m-d'))) {
+            throw new RuntimeException($overlapMessage.' Trainer lookup requires the full date range of a current or upcoming MMS class.');
+        }
         if (!empty($prior['trainer_user_id']) || !empty($prior['trainer_option_id'])) $warnings=array();
         $set=array('course_start_date'=>$first['date'],'course_end_date'=>$last['date'],'course_start_time'=>$first['start_time'],'course_end_time'=>$last['end_time'],
             'num_sessions'=>count($sessions),'room'=>$first['venue'],'mode_of_training'=>$first['mode'],'gcal_event_id'=>$first['source_id']);
         if ($first['virtual_link']!=='') $set['virtual_link']=$first['virtual_link'];
+        $trainerEvents=array();
         if (empty($prior['trainer_user_id']) && empty($prior['trainer_option_id'])) {
-            $trainers=count($emails)<=100 && !$warnings ? Mage::getModel('courses/tmsImport')->matchTrainerEmails($emails) : array();
-            if (count($trainers)===1) $set['trainer_user_id']=$trainers[0]['user_id'];
-            else $warnings[]=count($trainers)>1?'Multiple active trainers are Calendar attendees; assign a trainer in MMS.':'No unique active MMS trainer matches the Calendar attendees.';
+            $trainers=count($emails)<=100 && !$warnings ? Mage::getModel('courses/tmsImport')->matchTrainerEmails(array_keys($emails)) : array();
+            if (count($trainers)===1) {
+                $set['trainer_user_id']=$trainers[0]['user_id'];
+                $trainerEvents=$emails[$trainers[0]['email']];
+            } else $warnings[]=count($trainers)>1?'Multiple active trainers are Calendar attendees; assign a trainer in MMS.':'No unique active MMS trainer matches the Calendar attendees.';
         }
+        if ($overlap) $warnings[]=$overlapMessage;
         $existingLink=$id?$this->link($id):null;
         $identity=$existingLink['identity_hash']??$this->identity($group['key']);
         if ($existingLink) $group['key']=$existingLink['class_key'];
         $result=array('identity'=>$identity,'run_id'=>$id,'course_code'=>$group['code'],'class_id'=>$prior['class_id']??null,
             'class_start_date'=>$first['date'],'class_end_date'=>$last['date'],'class_start_time'=>$first['start_time'],'class_end_time'=>$last['end_time'],
             'state'=>$warnings?'needs_review':'ready','action'=>$id?'update':'create','warnings'=>$warnings,'session_count'=>count($sessions),'trainer_user_id'=>$set['trainer_user_id']??($prior['trainer_user_id']??null),'dry_run'=>$dryRun);
+        if ($overlap) {
+            $result['action']=isset($set['trainer_user_id'])?'assign_trainer':'review';
+            $result['message']=$overlapMessage;
+            $result['trainer_event_ids']=$trainerEvents;
+        }
         $lock='mmd-class-product-'.$product;
         if (!(int)$db->fetchOne('SELECT GET_LOCK(?,15)',array($lock))) throw new RuntimeException('MMS class is busy.');
         $idLock=false;
@@ -292,19 +313,21 @@ class MMD_RoleManager_Model_CalendarRunSync extends MMD_RoleManager_Model_Cron_G
                 }
                 if ($owned && $owned['calendar_id']!==$this->_calendarId) throw new RuntimeException('MMS class belongs to another Calendar.');
                 if (!$owned && !empty($fresh['gcal_event_id']) && !isset($group['refs'][$fresh['gcal_event_id']])) throw new RuntimeException('MMS class is linked to a different event; identify its full class explicitly.');
-                $old=$owned?json_decode($owned['sessions_json'],true):Mage::helper('mmd_rolemanager/handover')->sessions($id);
-                if ($owned) foreach ($old?:array() as $saved) if (!isset($group['events'][$saved['source_id']])) throw new RuntimeException('A previously linked Calendar session is missing; review before removing it from this class.');
-                // Attendance refers to session keys. Preserve keys on adoption
-                // when the exact session tuple has not changed.
-                foreach ($sessions as &$session) foreach ($old?:array() as $saved) {
-                    if ($saved['date']===$session['date'] && $saved['start_time']===$session['start_time'] && $saved['end_time']===$session['end_time'] && !empty($saved['key'])) $session['key']=$saved['key'];
+                if (!$overlap) {
+                    $old=$owned?json_decode($owned['sessions_json'],true):Mage::helper('mmd_rolemanager/handover')->sessions($id);
+                    if ($owned) foreach ($old?:array() as $saved) if (!isset($group['events'][$saved['source_id']])) throw new RuntimeException('A previously linked Calendar session is missing; review before removing it from this class.');
+                    // Attendance refers to session keys. Preserve keys on adoption
+                    // when the exact session tuple has not changed.
+                    foreach ($sessions as &$session) foreach ($old?:array() as $saved) {
+                        if ($saved['date']===$session['date'] && $saved['start_time']===$session['start_time'] && $saved['end_time']===$session['end_time'] && !empty($saved['key'])) $session['key']=$saved['key'];
+                    }
+                    unset($session);
+                    $scheduleChanged=$old ? $this->scheduleSignature($old)!==$this->scheduleSignature($sessions)
+                        : array_intersect_key($set,array_flip(array('course_start_date','course_end_date','course_start_time','course_end_time')))!=array_intersect_key($fresh,array_flip(array('course_start_date','course_end_date','course_start_time','course_end_time')));
+                    $attendance=$this->table('mmd_course_run_attendance');
+                    $hasAttendance=$db->isTableExists($attendance) && $db->fetchOne('SELECT 1 FROM '.$attendance.' WHERE run_id=? LIMIT 1',array($id));
+                    if ($hasAttendance && ($scheduleChanged || (!$owned && !$old))) throw new RuntimeException('Schedule change or first adoption affects recorded attendance; review required.');
                 }
-                unset($session);
-                $scheduleChanged=$old ? $this->scheduleSignature($old)!==$this->scheduleSignature($sessions)
-                    : array_intersect_key($set,array_flip(array('course_start_date','course_end_date','course_start_time','course_end_time')))!=array_intersect_key($fresh,array_flip(array('course_start_date','course_end_date','course_start_time','course_end_time')));
-                $attendance=$this->table('mmd_course_run_attendance');
-                $hasAttendance=$db->isTableExists($attendance) && $db->fetchOne('SELECT 1 FROM '.$attendance.' WHERE run_id=? LIMIT 1',array($id));
-                if ($hasAttendance && ($scheduleChanged || (!$owned && !$old))) throw new RuntimeException('Schedule change or first adoption affects recorded attendance; review required.');
             } else {
                 // Recheck after taking the same product lock as order materialisation.
                 if ($db->fetchOne('SELECT 1 FROM '.$this->table('course_runs').' WHERE product_id=? AND course_start_date=? AND course_end_date=?',array($product,$first['date'],$last['date']))) throw new RuntimeException('A matching MMS run appeared during sync; retry for adoption.');
@@ -318,6 +341,13 @@ class MMD_RoleManager_Model_CalendarRunSync extends MMD_RoleManager_Model_Cron_G
                 if (!$active) throw new RuntimeException('Trainer account changed during Calendar lookup; review required.');
             }
             if ($dryRun) { $db->rollBack(); return $result; }
+            if ($overlap) {
+                if (isset($set['trainer_user_id'])) $db->update($this->table('course_runs'),array('trainer_user_id'=>$set['trainer_user_id']),array('run_id = ?'=>$id));
+                $db->commit();
+                if ($trainerEvents) Mage::log(sprintf('Assigned trainer %d to run %d from Calendar events %s; overlapping sessions held for review.',
+                    $set['trainer_user_id'],$id,implode(', ',$trainerEvents)),Zend_Log::INFO,self::LOG_FILE);
+                return $result;
+            }
             if (!$id) {
                 $idLock=(bool)$db->fetchOne('SELECT GET_LOCK(?,15)',array('mmd-class-id'));
                 if (!$idLock) throw new RuntimeException('Class ID allocator is busy.');

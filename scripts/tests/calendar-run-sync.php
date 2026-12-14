@@ -143,6 +143,60 @@ $oldDuplicate=$adoptParent;$oldDuplicate['id']='old-duplicate-'.$suffix;$oldDupl
 $nativeSeries=$svc->inspect(array($path.'|first'=>array('items'=>array($oldDuplicate,$adoptParent)),$path.'/'.$adoptParent['id'].'/instances|first'=>array('items'=>$adoptChildren)),false,$nativeSeriesId);
 checkCalendarRun(count($nativeSeries)===1 && $nativeSeries[0]['state']==='ready' && $nativeSeries[0]['run_id']===$nativeSeriesId,'First adoption must resolve the saved occurrence and child-only MMS ID without adopting its cancelled duplicate. '.json_encode($nativeSeries));
 checkCalendarRun((int)$w->fetchOne('SELECT COUNT(*) FROM course_run_enrolments WHERE run_id=?',array($nativeSeriesId))===1 && $w->fetchOne('SELECT class_id FROM course_runs WHERE run_id=?',array($nativeSeriesId))===$nativeSeriesClass,'First series adoption must preserve the human class ID and applicants.');
+
+// Two active series point at the same run. Only the trainer can be updated.
+$duplicateClass='D'.$suffix;
+$w->insert('course_runs',array('class_id'=>$duplicateClass,'product_id'=>$product,'course_sku'=>$code,
+    'course_start_date'=>'2098-09-10','course_end_date'=>'2098-09-11','course_start_time'=>'09:30','course_end_time'=>'17:30',
+    'gcal_event_id'=>'guest-series-'.$suffix));
+$duplicateRun=(int)$w->lastInsertId();
+$w->insert('course_run_enrolments',array('product_id'=>$product,'run_id'=>$duplicateRun,'learner_email'=>'duplicate-applicant@example.com'));
+$overlapPages=array($path.'|first'=>array('items'=>array()));
+foreach (array('guest-series-','empty-series-') as $seriesName) {
+    $root=$event($seriesName.$suffix,'2098-09-10','unused');
+    $root['description']=$seriesName==='guest-series-'?$code:"Course: Test course ($code)\nClass ID: ".$duplicateClass;
+    $root['recurrence']=array('RRULE:FREQ=DAILY;COUNT=2');
+    $overlapPages[$path.'|first']['items'][]=$root;
+    $children=array();
+    foreach (array('2098-09-10','2098-09-11') as $day=>$date) {
+        $child=$event($root['id'].'-'.$day,$date,'unused');
+        $child['recurringEventId']=$root['id'];
+        $child['description']="Course Code: $code\nMMS Class ID: ".$duplicateClass;
+        if ($seriesName==='empty-series-') $child['attendees']=array();
+        $children[]=$child;
+    }
+    $overlapPages[$path.'/'.$root['id'].'/instances|first']=array('items'=>$children);
+}
+$savedDuplicate=$w->fetchRow('SELECT * FROM course_runs WHERE run_id=?',array($duplicateRun));
+$preview=$svc->inspect($overlapPages,true,$duplicateRun)[0];
+checkCalendarRun($preview['action']==='assign_trainer' && $preview['trainer_user_id']===$trainerIds[0]
+    && count($preview['trainer_event_ids'])===2 && $preview['state']==='needs_review','Overlap preview must deduplicate the trainer across the exact guest series and report the schedule conflict.');
+checkCalendarRun($w->fetchRow('SELECT * FROM course_runs WHERE run_id=?',array($duplicateRun))===$savedDuplicate,'Overlap preview must preserve the class.');
+$conflictingGuests=$overlapPages;
+$conflictingGuests[$path.'/empty-series-'.$suffix.'/instances|first']['items'][0]['attendees']=array(array('email'=>'direct'.$suffix.'2@example.com'));
+$conflictResult=$svc->inspect($conflictingGuests,false,$duplicateRun)[0];
+checkCalendarRun($conflictResult['action']==='review' && empty($w->fetchOne('SELECT trainer_user_id FROM course_runs WHERE run_id=?',array($duplicateRun))),'Different active trainers across overlapping series must require review.');
+$result=$svc->inspect($overlapPages,false,$duplicateRun)[0];
+$assignedDuplicate=$w->fetchRow('SELECT * FROM course_runs WHERE run_id=?',array($duplicateRun));
+checkCalendarRun($result['action']==='assign_trainer' && (int)$assignedDuplicate['trainer_user_id']===$trainerIds[0],'An existing run with overlapping sessions must receive its unique trainer.');
+$assignedDuplicate['trainer_user_id']=$savedDuplicate['trainer_user_id'];
+checkCalendarRun($assignedDuplicate===$savedDuplicate && !$svc->link($duplicateRun)
+    && (int)$w->fetchOne('SELECT COUNT(*) FROM course_run_enrolments WHERE run_id=?',array($duplicateRun))===1,'Trainer assignment must preserve schedule, event ownership and roster.');
+$replayed=$svc->inspect($conflictingGuests,false,$duplicateRun)[0];
+checkCalendarRun($replayed['action']==='review' && (int)$w->fetchOne('SELECT trainer_user_id FROM course_runs WHERE run_id=?',array($duplicateRun))===$trainerIds[0],'Replaying a schedule conflict must preserve the assigned trainer.');
+$singleDayPages=$overlapPages;
+foreach ($singleDayPages[$path.'|first']['items'] as &$singleDayRoot) {
+    $singleDayRoot['recurrence']=array('RRULE:FREQ=DAILY;COUNT=1');
+    $instancesKey=$path.'/'.$singleDayRoot['id'].'/instances|first';
+    $singleDayPages[$instancesKey]['items']=array_slice($singleDayPages[$instancesKey]['items'],0,1);
+}
+unset($singleDayRoot);
+$incomplete=$svc->inspect($singleDayPages,true,$duplicateRun)[0];
+checkCalendarRun(strpos($incomplete['message'],'full date range')!==false,'Incomplete dates must hold a multi-day class for review.');
+$w->update('course_runs',array('course_end_date'=>null,'trainer_user_id'=>null),array('run_id = ?'=>$duplicateRun));
+$singleDay=$svc->inspect($singleDayPages,false,$duplicateRun)[0];
+checkCalendarRun($singleDay['action']==='assign_trainer' && (int)$w->fetchOne('SELECT trainer_user_id FROM course_runs WHERE run_id=?',array($duplicateRun))===$trainerIds[0],'An existing single-day class can use its start date when the end is unset.');
+
 $snapshot=array('schema_version'=>2,'source_provider_id'=>'tertiary-sg','source_run_key'=>'masterlist:direct-'.$suffix,'website_id'=>1,'course_code'=>$code,'course_title'=>'Test','calendar_id'=>'masterlist','event_occurrences'=>array(),'revision'=>1,'request_id'=>'fixture','snapshot_hash'=>'','roster_complete'=>true,'cancelled'=>false,'class_start_date'=>'2098-05-10','class_end_date'=>'2098-05-10','sessions'=>array(),'learners'=>array(),'trainers'=>array(),'courseware'=>array(),'feedback_url'=>'');
 Mage::app()->getStore()->setConfig('mmd/tms_handover/provider_id','tertiary-sg');Mage::app()->getStore()->setConfig('mmd/tms_handover/website_id','1');
 $snapshot['snapshot_hash']=MMD_Courses_Model_TmsContract::contentHash($snapshot);
