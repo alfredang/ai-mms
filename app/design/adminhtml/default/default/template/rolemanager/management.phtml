@@ -20,6 +20,7 @@ $rows = $read->fetchAll("
     HAVING roles IS NULL OR roles <> 'learner'
     ORDER BY u.firstname
 ");
+$calendarAliases = Mage::getModel('mmd_rolemanager/trainerCalendarEmails')->aliasesByTrainer();
 
 // Storefront-registered customers also surface here as learners. They live in
 // customer_entity (EAV) — pull firstname/lastname via the two customer_entity_varchar
@@ -194,6 +195,7 @@ if ($isLearnerView) {
     }
 }
 $saveUrl = Mage::helper('adminhtml')->getUrl('adminhtml/rolemanagement/save');
+$saveCalendarEmailsUrl = Mage::helper('adminhtml')->getUrl('adminhtml/rolemanagement/saveCalendarEmails');
 $toggleUrl = Mage::helper('adminhtml')->getUrl('adminhtml/rolemanagement/toggle');
 $deleteUrl = Mage::helper('adminhtml')->getUrl('adminhtml/rolemanagement/delete');
 
@@ -427,6 +429,7 @@ try {
             <tr class="rm-row" data-uid="<?php echo $r['user_id'] ?>"
                 data-name="<?php echo strtolower($fullName) ?>"
                 data-email="<?php echo strtolower($r['email']) ?>"
+                data-calendar-emails="<?php echo htmlspecialchars(implode("\n", $calendarAliases[$r['user_id']] ?? array()), ENT_QUOTES, 'UTF-8') ?>"
                 data-roles="<?php echo $r['roles'] ?>"
                 data-active="<?php echo $r['is_active'] ?>"
                 data-firstname="<?php echo htmlspecialchars($r['firstname']) ?>"
@@ -605,6 +608,13 @@ try {
             <option value="1">Active</option>
             <option value="0">Disabled</option>
         </select>
+        <details id="rm-calendar-email-settings" hidden>
+            <summary>Calendar Emails</summary>
+            <label for="rm-calendar-emails">Additional email addresses for Calendar trainer matching</label>
+            <textarea id="rm-calendar-emails" rows="3" placeholder="One email address per line"></textarea>
+            <button type="button" class="rm-modal-cancel" id="rm-save-calendar-emails" onclick="rmSaveCalendarEmails()">Save Calendar Emails</button>
+            <span id="rm-calendar-email-status" role="status"></span>
+        </details>
         <div class="rm-modal-actions">
             <button class="rm-modal-cancel" onclick="rmCloseModal()">Cancel</button>
             <button class="rm-modal-save" onclick="rmSave()">Save Changes</button>
@@ -614,6 +624,7 @@ try {
 
 <script type="text/javascript">
 var RM_SAVE_URL = '<?php echo $saveUrl ?>';
+var RM_SAVE_CALENDAR_EMAILS_URL = <?php echo Mage::helper('core')->jsonEncode($saveCalendarEmailsUrl) ?>;
 var RM_TOGGLE_URL = '<?php echo $toggleUrl ?>';
 var RM_DELETE_URL = '<?php echo $deleteUrl ?>';
 var RM_FORM_KEY = '<?php echo $formKey ?>';
@@ -729,6 +740,7 @@ function rmOpenModal(mode) {
 }
 
 function rmNew() {
+    document.getElementById('rm-calendar-email-settings').hidden = true;
     document.getElementById('rm-edit-uid').value = '';
     document.getElementById('rm-edit-firstname').value = '';
     document.getElementById('rm-edit-lastname').value = '';
@@ -749,6 +761,11 @@ function rmEdit(uid) {
     document.getElementById('rm-edit-password').value = '';
     document.getElementById('rm-edit-status').value = row.getAttribute('data-active');
     var userRoles = (row.getAttribute('data-roles') || '').split(',');
+    var calendarSettings = document.getElementById('rm-calendar-email-settings');
+    calendarSettings.hidden = userRoles.indexOf('trainer') === -1;
+    calendarSettings.open = false;
+    document.getElementById('rm-calendar-emails').value = row.getAttribute('data-calendar-emails') || '';
+    document.getElementById('rm-calendar-email-status').textContent = '';
     var toggles = document.querySelectorAll('.rm-role-toggle');
     for (var i = 0; i < toggles.length; i++) {
         var sel = userRoles.indexOf(toggles[i].getAttribute('data-role')) >= 0;
@@ -758,6 +775,38 @@ function rmEdit(uid) {
 }
 
 function rmCloseModal() { document.getElementById('rm-modal').classList.remove('active'); }
+
+async function rmSaveCalendarEmails() {
+    var uid = document.getElementById('rm-edit-uid').value;
+    var row = document.querySelector('.rm-row[data-uid="' + uid + '"]');
+    var input = document.getElementById('rm-calendar-emails');
+    var button = document.getElementById('rm-save-calendar-emails');
+    var status = document.getElementById('rm-calendar-email-status');
+    var body = new URLSearchParams({
+        user_id: uid,
+        emails: input.value,
+        original_emails: row.getAttribute('data-calendar-emails') || '',
+        form_key: RM_FORM_KEY
+    });
+    button.disabled = true;
+    try {
+        var response = await fetch(RM_SAVE_CALENDAR_EMAILS_URL, {method: 'POST', body: body});
+        var result = await response.json();
+        if (!response.ok || !result.success) throw new Error(result.message || 'Could not save Calendar emails.');
+        var saved = result.emails.join('\n');
+        row.setAttribute('data-calendar-emails', saved);
+        if (document.getElementById('rm-edit-uid').value === uid) {
+            input.value = saved;
+            status.textContent = 'Calendar emails saved.';
+        }
+    } catch (error) {
+        if (document.getElementById('rm-edit-uid').value === uid) {
+            status.textContent = error.message;
+        }
+    } finally {
+        button.disabled = false;
+    }
+}
 
 function rmSave() {
     var uid = document.getElementById('rm-edit-uid').value;

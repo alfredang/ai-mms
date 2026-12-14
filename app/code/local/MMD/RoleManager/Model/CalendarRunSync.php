@@ -279,7 +279,10 @@ class MMD_RoleManager_Model_CalendarRunSync extends MMD_RoleManager_Model_Cron_G
             $trainers=count($emails)<=100 && !$warnings ? Mage::getModel('courses/tmsImport')->matchTrainerEmails(array_keys($emails)) : array();
             if (count($trainers)===1) {
                 $set['trainer_user_id']=$trainers[0]['user_id'];
-                $trainerEvents=$emails[$trainers[0]['email']];
+                foreach ($trainers[0]['matched_emails'] as $email) {
+                    $trainerEvents=array_merge($trainerEvents,$emails[$email]);
+                }
+                $trainerEvents=array_values(array_unique($trainerEvents));
             } else $warnings[]=count($trainers)>1?'Multiple active trainers are Calendar attendees; assign a trainer in MMS.':'No unique active MMS trainer matches the Calendar attendees.';
         }
         if ($overlap) $warnings[]=$overlapMessage;

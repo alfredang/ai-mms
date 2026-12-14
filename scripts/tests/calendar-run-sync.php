@@ -10,6 +10,7 @@ function checkCalendarRun($ok,$message) { global $checks; if (!$ok) throw new Ru
 // The older fixture bootstrap marks unknown migrations applied. Ensure this
 // migration executes through the deployment runner rather than a SQL client.
 $w->delete('schema_migrations',array('filename = ?'=>'9999zzzzzzzzzz-calendar-run-sync.sql'));
+$w->delete('schema_migrations',array('filename = ?'=>'9999zzzzzzzzzzzz-trainer-calendar-emails.sql'));
 passthru(escapeshellarg(PHP_BINARY).' '.escapeshellarg($root.'/migrations/apply.php'),$status);
 if ($status) exit($status);
 class FixtureCalendarRunSync extends MMD_RoleManager_Model_CalendarRunSync {
@@ -33,6 +34,32 @@ foreach (array(1,2) as $n) {
     $w->insert('admin_user',array('username'=>'direct'.$suffix.$n.'@example.com','email'=>'direct'.$suffix.$n.'@example.com','firstname'=>'Direct','lastname'=>'Trainer','password'=>'fixture','is_active'=>1));
     $trainerIds[]=(int)$w->lastInsertId();$w->insert('mmd_user_role_map',array('user_id'=>end($trainerIds),'role_code'=>'trainer','is_primary'=>1));
 }
+$calendarEmails=Mage::getModel('mmd_rolemanager/trainerCalendarEmails');
+$primaryEmail=strtolower('direct'.$suffix.'1@example.com');
+$aliasEmail=strtolower('calendar'.$suffix.'@example.com');
+$otherAlias=strtolower('other'.$suffix.'@example.com');
+$w->insert('admin_user',array('username'=>$aliasEmail,'email'=>$aliasEmail,'firstname'=>'Existing','lastname'=>'Learner','password'=>'fixture','is_active'=>0));
+$learnerAccount=(int)$w->lastInsertId();
+$w->insert('mmd_user_role_map',array('user_id'=>$learnerAccount,'role_code'=>'learner','is_primary'=>1));
+checkCalendarRun($calendarEmails->replace($trainerIds[0],strtoupper($aliasEmail)."\n".$otherAlias.",".$primaryEmail,'')===array($aliasEmail,$otherAlias),
+    'Save multiple normalized aliases without storing the primary as an alias.');
+$matches=Mage::getModel('courses/tmsImport')->matchTrainerEmails(array($aliasEmail,$primaryEmail,$otherAlias));
+checkCalendarRun(count($matches)===1 && $matches[0]['user_id']===$trainerIds[0] && $matches[0]['email']===$primaryEmail
+    && count($matches[0]['matched_emails'])===3,'Multiple addresses must identify the same active trainer.');
+checkCalendarRun($calendarEmails->resolveAlias($aliasEmail,$w)===$trainerIds[0]
+    && $w->fetchOne('SELECT role_code FROM mmd_user_role_map WHERE user_id=?',array($learnerAccount))==='learner',
+    'Resolving the alias for trainer handover must preserve any learner account at that email.');
+foreach (array($aliasEmail,strtolower('direct'.$suffix.'1@example.com'),'invalid address') as $badEmail) {
+    $rejected=false;
+    try { $calendarEmails->replace($trainerIds[1],$badEmail,''); }
+    catch (InvalidArgumentException $e) { $rejected=true; }
+    checkCalendarRun($rejected,'Reject invalid addresses and other trainer identities.');
+}
+$rejected=false;
+try { $calendarEmails->replace($trainerIds[0],'',''); }
+catch (InvalidArgumentException $e) { $rejected=true; }
+checkCalendarRun($rejected && $calendarEmails->aliasesByTrainer()[$trainerIds[0]]===array($aliasEmail,$otherAlias),
+    'A stale alias update must preserve changes saved by another operator.');
 $event=function($id,$date,$key) use($code,$suffix) { return array('id'=>$id,'status'=>'confirmed','summary'=>'[VIRTUAL] Test course','description'=>'Course Code: '.$code."\nClass Key: ".$key,
     'start'=>array('dateTime'=>$date.'T09:00:00+08:00'),'end'=>array('dateTime'=>$date.'T17:00:00+08:00'),'hangoutLink'=>'https://meet.google.com/aaa-bbbb-ccc','location'=>'Room A',
     'attendees'=>array(array('email'=>'direct'.$suffix.'1@example.com'),array('email'=>'learner@example.com'))); };
@@ -163,6 +190,7 @@ foreach (array('guest-series-','empty-series-') as $seriesName) {
         $child['recurringEventId']=$root['id'];
         $child['description']="Course Code: $code\nMMS Class ID: ".$duplicateClass;
         if ($seriesName==='empty-series-') $child['attendees']=array();
+        elseif ($day===0) $child['attendees']=array(array('email'=>$aliasEmail));
         $children[]=$child;
     }
     $overlapPages[$path.'/'.$root['id'].'/instances|first']=array('items'=>$children);
@@ -170,7 +198,7 @@ foreach (array('guest-series-','empty-series-') as $seriesName) {
 $savedDuplicate=$w->fetchRow('SELECT * FROM course_runs WHERE run_id=?',array($duplicateRun));
 $preview=$svc->inspect($overlapPages,true,$duplicateRun)[0];
 checkCalendarRun($preview['action']==='assign_trainer' && $preview['trainer_user_id']===$trainerIds[0]
-    && count($preview['trainer_event_ids'])===2 && $preview['state']==='needs_review','Overlap preview must deduplicate the trainer across the exact guest series and report the schedule conflict.');
+    && count($preview['trainer_event_ids'])===2 && $preview['state']==='needs_review','Overlap must use evidence from both emails while counting the trainer once.');
 checkCalendarRun($w->fetchRow('SELECT * FROM course_runs WHERE run_id=?',array($duplicateRun))===$savedDuplicate,'Overlap preview must preserve the class.');
 $conflictingGuests=$overlapPages;
 $conflictingGuests[$path.'/empty-series-'.$suffix.'/instances|first']['items'][0]['attendees']=array(array('email'=>'direct'.$suffix.'2@example.com'));
@@ -209,6 +237,11 @@ $visibleWarnings=json_decode($details['calendar_sync']['warnings_json'],true);
 checkCalendarRun(strpos($html,'Needs review')!==false && strpos($html,htmlspecialchars($visibleWarnings[0],ENT_QUOTES,'UTF-8'))!==false,'Class details must show the current Calendar review reason.');
 // Inactive trainer cannot be assigned.
 $w->update('admin_user',array('is_active'=>0),array('user_id = ?'=>$trainerIds[0]));$w->update('course_runs',array('trainer_user_id'=>null),array('run_id = ?'=>$nativeId));
+checkCalendarRun(!$calendarEmails->match(array($aliasEmail)),'The alias of a disabled account must not match.');
+$rejected=false;
+try { $calendarEmails->resolveAlias($aliasEmail,$w); }
+catch (InvalidArgumentException $e) { $rejected=true; }
+checkCalendarRun($rejected,'A disabled trainer alias must not fall through to account provisioning.');
 $blocked=$svc->inspect(array($path.'|first'=>array('items'=>array($adoptEvent))));
 checkCalendarRun($blocked[0]['state']==='needs_review' && !$w->fetchOne('SELECT trainer_user_id FROM course_runs WHERE run_id=?',array($nativeId)),'Inactive trainer must remain unassigned.');
 Mage::app()->getStore()->setConfig('mmd/gcal_import/enabled','0');

@@ -76,4 +76,23 @@ $blockedResult=sendMirror($svc,$native);
 verifyMirror($blockedResult['success'] && count($blockedResult['pending_learners'])===1,'A blocked participant account must not block class/roster synchronization.');
 verifyMirror((int)$w->fetchOne('SELECT is_active FROM admin_user WHERE user_id=?',array($blocked->getId()))===0,'Synchronization must not reactivate a blocked account.');
 verifyMirror((int)$w->fetchOne('SELECT COUNT(*) FROM course_run_enrolments WHERE run_id=? AND learner_email=?',array($nativeIds[0],'blockedmirror@example.com'))===1,'Pending account provisioning must retain the authoritative roster entry.');
+$trainerA=$assigned['trainer_user_ids'][0];
+Mage::getModel('mmd_rolemanager/trainerCalendarEmails')->replace($trainerA,'blockedmirror@example.com','');
+$aliasRun=$native;
+$aliasRun['source_run_key']='masterlist:trainer-alias';
+$aliasRun['revision']=1;
+$aliasRun['class_start_date']='2097-11-12';
+$aliasRun['class_end_date']='2097-11-12';
+$aliasRun['learners']=array();
+$aliasRun['trainers']=array(
+    array('source_id'=>'trainer-alias','email'=>'blockedmirror@example.com','name'=>'Trainer A','confirmed'=>true),
+    $data['trainers'][0],
+);
+$aliasResult=sendMirror($svc,$aliasRun);
+verifyMirror($aliasResult['trainer_user_ids']===array($trainerA) && !$aliasResult['pending_trainers']
+    && (int)$w->fetchOne('SELECT trainer_user_id FROM course_runs WHERE run_id=?',array($aliasResult['run_id']))===$trainerA,
+    'Master List assignment must resolve both email addresses to the existing trainer.');
+verifyMirror($w->fetchOne('SELECT email FROM admin_user WHERE user_id=?',array($trainerA))==='mirrora@example.com'
+    && !(int)$w->fetchOne("SELECT COUNT(*) FROM mmd_user_role_map WHERE user_id=? AND role_code='trainer'",array($blocked->getId())),
+    'A trainer alias must preserve the login email and the separate learner account.');
 echo 'PASS: '.$checks." Master List MMS integration checks\n";

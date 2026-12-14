@@ -73,6 +73,7 @@ class MMD_Courses_Model_TmsMirror extends MMD_Courses_Model_TmsImport
                 catch (InvalidArgumentException | Mage_Core_Exception $e) { $w->query('ROLLBACK TO SAVEPOINT mms_participant'); $pendingTrainers[] = $trainer; $warnings[] = $e->getMessage(); }
                 $w->query('RELEASE SAVEPOINT mms_participant');
             }
+            $trainerIds = array_values(array_unique($trainerIds));
             $first = $data['sessions'][0] ?? array();
             $last = $data['sessions'] ? $data['sessions'][count($data['sessions'])-1] : array();
             $details=$data['class_details']??array();

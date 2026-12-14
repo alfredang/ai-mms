@@ -88,8 +88,10 @@ button.rm-icon-delete:hover,.rm-icon-delete.rm-icon-delete:hover{color:var(--red
 .rm-modal{background:var(--d3, #1f2937);border:1px solid var(--b1, #374151);border-radius:16px;padding:28px;width:500px;max-width:90vw;max-height:80vh;overflow-y:auto}
 .rm-modal h3{color:var(--t1, #f1f5f9);font-size:18px;font-weight:700;margin:0 0 20px}
 .rm-modal label{display:block;color:var(--t4, #94a3b8);font-size:13px;margin:0 0 6px}
-.rm-modal input,.rm-modal select{width:100%;padding:10px 14px;background:var(--d4, #374151);border:1px solid var(--b2, #4b5563);border-radius:8px;color:var(--t1, #f1f5f9);font-size:14px;outline:none;box-sizing:border-box;margin-bottom:14px}
-.rm-modal input:focus{border-color:var(--blue, #60a5fa)}
+.rm-modal input,.rm-modal select,.rm-modal textarea{width:100%;padding:10px 14px;background:var(--d4, #374151);border:1px solid var(--b2, #4b5563);border-radius:8px;color:var(--t1, #f1f5f9);font-size:14px;outline:none;box-sizing:border-box;margin-bottom:14px}
+.rm-modal input:focus,.rm-modal textarea:focus{border-color:var(--blue, #60a5fa)}
+#rm-calendar-email-settings summary{cursor:pointer;margin-bottom:10px}
+#rm-calendar-email-settings textarea{resize:vertical}
 .rm-modal input[disabled]{opacity:.6;cursor:not-allowed}
 /* Role pill toggles — match the inline badge style shown in the user-list. */
 .rm-role-toggles{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}

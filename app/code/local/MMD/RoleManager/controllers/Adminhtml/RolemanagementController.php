@@ -152,6 +152,29 @@ class MMD_RoleManager_Adminhtml_RolemanagementController extends Mage_Adminhtml_
         $this->_sendJson($result);
     }
 
+    public function saveCalendarEmailsAction()
+    {
+        $request = $this->getRequest();
+        if (!$request->isPost() || !$this->_validateFormKey()) {
+            return $this->_sendJson(array('success' => false, 'message' => 'Reload the page and try again.'));
+        }
+        try {
+            $value = $request->getPost('emails');
+            $original = $request->getPost('original_emails');
+            if (!is_string($value) || !is_string($original)) {
+                throw new InvalidArgumentException('Provide the Calendar email addresses as text.');
+            }
+            $aliases = Mage::getModel('mmd_rolemanager/trainerCalendarEmails')
+                ->replace((int) $request->getPost('user_id'), $value, $original);
+            return $this->_sendJson(array('success' => true, 'emails' => $aliases));
+        } catch (InvalidArgumentException $e) {
+            return $this->_sendJson(array('success' => false, 'message' => $e->getMessage()));
+        } catch (Exception $e) {
+            Mage::logException($e);
+            return $this->_sendJson(array('success' => false, 'message' => 'Could not save Calendar emails. Reload the page and try again.'));
+        }
+    }
+
     /**
      * AJAX: Toggle user active/disabled
      */

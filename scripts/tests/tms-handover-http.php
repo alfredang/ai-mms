@@ -22,6 +22,10 @@ foreach(array(array('{}','',401),array('{}','wrong',401),array('{','isolated-htt
 $result=request(json_encode(array('operation'=>'match_trainers','emails'=>array('mirrora@example.com','mirrorb@example.com','unknown@example.com'))));
 if($result[0]!==200||count($result[1]['trainers']??array())!==2)throw new RuntimeException('Trainer-list lookup failed: '.json_encode($result));
 $checks++;
+$result=request(json_encode(array('operation'=>'match_trainers','emails'=>array('blockedmirror@example.com'))));
+$trainer=$result[1]['trainers'][0]??array();
+if($result[0]!==200||($trainer['email']??'')!=='blockedmirror@example.com'||($trainer['account_email']??'')!=='mirrora@example.com')throw new RuntimeException('Trainer alias lookup failed: '.json_encode($result));
+$checks++;
 $data=array('schema_version'=>1,'course_code'=>'C916','course_title'=>'Pilot','source_provider_id'=>'tertiary-sg','source_run_key'=>'calendar:test:http-preview','calendar_id'=>'sales@tertiarycourses.com.sg','website_id'=>1,'revision'=>1,'cancelled'=>false,'roster_complete'=>true,'event_occurrences'=>array('http-event'),'sessions'=>array(array('key'=>'s1234567','date'=>'2027-01-10','start_time'=>'09:30','end_time'=>'17:30','mode'=>1,'virtual_link'=>'')),'learners'=>array(),'trainers'=>array(),'courseware'=>array(),'feedback_url'=>'','dry_run'=>true);
 $data['snapshot_hash']=MMD_Courses_Model_TmsContract::contentHash($data);
 $before=(int)$pdo->query('SELECT COUNT(*) FROM course_runs')->fetchColumn();$result=request(json_encode($data));

@@ -10,22 +10,7 @@ class MMD_Courses_Model_TmsImport
     /** Match Calendar attendee emails against active MMS trainer accounts. */
     public function matchTrainerEmails($emails)
     {
-        if (!is_array($emails) || count($emails) > 100) throw new InvalidArgumentException('Provide at most 100 trainer candidate emails.');
-        $normalized = array();
-        foreach ($emails as $email) {
-            if (!is_string($email) || strlen($email) > 128 || !filter_var($email, FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('Invalid trainer candidate email.');
-            $normalized[strtolower(trim($email))] = true;
-        }
-        if (!$normalized) return array();
-        $resource = Mage::getSingleton('core/resource');
-        $read = $resource->getConnection('core_read');
-        $users = $resource->getTableName('admin/user');
-        $roles = $resource->getTableName('mmd_user_role_map');
-        $placeholders = implode(',', array_fill(0, count($normalized), '?'));
-        $rows = $read->fetchAll("SELECT DISTINCT u.user_id,u.email,u.firstname,u.lastname FROM `$users` u JOIN `$roles` r ON r.user_id=u.user_id AND r.role_code='trainer' WHERE u.is_active=1 AND LOWER(TRIM(u.email)) IN ($placeholders)", array_keys($normalized));
-        return array_map(function ($row) {
-            return array('user_id'=>(int)$row['user_id'],'email'=>strtolower(trim($row['email'])),'name'=>trim($row['firstname'].' '.$row['lastname']));
-        }, $rows);
+        return Mage::getModel('mmd_rolemanager/trainerCalendarEmails')->match($emails);
     }
 
     protected function prepare(array $input)
@@ -258,6 +243,12 @@ class MMD_Courses_Model_TmsImport
     protected function account(array $person,$role,$provider,$website)
     {
         $w=$this->_write; $users=$this->table('admin_user'); $links=$this->table('mmd_tms_person_link');
+        if ($role === 'trainer') {
+            $aliasOwner = Mage::getModel('mmd_rolemanager/trainerCalendarEmails')->resolveAlias($person['email'], $w);
+            if ($aliasOwner !== null) {
+                return $aliasOwner;
+            }
+        }
         $linked=$w->fetchRow("SELECT * FROM `$links` WHERE provider_id=? AND source_id=?",array($provider,$person['source_id']));
         $byEmail=$w->fetchAll("SELECT * FROM `$users` WHERE LOWER(TRIM(email))=?",array($person['email']));
         if(count($byEmail)>1)throw new InvalidArgumentException('Multiple MMS accounts share this email.');

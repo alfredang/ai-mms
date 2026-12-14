@@ -17,7 +17,21 @@ class MMD_Courses_Api_Tms_ImportController extends Mage_Core_Controller_Front_Ac
             if (!is_array($data)) throw new InvalidArgumentException('Snapshot must be an object.');
             $service = Mage::getModel('courses/tmsImport');
             if (($data['operation'] ?? null) === 'match_trainers') {
-                return $this->_json(200, array('success'=>true,'trainers'=>$service->matchTrainerEmails($data['emails'] ?? null)));
+                $trainers = $service->matchTrainerEmails($data['emails'] ?? null);
+                $seen = array();
+                foreach ($trainers as &$trainer) {
+                    foreach ($trainer['matched_emails'] as $email) {
+                        if (isset($seen[$email])) {
+                            throw new InvalidArgumentException('Calendar email matches multiple active MMS trainers.');
+                        }
+                        $seen[$email] = true;
+                    }
+                    // The existing TMS caller keys its candidates by the invited address.
+                    $trainer['account_email'] = $trainer['email'];
+                    $trainer['email'] = $trainer['matched_emails'][0];
+                }
+                unset($trainer);
+                return $this->_json(200, array('success'=>true,'trainers'=>$trainers));
             }
             $result = ($data['dry_run']??false)===true ? $service->preview($data) : $service->apply($data);
             return $this->_json(200, $result);
