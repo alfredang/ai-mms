@@ -3,15 +3,16 @@
  * Class calendar — month / day / year views over course_runs.
  *
  * Three audiences, one route (adminhtml/calendar/index):
- *   - Trainer role: "My Calendar" — only classes assigned to the signed-in
- *     trainer.
- *   - Learner role: "My Calendar" — only classes the signed-in learner is
- *     enrolled in (course_run_enrolments.learner_email match).
- *   - Admin / Super Admin / Training Provider: "Training Calendar" — every
- *     trainer's classes.
+ *   - Trainer role: "Trainer Calendar" — the signed-in trainer's own
+ *     CONFIRMED classes.
+ *   - Learner role: "Learner Calendar" — the CONFIRMED classes the signed-in
+ *     learner is enrolled in (course_run_enrolments.learner_email match).
+ *   - Admin / Super Admin / Training Provider: "Admin Calendar" — every
+ *     class, CONFIRMED, PENDING and CANCELLED, with the roster.
  *
- * Shows CONFIRMED classes only (a trainer is assigned: trainer_user_id or
- * trainer_option_id set) and C-prefix course codes only (TGS-/M- runs never
+ * Status (same rule as MMD_RoleManager_Model_ClassDetails): Cancelled = its
+ * TMS handover link is inactive; Confirmed = a trainer is assigned;
+ * Pending = no trainer yet. C-prefix course codes only (TGS-/M- runs never
  * belong in this portal's class calendar).
  *
  * Backend-only. The storefront never hits this controller.
@@ -31,7 +32,8 @@ class MMD_RoleManager_Adminhtml_CalendarController extends Mage_Adminhtml_Contro
 
         $this->loadLayout();
         $this->_setActiveMenu('catalog');
-        $this->_title($mode === 'admin' ? 'Training Calendar' : 'My Calendar');
+        $titles = array('admin' => 'Admin Calendar', 'trainer' => 'Trainer Calendar', 'learner' => 'Learner Calendar');
+        $this->_title($titles[$mode]);
 
         $block = $this->getLayout()->createBlock('core/template')
             ->setTemplate('rolemanager/calendar.phtml')

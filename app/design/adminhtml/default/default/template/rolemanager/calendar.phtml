@@ -3,13 +3,19 @@
  * Class calendar — month (default) / day / year views over course_runs.
  *
  * Block data:
- *   mode — 'trainer' (own assigned classes) | 'learner' (own enrolled
- *          classes) | 'admin' (all trainers' classes)
+ *   mode — 'trainer' (Trainer Calendar: own CONFIRMED classes) |
+ *          'learner' (Learner Calendar: own CONFIRMED enrolled classes) |
+ *          'admin'   (Admin Calendar: every CONFIRMED, PENDING and
+ *                     CANCELLED class, with the roster)
  *
- * Invariants:
- *   - CONFIRMED classes only: a trainer is assigned (trainer_user_id or
- *     trainer_option_id set).
- *   - C-prefix course codes only — TGS-/M-/other SKUs never render here.
+ * Every view shows the course run ID, course title, course code, mode of
+ * training, venue and Google Meet link; past, current and upcoming classes
+ * are all reachable through Prev / Next / Day / Month / Year.
+ *
+ * Status (same rule as MMD_RoleManager_Model_ClassDetails):
+ *   Cancelled = the run's TMS handover link is inactive;
+ *   Confirmed = a trainer is assigned; Pending = no trainer yet.
+ * C-prefix course codes only — TGS-/M-/other SKUs never render here.
  *
  * URL params: ?view=month|day|year&date=YYYY-MM-DD (anchor date).
  */
@@ -55,6 +61,7 @@ $pVarchar  = $resource->getTableName('catalog_product_entity_varchar');
 $pEntity   = $resource->getTableName('catalog_product_entity');
 $eavOptVal = $resource->getTableName('eav_attribute_option_value');
 $auTbl     = $resource->getTableName('admin_user');
+$cwTbl     = $resource->getTableName('course_courseware');
 
 $nameAttrId = (int) $read->fetchOne("
     SELECT a.attribute_id
@@ -75,6 +82,9 @@ if ($_mode === 'learner') {
     )";
 }
 
+// Trainer / learner calendars: CONFIRMED only. Admin: every status.
+$_confirmedWhere = ($_mode === 'admin') ? '' : 'AND (cr.trainer_user_id > 0 OR cr.trainer_option_id > 0)';
+
 $rows = array();
 if ($nameAttrId) {
     $rows = $read->fetchAll("
@@ -83,6 +93,11 @@ if ($nameAttrId) {
                cr.course_start_date, cr.course_end_date,
                cr.course_start_time, cr.course_end_time,
                cr.trainer_option_id, cr.trainer_user_id,
+               cr.mode_of_training, cr.virtual_link, cr.room,
+               cr.venue_block, cr.venue_street, cr.venue_floor, cr.venue_unit,
+               cr.venue_building, cr.postal_code,
+               (SELECT cw.google_meet_url FROM `$cwTbl` cw
+                 WHERE cw.product_id = cr.product_id LIMIT 1) AS google_meet_url,
                COALESCE(pn.value, '(deleted product)') AS course_title,
                COALESCE(en.enrolled, 0) AS enrolled,
                COALESCE(
@@ -104,7 +119,7 @@ if ($nameAttrId) {
          WHERE cr.course_start_date IS NOT NULL
            AND cr.course_start_date <= " . $read->quote($_rangeEnd) . "
            AND COALESCE(cr.course_end_date, cr.course_start_date) >= " . $read->quote($_rangeStart) . "
-           AND (cr.trainer_user_id > 0 OR cr.trainer_option_id > 0)
+           $_confirmedWhere
            AND COALESCE(NULLIF(TRIM(pe.sku), ''), cr.course_sku) REGEXP '^C[0-9]'
            $_learnerWhere
          ORDER BY cr.course_start_date ASC, cr.course_start_time ASC
@@ -138,10 +153,34 @@ if ($_mode === 'trainer' && !empty($rows)) {
     }));
 }
 
+$_modeLabels = array(1 => 'Classroom', 2 => 'Live Online', 3 => 'Hybrid');
+$_classPage  = Mage::helper('mmd_mobileapi/classPage');
+
 // Expand each run onto every visible day it spans.
 $eventsByDate = array(); // 'Y-m-d' => [row, ...]
+$_visibleRuns = array();  // run_id => true
 foreach ($rows as $r) {
-    if (!Mage::helper('mmd_rolemanager/handover')->isActive($r['run_id'])) continue;
+    $_link = Mage::helper('mmd_rolemanager/handover')->link($r['run_id']);
+    if ($_link && !(int) $_link['active']) {
+        $r['status'] = 'cancelled';
+    } else {
+        $_linkTrainers = $_link ? (array) (json_decode((string) ($_link['result_json'] ?? ''), true)['trainer_user_ids'] ?? array()) : array();
+        $r['status'] = ((int) $r['trainer_user_id'] > 0 || (int) $r['trainer_option_id'] > 0 || array_filter($_linkTrainers))
+            ? 'confirmed' : 'pending';
+    }
+    // Trainer and learner calendars show CONFIRMED classes only.
+    if ($_mode !== 'admin' && $r['status'] !== 'confirmed') continue;
+
+    $_m = (int) $r['mode_of_training'];
+    $r['mode_label'] = isset($_modeLabels[$_m]) ? $_modeLabels[$_m] : 'Classroom';
+    $r['meet_link']  = trim((string) $r['virtual_link']) !== '' ? trim((string) $r['virtual_link']) : trim((string) $r['google_meet_url']);
+    $_venue = $_m === 2 ? '' : (string) $_classPage->venue($r, $_m);
+    $_room  = trim((string) $r['room']);
+    if ($_m !== 2 && $_room !== '' && stripos($_venue, $_room) === false) {
+        $_venue = $_room . ($_venue !== '' ? ', ' . $_venue : '');
+    }
+    $r['venue_text'] = $_m === 2 ? 'Online' : $_venue;
+
     $importedSessions = Mage::helper('mmd_rolemanager/handover')->sessions($r['run_id']);
     if ($importedSessions) {
         foreach ($importedSessions as $session) {
@@ -162,6 +201,24 @@ foreach ($rows as $r) {
         $eventsByDate[date('Y-m-d', $t)][] = $r;
     }
 }
+
+foreach ($eventsByDate as $_evs) {
+    foreach ($_evs as $_ev) $_visibleRuns[(int) $_ev['run_id']] = true;
+}
+
+// Admin day view: the roster of each class shown.
+$_rosters = array(); // run_id => [enrolment, ...]
+if ($_mode === 'admin' && $_view === 'day' && $_visibleRuns) {
+    foreach ($read->fetchAll(
+        "SELECT enrolment_id, run_id, learner_name, learner_email, learner_phone, learner_employer
+           FROM `$enrolTbl` WHERE " . $read->quoteInto('run_id IN (?)', array_keys($_visibleRuns))
+        . " ORDER BY learner_name, learner_email"
+    ) as $_e) {
+        $_rosters[(int) $_e['run_id']][] = $_e;
+    }
+}
+
+$_statusLabels = array('confirmed' => 'Confirmed', 'pending' => 'Pending', 'cancelled' => 'Cancelled');
 
 $_calUrl = function ($view, $date) {
     return Mage::helper('adminhtml')->getUrl('adminhtml/calendar/index', array('view' => $view, 'date' => $date));
@@ -186,7 +243,9 @@ switch ($_view) {
         break;
 }
 
-$_pageTitle = ($_mode === 'admin') ? 'Training Calendar' : 'My Calendar';
+$_titles    = array('admin' => 'Admin Calendar', 'trainer' => 'Trainer Calendar', 'learner' => 'Learner Calendar');
+$_pageTitle = $_titles[$_mode];
+$_noneWord  = ($_mode === 'admin') ? 'No classes' : 'No confirmed classes';
 $_fmtTime = function ($r) {
     if (empty($r['course_start_time'])) return '';
     $out = date('H:i', strtotime($r['course_start_time']));
@@ -198,6 +257,11 @@ $_fmtTime = function ($r) {
 ?>
 <style>
 .mmd-cal-wrap { max-width: 1200px; }
+.mmd-cal-wrap.is-day { max-width: none; }
+.admin-main .mmd-cal-wrap td.mmd-cal-venue { min-width:170px; }
+.admin-main .mmd-cal-wrap td.mmd-cal-course { min-width:150px; }
+.mmd-cal-scroll { overflow-x:auto; }
+.admin-main .mmd-cal-scroll > table.mm-table > thead > tr > th { white-space:normal !important; vertical-align:bottom; }
 .mmd-cal-toolbar { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 14px; flex-wrap:wrap; }
 .mmd-cal-nav { display:flex; align-items:center; gap:6px; }
 .mmd-cal-label { font-size:14px; font-weight:600; color:var(--t1); min-width:150px; text-align:center; }
@@ -220,6 +284,22 @@ $_fmtTime = function ($r) {
 .mmd-cal-chip:hover { background:rgba(20,83,45,0.4); color:var(--green-soft, #86efac) !important; text-decoration:none; }
 :root[data-theme="light"] .mmd-cal-chip { color:var(--green) !important; background:#f0fdf4; }
 :root[data-theme="light"] .mmd-cal-chip:hover { background:#dcfce7; color:var(--green) !important; }
+.mmd-cal-chip--pending { color:var(--yellow, #f5c451) !important; border-color:var(--yellow, #f5c451) !important; background:transparent; }
+.mmd-cal-chip--pending:hover { color:var(--yellow, #f5c451) !important; background:rgba(245,196,81,0.10); }
+.mmd-cal-chip--cancelled { color:var(--red, #f87171) !important; border-color:var(--red, #f87171) !important; background:transparent; text-decoration:line-through; }
+.mmd-cal-chip--cancelled:hover { color:var(--red, #f87171) !important; background:rgba(248,113,113,0.10); text-decoration:line-through; }
+:root[data-theme="light"] .mmd-cal-chip--pending,
+:root[data-theme="light"] .mmd-cal-chip--pending:hover { color:var(--yellow) !important; background:transparent; }
+:root[data-theme="light"] .mmd-cal-chip--cancelled,
+:root[data-theme="light"] .mmd-cal-chip--cancelled:hover { color:var(--red) !important; background:transparent; }
+.mmd-cal-status { display:inline-block; padding:1px 8px; font-size:10.5px; font-weight:600; letter-spacing:0.4px; text-transform:uppercase; border:1px solid currentColor; border-radius:2px; }
+.mmd-cal-status--confirmed { color:var(--green, #22c55e); }
+.mmd-cal-status--pending   { color:var(--yellow, #f5c451); }
+.mmd-cal-status--cancelled { color:var(--red, #f87171); }
+.mmd-cal-legend { display:flex; gap:6px; align-items:center; }
+.mmd-cal-roster summary { cursor:pointer; font-size:12px; color:var(--t4); }
+.mmd-cal-roster summary:hover { color:var(--t1); }
+.mmd-cal-roster table { margin-top:6px; }
 .mmd-cal-more { display:block; font-size:10.5px; color:var(--t4); text-decoration:none; padding:1px 6px; }
 .mmd-cal-more:hover { color:var(--t1); text-decoration:none; }
 .mmd-cal-empty { padding:28px 0; color:var(--t4); font-size:12.5px; text-align:center; }
@@ -235,7 +315,7 @@ a.mmd-cal-mini-day:hover { color:var(--t1); text-decoration:none; }
 .mmd-cal-mini-day.has-events { color:var(--blue); font-weight:700; border:1px solid rgba(96,165,250,0.35); }
 .mmd-cal-mini-day.is-today { outline:1px solid var(--blue); outline-offset:1px; }
 </style>
-<div class="mmd-cal-wrap">
+<div class="mmd-cal-wrap<?php echo $_view === 'day' ? ' is-day' : '' ?>">
     <h1 class="mmd-cal-title" style="margin:0 0 10px;"><?php echo $this->__($_pageTitle) ?></h1>
 
     <div class="mmd-cal-toolbar">
@@ -245,6 +325,13 @@ a.mmd-cal-mini-day:hover { color:var(--t1); text-decoration:none; }
             <a class="mmd-cal-view-btn" href="<?php echo $_calUrl($_view, $_next) ?>">Next &rarr;</a>
             <span class="mmd-cal-label"><?php echo $this->escapeHtml($_label) ?></span>
         </div>
+        <?php if ($_mode === 'admin'): ?>
+        <div class="mmd-cal-legend">
+            <?php foreach ($_statusLabels as $_sk => $_sl): ?>
+            <span class="mmd-cal-status mmd-cal-status--<?php echo $_sk ?>"><?php echo $_sl ?></span>
+            <?php endforeach; ?>
+        </div>
+        <?php endif; ?>
         <div class="mmd-cal-views">
             <?php foreach (array('day' => 'Day', 'month' => 'Month', 'year' => 'Year') as $_vk => $_vl): ?>
             <a class="mmd-cal-view-btn<?php echo ($_view === $_vk) ? ' active' : '' ?>" href="<?php echo $_calUrl($_vk, $_anchor) ?>"><?php echo $_vl ?></a>
@@ -278,11 +365,14 @@ a.mmd-cal-mini-day:hover { color:var(--t1); text-decoration:none; }
                 <td class="<?php echo ($_date === $_today) ? 'mmd-cal-cell-today' : '' ?>">
                     <span class="mmd-cal-daynum"><?php echo $_d ?></span>
                     <?php foreach (array_slice($_events, 0, 3) as $r):
-                        $_tip = $r['class_id'] . ' — ' . $r['course_title']
+                        $_tip = $r['class_id'] . ' — ' . $r['course_title'] . ' [' . $r['course_sku'] . ']'
                               . ($_fmtTime($r) ? ' (' . $_fmtTime($r) . ')' : '')
-                              . ($_mode === 'admin' && $r['trainer_name'] !== '' ? ' · ' . $r['trainer_name'] : '');
+                              . ' · ' . $r['mode_label']
+                              . ($r['venue_text'] !== '' ? ' · ' . $r['venue_text'] : '')
+                              . ($_mode !== 'trainer' && $r['trainer_name'] !== '' ? ' · ' . $r['trainer_name'] : '')
+                              . ($_mode === 'admin' ? ' · ' . $_statusLabels[$r['status']] : '');
                     ?>
-                    <a class="mmd-cal-chip" href="<?php echo $_calUrl('day', $_date) ?>" title="<?php echo $this->escapeHtml($_tip) ?>"><?php echo $this->escapeHtml($r['class_id'] . ' · ' . $r['course_title']) ?></a>
+                    <a class="mmd-cal-chip<?php echo $r['status'] !== 'confirmed' ? ' mmd-cal-chip--' . $r['status'] : '' ?>" href="<?php echo $_calUrl('day', $_date) ?>" title="<?php echo $this->escapeHtml($_tip) ?>"><?php echo $this->escapeHtml($r['class_id'] . ' · ' . $r['course_title']) ?></a>
                     <?php endforeach; ?>
                     <?php if (count($_events) > 3): ?>
                     <a class="mmd-cal-more" href="<?php echo $_calUrl('day', $_date) ?>">+<?php echo count($_events) - 3 ?> more</a>
@@ -295,47 +385,95 @@ a.mmd-cal-mini-day:hover { color:var(--t1); text-decoration:none; }
         </tbody>
     </table>
     <?php if (empty($eventsByDate)): ?>
-    <div class="mmd-cal-empty">No confirmed classes in <?php echo $this->escapeHtml($_label) ?>.</div>
+    <div class="mmd-cal-empty"><?php echo $_noneWord ?> in <?php echo $this->escapeHtml($_label) ?>.</div>
     <?php endif; ?>
 
 <?php elseif ($_view === 'day'): ?>
     <?php
     $_events = isset($eventsByDate[$_anchor]) ? $eventsByDate[$_anchor] : array();
-    $_cols   = 7 - (($_mode === 'trainer') ? 1 : 0) - (($_mode === 'learner') ? 1 : 0);
+    $_cols   = 8 + ($_mode !== 'trainer' ? 1 : 0) + ($_mode === 'admin' ? 1 : 0) + ($_mode !== 'learner' ? 1 : 0);
     ?>
+    <div class="mmd-cal-scroll">
     <table class="mm-table">
         <thead>
             <tr>
                 <th>Time</th>
-                <th>Class ID</th>
-                <th>Course</th>
+                <th>Course Run ID</th>
+                <th>Course Title</th>
                 <th>Course Code</th>
-                <?php if ($_mode !== 'trainer'): ?><th>Trainer</th><?php endif; ?>
+                <th>Mode of Training</th>
+                <th>Venue</th>
+                <th>Google Meet</th>
+                <?php if ($_mode !== 'trainer'): ?><th><?php echo $_mode === 'admin' ? 'Assigned Trainer' : 'Trainer' ?></th><?php endif; ?>
+                <?php if ($_mode === 'admin'): ?><th>Status</th><?php endif; ?>
                 <?php if ($_mode !== 'learner'): ?><th class="num">Enrolled</th><?php endif; ?>
                 <th>Dates</th>
             </tr>
         </thead>
         <tbody>
         <?php if (empty($_events)): ?>
-            <tr><td colspan="<?php echo $_cols ?>" class="mm-table-empty">No confirmed classes on <?php echo $this->escapeHtml($_label) ?>.</td></tr>
+            <tr><td colspan="<?php echo $_cols ?>" class="mm-table-empty"><?php echo $_noneWord ?> on <?php echo $this->escapeHtml($_label) ?>.</td></tr>
         <?php else: foreach ($_events as $r):
             $_datesStr = date('d M Y', strtotime($r['course_start_date']));
             if (!empty($r['course_end_date']) && $r['course_end_date'] !== $r['course_start_date']) {
                 $_datesStr .= ' – ' . date('d M Y', strtotime($r['course_end_date']));
             }
+            $_meet = preg_match('#^https?://#i', $r['meet_link']) ? $r['meet_link'] : '';
         ?>
             <tr>
                 <td class="muted"><?php echo $this->escapeHtml($_fmtTime($r) ?: '—') ?></td>
                 <td class="muted"><?php echo $this->escapeHtml($r['class_id']) ?></td>
-                <td class="strong wrap"><?php echo $this->escapeHtml($r['course_title']) ?></td>
+                <td class="strong wrap mmd-cal-course"><?php echo $this->escapeHtml($r['course_title']) ?></td>
                 <td class="muted"><?php echo $this->escapeHtml($r['course_sku']) ?></td>
+                <td><?php echo $this->escapeHtml($r['mode_label']) ?></td>
+                <td class="wrap mmd-cal-venue"><?php echo $this->escapeHtml($r['venue_text'] !== '' ? $r['venue_text'] : '—') ?></td>
+                <td><?php if ($_meet !== ''): ?><a href="<?php echo $this->escapeHtml($_meet) ?>" target="_blank" rel="noopener" title="<?php echo $this->escapeHtml($_meet) ?>">Join</a><?php else: ?>—<?php endif; ?></td>
                 <?php if ($_mode !== 'trainer'): ?><td><?php echo $this->escapeHtml($r['trainer_name'] !== '' ? $r['trainer_name'] : '—') ?></td><?php endif; ?>
+                <?php if ($_mode === 'admin'): ?><td><span class="mmd-cal-status mmd-cal-status--<?php echo $r['status'] ?>"><?php echo $_statusLabels[$r['status']] ?></span></td><?php endif; ?>
                 <?php if ($_mode !== 'learner'): ?><td class="num"><?php echo (int)$r['enrolled'] ?></td><?php endif; ?>
-                <td class="muted"><?php echo $this->escapeHtml($_datesStr) ?></td>
+                <td class="muted wrap"><?php echo $this->escapeHtml($_datesStr) ?></td>
             </tr>
+            <?php if ($_mode === 'admin'):
+                $_roster = isset($_rosters[(int) $r['run_id']]) ? $_rosters[(int) $r['run_id']] : array();
+            ?>
+            <tr>
+                <td colspan="<?php echo $_cols ?>" class="mmd-cal-roster">
+                    <?php if (empty($_roster)): ?>
+                    <span class="muted" style="font-size:12px;color:var(--t4);">No learners enrolled.</span>
+                    <?php else: ?>
+                    <details>
+                        <summary>Learners (<?php echo count($_roster) ?>) — <?php echo $this->escapeHtml($r['class_id']) ?></summary>
+                        <table class="mm-table mm-table-tight">
+                            <thead>
+                                <tr>
+                                    <th>Enrollment ID</th>
+                                    <th>Learner Name</th>
+                                    <th>Email</th>
+                                    <th>Phone</th>
+                                    <th>Company</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            <?php foreach ($_roster as $_e): ?>
+                                <tr>
+                                    <td class="muted"><?php echo (int) $_e['enrolment_id'] ?></td>
+                                    <td class="strong"><?php echo $this->escapeHtml($_e['learner_name'] !== '' ? $_e['learner_name'] : '—') ?></td>
+                                    <td><?php echo $this->escapeHtml($_e['learner_email']) ?></td>
+                                    <td class="muted"><?php echo $this->escapeHtml((string) $_e['learner_phone'] !== '' ? $_e['learner_phone'] : '—') ?></td>
+                                    <td class="muted"><?php echo $this->escapeHtml((string) $_e['learner_employer'] !== '' ? $_e['learner_employer'] : '—') ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </details>
+                    <?php endif; ?>
+                </td>
+            </tr>
+            <?php endif; ?>
         <?php endforeach; endif; ?>
         </tbody>
     </table>
+    </div>
 
 <?php else: /* year */ ?>
     <div class="mmd-cal-year">
@@ -381,7 +519,7 @@ a.mmd-cal-mini-day:hover { color:var(--t1); text-decoration:none; }
         <?php endfor; ?>
     </div>
     <?php if (empty($eventsByDate)): ?>
-    <div class="mmd-cal-empty">No confirmed classes in <?php echo (int)$_aY ?>.</div>
+    <div class="mmd-cal-empty"><?php echo $_noneWord ?> in <?php echo (int)$_aY ?>.</div>
     <?php endif; ?>
 <?php endif; ?>
 </div>
