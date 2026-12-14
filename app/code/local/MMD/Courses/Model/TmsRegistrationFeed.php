@@ -308,6 +308,7 @@ class MMD_Courses_Model_TmsRegistrationFeed
         $scan=$input['scan']??'changes';$limit=$input['limit']??25;
         if (!in_array($scan,array('changes','snapshot','upcoming'),true) || !is_int($limit) || $limit<1 || $limit>100) $this->fail('invalid_feed_page');
         $calendarPurpose = ($input['purpose'] ?? '') === 'calendar';
+        $includePlacementDates = $scan === 'upcoming' && $calendarPurpose && ($input['includePlacementDates'] ?? false) === true;
         $classStartFrom = $input['classStartFrom'] ?? null;
         if ($scan === 'upcoming' && (!$calendarPurpose || !$this->validClassDate($classStartFrom))) {
             $this->fail('invalid_upcoming_feed_scope');
@@ -338,6 +339,10 @@ class MMD_Courses_Model_TmsRegistrationFeed
             }
         }
         list($select, $changed) = $this->salesItemSelect($read, $resource, $target['storeId'], $calendarPurpose, false, $index === null ? null : array('d' => $index));
+        if ($includePlacementDates) {
+            $select->columns(array('item_created_at' => 'created_at'), 'i');
+            $select->columns(array('order_created_at' => 'created_at'), 'o');
+        }
         if ($scan === 'upcoming') {
             $select->where('d.scope = ?', $scope)->where('d.class_start_date >= ?', $classStartFrom)
                 ->where('d.source_modified_at = '.$changed)->where($changed.' <= ?', $through);
@@ -349,11 +354,21 @@ class MMD_Courses_Model_TmsRegistrationFeed
         }
         $select->limit($limit+1);$rows=$read->fetchAll($select);$more=count($rows)>$limit;if ($more) array_pop($rows);
         $receipts=array();foreach ($rows as $row) $receipts[]=$this->receipt($read,$row,$target,$calendarPurpose);
+        $placements = array();
+        if ($includePlacementDates) {
+            foreach ($rows as $row) {
+                $itemDate = substr((string)$row['item_created_at'], 0, 10);
+                if (!$this->validClassDate($itemDate)) continue;
+                $created = max($row['item_created_at'], $row['order_created_at']);
+                if ($created <= $row['modified_at']) $placements[(string)$row['item_id']] = $created;
+            }
+        }
         $last=$rows?end($rows):null;
         return array('schemaVersion'=>1,'mode'=>'feed','target'=>$target,'scan'=>$scan,'through'=>$through,'throughItemId'=>$throughItem,
             'complete'=>true,'hasMore'=>$more,'next'=>$last?array('modifiedAt'=>$last['modified_at'],'itemId'=>(int)$last['item_id']):$after,
             'receipts'=>$receipts,'capturedAt'=>gmdate('Y-m-d\TH:i:s\Z'))
             + ($scan === 'upcoming' ? array('classStartFrom' => $classStartFrom) : array())
+            + ($includePlacementDates ? array('placedAtByItem' => (object)$placements) : array())
             + ($observation!==null?array('observationId'=>$observation):array());
     }
 

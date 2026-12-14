@@ -154,6 +154,13 @@ $db->update('mmd_tms_calendar_booking_index_progress', array('changes_after_at'=
 $service->refreshCalendarBookingIndex();
 check(array_column($service->page($ud)['receipts'], 'orderItemId') === array(6,7),
     'Incremental index refresh honors amended booking dates and transfers');
+$regularPage = $service->page($ud);
+$placementPage = $service->page($ud + array('includePlacementDates'=>true));
+check(!array_key_exists('placedAtByItem', $regularPage) && json_encode($regularPage['receipts']) === json_encode($placementPage['receipts']),
+    'Placement dates are opt-in and preserve normal receipt hashes');
+check((array)$placementPage['placedAtByItem'] === array(6=>'2026-12-01 00:00:00',7=>'2026-12-01 00:00:00')
+    && $placementPage['receipts'][0]['modifiedAt'] === $editTime,
+    'An edited registration retains its original placement timestamp');
 $db->query('DELETE FROM mmd_tms_registration_assignment');
 $db->query('DELETE FROM sales_flat_order_item WHERE item_id >= 5');
 $db->query('DELETE FROM mmd_tms_calendar_booking_date WHERE item_id >= 5');
