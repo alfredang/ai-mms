@@ -6,7 +6,10 @@
  *
  * Trigger: every code path that adds a learner to a class or edits a class fires
  * the event mmd_class_changed (run_id, details); onClassChanged() then writes
- * that one class to Google Calendar. If that write fails (Google down, lock
+ * that one class to Google Calendar. A storefront request (checkout, QR check-in)
+ * never calls Google itself: it only marks the class (gcal_guests_hash =
+ * 'pending') and the every-minute class formation worker writes it (drain()), so
+ * the learner's page never waits on Google. If that write fails (Google down, lock
  * busy) the class page has a "Sync to Google Calendar" button
  * (adminhtml/classes/syncGoogle) that does the same write by hand. sync() with
  * no run id writes every class that has not ended (CLI / one-off use).
@@ -53,6 +56,7 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
     const LOG_FILE = 'gcal-sync.log';
     const SCOPE    = 'https://www.googleapis.com/auth/calendar';
     const API      = 'https://www.googleapis.com/calendar/v3';
+    const PENDING  = 'pending'; // course_runs.gcal_guests_hash: marked by a storefront request, see drain()
 
     protected $_token;
     protected $_calendarId;
@@ -62,8 +66,41 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
     public function onClassChanged($observer)
     {
         $runId = (int) $observer->getEvent()->getRunId();
-        if ($runId) {
+        if (!$runId) {
+            return;
+        }
+        try {
+            if (PHP_SAPI !== 'cli' && !Mage::app()->getStore()->isAdmin()) {
+                // Storefront request: mark only, the backend worker writes within a minute.
+                $res = Mage::getSingleton('core/resource');
+                $res->getConnection('core_write')->update($res->getTableName('course_runs'),
+                    array('gcal_guests_hash' => self::PENDING), array('run_id = ?' => $runId));
+                return;
+            }
             $this->push($runId, (bool) $observer->getEvent()->getDetails());
+        } catch (Throwable $e) {
+            Mage::log('run ' . $runId . ' trigger ERROR ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
+        }
+    }
+
+    /**
+     * Write the classes a storefront request marked. Called by the class formation
+     * worker each minute. The mark is cleared first, so a class whose write fails is
+     * not retried for ever: the class page button is the fallback.
+     */
+    public function drain()
+    {
+        try {
+            $res   = Mage::getSingleton('core/resource');
+            $write = $res->getConnection('core_write');
+            $runs  = $res->getTableName('course_runs');
+            foreach ($write->fetchCol("SELECT run_id FROM `$runs` WHERE gcal_guests_hash = ?", array(self::PENDING)) as $runId) {
+                $write->update($runs, array('gcal_guests_hash' => null),
+                    array('run_id = ?' => (int) $runId, 'gcal_guests_hash = ?' => self::PENDING));
+                $this->push((int) $runId);
+            }
+        } catch (Throwable $e) {
+            Mage::log('drain ERROR ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
         }
     }
 
@@ -82,7 +119,7 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
         }
         try {
             return $this->sync(false, (int) $runId, $details);
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             Mage::log('run ' . (int) $runId . ' ERROR ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
             return array('ERROR ' . $e->getMessage());
         }

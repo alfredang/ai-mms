@@ -33,6 +33,9 @@ class MMD_RoleManager_Model_Cron_ClassFormation
         $write    = $resource->getConnection('core_write');
         $orderTbl = $resource->getTableName('sales_flat_order');
 
+        // Classes a storefront request (checkout, QR check-in) marked for Google Calendar.
+        Mage::getSingleton('mmd_rolemanager/cron_googleCalendarSync')->drain();
+
         $last = (int) Mage::getStoreConfig(self::POINTER_PATH);
 
         $orderIds = $read->fetchCol(
