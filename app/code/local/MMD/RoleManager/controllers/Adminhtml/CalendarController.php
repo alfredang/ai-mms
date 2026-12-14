@@ -19,16 +19,18 @@
  */
 class MMD_RoleManager_Adminhtml_CalendarController extends Mage_Adminhtml_Controller_Action
 {
-    public function indexAction()
+    /** trainer | learner | admin, from the active role. */
+    protected function _mode()
     {
         $role = (string) Mage::helper('mmd_rolemanager')->getActiveRoleCode();
-        if ($role === 'trainer') {
-            $mode = 'trainer';
-        } elseif ($role === 'learner') {
-            $mode = 'learner';
-        } else {
-            $mode = 'admin';
-        }
+        if ($role === 'trainer') return 'trainer';
+        if ($role === 'learner') return 'learner';
+        return 'admin';
+    }
+
+    public function indexAction()
+    {
+        $mode = $this->_mode();
 
         $this->loadLayout();
         $this->_setActiveMenu('catalog');
@@ -40,6 +42,29 @@ class MMD_RoleManager_Adminhtml_CalendarController extends Mage_Adminhtml_Contro
             ->setData('mode', $mode);
         $this->getLayout()->getBlock('content')->append($block);
         $this->renderLayout();
+    }
+
+    /**
+     * JSON for the calendar grid: ?start=YYYY-MM-DD&end=YYYY-MM-DD (inclusive),
+     * at most ~14 months. See MMD_RoleManager_Model_ClassCalendar.
+     */
+    public function eventsAction()
+    {
+        $start = (string) $this->getRequest()->getParam('start');
+        $end   = (string) $this->getRequest()->getParam('end');
+        $ok = function ($d) {
+            $p = explode('-', $d);
+            return count($p) === 3 && checkdate((int) $p[1], (int) $p[2], (int) $p[0]);
+        };
+        $this->getResponse()->setHeader('Content-Type', 'application/json', true);
+        if (!$ok($start) || !$ok($end) || $end < $start || strtotime($end) - strtotime($start) > 430 * 86400) {
+            $this->getResponse()->setHttpResponseCode(400)->setBody(json_encode(array('error' => 'Invalid date range.')));
+            return;
+        }
+        $data = Mage::getModel('mmd_rolemanager/classCalendar')->build(
+            $this->_mode(), $start, $end, Mage::getSingleton('admin/session')->getUser()
+        );
+        $this->getResponse()->setBody(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
     /**
