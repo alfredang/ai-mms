@@ -5902,3 +5902,43 @@ html body.adminhtml-system-config-edit #config_edit_form .section-config > field
 html body.adminhtml-system-config-edit #config_edit_form > .entry-edit > .section-config:has(~ .section-config) > fieldset.config {
     border-bottom: 1px solid var(--b1) !important;
 }
+
+/* 31b. Field rows inside an open section (2026-12-14). Tokens only, so both
+   themes are covered with no light-only rule.
+   - Help notes span the value column (boxes.css pins them at 268px, so they
+     wrapped into a narrow strip under 740px-wide inputs).
+   - Image fields (Sales > Invoice and Packing Slip Design logos): the preview
+     keeps its aspect ratio (Magento forces width=22 height=22, squashing a
+     200x50 logo), "Choose File" is the canonical secondary button (blue
+     outline, compact), and "Delete Image" sits on the same line. */
+html body.adminhtml-system-config-edit #config_edit_form .form-list td.value p.note {
+    width: auto !important;
+}
+html body.adminhtml-system-config-edit #config_edit_form img.small-image-preview {
+    width: auto !important; height: 28px !important; max-width: 120px !important;
+    object-fit: contain !important; padding: 2px !important; margin-right: 8px !important;
+    border: 1px solid var(--b1) !important; border-radius: 4px !important;
+    vertical-align: middle !important;
+    background: #fff !important; /* print logo: shown on paper white in both themes */
+}
+html body.adminhtml-system-config-edit #config_edit_form input[type="file"] {
+    width: auto !important; vertical-align: middle !important;
+    font-size: 0 !important; /* the hidden "No file chosen" text kept ~250px of empty space */
+}
+html body.adminhtml-system-config-edit #config_edit_form input[type="file"]::file-selector-button {
+    background: transparent !important; background-image: none !important;
+    border: 1px solid var(--blue) !important; color: var(--blue) !important;
+    padding: 6px 14px !important; border-radius: 6px !important;
+    font-size: 12px !important; font-weight: 600 !important; letter-spacing: 0 !important;
+    box-shadow: none !important; text-shadow: none !important;
+    transition: background-color .15s ease !important;
+}
+html body.adminhtml-system-config-edit #config_edit_form input[type="file"]::file-selector-button:hover {
+    background: rgba(96,165,250,0.12) !important; border-color: var(--blue) !important;
+    color: var(--blue) !important; box-shadow: none !important;
+}
+html body.adminhtml-system-config-edit #config_edit_form span.delete-image {
+    display: inline-flex !important; align-items: center !important; gap: 6px !important;
+    padding-left: 0 !important; margin-left: 12px !important; vertical-align: middle !important;
+    font-size: 12px !important; color: var(--t2) !important;
+}

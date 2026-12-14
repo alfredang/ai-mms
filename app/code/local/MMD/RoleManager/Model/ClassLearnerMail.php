@@ -27,11 +27,8 @@
  * Templates): TEMPLATE_FINAL and TEMPLATE_WELCOME (migration 1998), with the
  * locale files mmd/class_*.html as the fallback. CC list = the template's CC field.
  *
- * Before sending, guests on the class's Google Calendar events who are not yet
- * registered are registered on the site (learner account + class roster through
- * MMD_RoleManager_Helper_Enrol, the same path as /lmslogin self-registration)
- * and recorded in mmd_class_calendar_learner. Trainers, staff and declined
- * guests are skipped. Sites with the calendar sync off (mmd/gcal_sync/enabled = 0) skip it.
+ * The roster is the MMS registrations only. Google Calendar is write-only
+ * (user rule 2026-12-14): its guests are never read back or registered.
  *
  * Real learner mail only goes out from the site's own live domain (a localhost
  * copy of a database never mails learners). Kill switch:
@@ -137,7 +134,6 @@ class MMD_RoleManager_Model_ClassLearnerMail
             $this->_addDays($today, 1), $this->_addDays($today, self::FINAL_DAYS)));
 
         $readOnly = $dryRun || $preview !== '';
-        $this->importCalendarLearners($runs, $readOnly);
 
         $sent = $failed = 0;
         foreach ($runs as $run) {
@@ -234,61 +230,6 @@ class MMD_RoleManager_Model_ClassLearnerMail
         return array_values(array_filter($emails, function ($e) use ($trainer, $run) {
             return filter_var($e, FILTER_VALIDATE_EMAIL) && !$trainer->teaches($e, (int) $run['run_id']);
         }));
-    }
-
-    /**
-     * Register the calendar guests of each class who are not on its roster yet.
-     * Read-only mode only reports them.
-     */
-    public function importCalendarLearners(array $runs, $readOnly)
-    {
-        if (!$runs) {
-            return;
-        }
-        if ((string) Mage::getStoreConfig('mmd/gcal_sync/enabled') === '0') {
-            $this->_note('calendar: sync is off on this site, no guests read');
-            return;
-        }
-        $guests = Mage::getModel('mmd_rolemanager/classCalendarGuests');
-        try {
-            if (!$guests->connect()) {
-                $this->_note('calendar: not configured, no guests read');
-                return;
-            }
-        } catch (Exception $e) {
-            $this->_note('calendar: ' . $e->getMessage());
-            return;
-        }
-        $res     = Mage::getSingleton('core/resource');
-        $write   = $res->getConnection('core_write');
-        $logTbl  = $res->getTableName('mmd_class_calendar_learner');
-        $trainer = Mage::helper('mmd_mobileapi/trainer');
-        $enrol   = Mage::helper('mmd_rolemanager/enrol');
-        $handover = Mage::helper('mmd_rolemanager/handover');
-        foreach ($runs as $run) {
-            $link = $handover->link((int) $run['run_id']);
-            if ($link && !(int) $link['active']) {
-                continue;   // cancelled
-            }
-            $onRoster = array_flip($this->roster($run));
-            foreach ($guests->learnerGuests($run) as $email => $g) {
-                if (isset($onRoster[$email]) || $trainer->teaches($email, (int) $run['run_id'])) {
-                    continue;
-                }
-                if ($readOnly) {
-                    $this->_note(sprintf('%s calendar: would register %s', $run['class_id'], $this->_mask($email)));
-                    continue;
-                }
-                try {
-                    $enrol->enrolLearner($g['name'], $email, $run);
-                    $write->query('INSERT IGNORE INTO ' . $logTbl . ' (run_id, learner_email, learner_name, event_id, created_at) VALUES (?, ?, ?, ?, ?)',
-                        array((int) $run['run_id'], $email, $g['name'], $g['event_id'], gmdate('Y-m-d H:i:s')));
-                    $this->_note(sprintf('%s calendar: registered %s', $run['class_id'], $this->_mask($email)));
-                } catch (Exception $e) {
-                    $this->_note(sprintf('%s calendar: could not register %s: %s', $run['class_id'], $this->_mask($email), $e->getMessage()));
-                }
-            }
-        }
     }
 
     // ── Email content ────────────────────────────────────────────────────────

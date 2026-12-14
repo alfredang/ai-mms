@@ -206,9 +206,10 @@ foreach ($eventsByDate as $_evs) {
     foreach ($_evs as $_ev) $_visibleRuns[(int) $_ev['run_id']] = true;
 }
 
-// Admin day view: the roster of each class shown.
+// Roster of each class shown: the admin day view lists it under every row, and
+// the trainer / admin class popup shows it. Learners never see other learners.
 $_rosters = array(); // run_id => [enrolment, ...]
-if ($_mode === 'admin' && $_view === 'day' && $_visibleRuns) {
+if ($_mode !== 'learner' && $_visibleRuns) {
     foreach ($read->fetchAll(
         "SELECT enrolment_id, run_id, learner_name, learner_email, learner_phone, learner_employer
            FROM `$enrolTbl` WHERE " . $read->quoteInto('run_id IN (?)', array_keys($_visibleRuns))
@@ -219,6 +220,58 @@ if ($_mode === 'admin' && $_view === 'day' && $_visibleRuns) {
 }
 
 $_statusLabels = array('confirmed' => 'Confirmed', 'pending' => 'Pending', 'cancelled' => 'Cancelled');
+
+$_fmtTime = function ($r) {
+    if (empty($r['course_start_time'])) return '';
+    $out = date('H:i', strtotime($r['course_start_time']));
+    if (!empty($r['course_end_time'])) {
+        $out .= '–' . date('H:i', strtotime($r['course_end_time']));
+    }
+    return $out;
+};
+
+// Class popup data (click a calendar event): course + class info, the roster
+// (trainer / admin only) and the class page link, keyed by run_id.
+$_popup = array();
+foreach ($eventsByDate as $_evs) {
+    foreach ($_evs as $_ev) {
+        $_rid = (int) $_ev['run_id'];
+        if (isset($_popup[$_rid])) continue;
+        $_dates = date('d M Y', strtotime($_ev['course_start_date']));
+        if (!empty($_ev['course_end_date']) && $_ev['course_end_date'] !== $_ev['course_start_date']) {
+            $_dates .= ' – ' . date('d M Y', strtotime($_ev['course_end_date']));
+        }
+        $_learners = array();
+        if ($_mode !== 'learner' && isset($_rosters[$_rid])) {
+            foreach ($_rosters[$_rid] as $_e) {
+                $_learners[] = array(
+                    'name'    => (string) $_e['learner_name'],
+                    'email'   => (string) $_e['learner_email'],
+                    'phone'   => (string) $_e['learner_phone'],
+                    'company' => (string) $_e['learner_employer'],
+                );
+            }
+        }
+        $_popup[$_rid] = array(
+            'class_id' => (string) $_ev['class_id'],
+            'title'    => (string) $_ev['course_title'],
+            'sku'      => (string) $_ev['course_sku'],
+            'dates'    => $_dates,
+            'time'     => (string) $_fmtTime($_ev),
+            'mode'     => (string) $_ev['mode_label'],
+            'venue'    => (string) $_ev['venue_text'],
+            'meet'     => preg_match('#^https?://#i', $_ev['meet_link']) ? $_ev['meet_link'] : '',
+            'trainer'  => (string) $_ev['trainer_name'],
+            'status'   => $_statusLabels[$_ev['status']],
+            'status_key' => (string) $_ev['status'],
+            'enrolled' => (int) $_ev['enrolled'],
+            'learners' => $_learners,
+            'url'      => (int) $_ev['product_id'] > 0
+                ? Mage::helper('adminhtml')->getUrl('adminhtml/dashboard', array('course_id' => (int) $_ev['product_id'], '_query' => array('run' => $_rid)))
+                : '',
+        );
+    }
+}
 
 $_calUrl = function ($view, $date) {
     return Mage::helper('adminhtml')->getUrl('adminhtml/calendar/index', array('view' => $view, 'date' => $date));
@@ -246,14 +299,6 @@ switch ($_view) {
 $_titles    = array('admin' => 'Admin Calendar', 'trainer' => 'Trainer Calendar', 'learner' => 'Learner Calendar');
 $_pageTitle = $_titles[$_mode];
 $_noneWord  = ($_mode === 'admin') ? 'No classes' : 'No confirmed classes';
-$_fmtTime = function ($r) {
-    if (empty($r['course_start_time'])) return '';
-    $out = date('H:i', strtotime($r['course_start_time']));
-    if (!empty($r['course_end_time'])) {
-        $out .= '–' . date('H:i', strtotime($r['course_end_time']));
-    }
-    return $out;
-};
 ?>
 <style>
 .mmd-cal-wrap { max-width: 1200px; }
@@ -314,6 +359,23 @@ $_fmtTime = function ($r) {
 a.mmd-cal-mini-day:hover { color:var(--t1); text-decoration:none; }
 .mmd-cal-mini-day.has-events { color:var(--blue); font-weight:700; border:1px solid rgba(96,165,250,0.35); }
 .mmd-cal-mini-day.is-today { outline:1px solid var(--blue); outline-offset:1px; }
+/* Class popup (click a calendar event). */
+.mmd-cal-pop-bg { position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:10000; display:none; align-items:center; justify-content:center; padding:16px; }
+.mmd-cal-pop-bg.open { display:flex; }
+.mmd-cal-pop { width:min(720px, 100%); max-height:calc(100vh - 32px); display:flex; flex-direction:column; background:var(--d3); border:1px solid var(--b2); border-radius:10px; overflow:hidden; }
+.mmd-cal-pop-hd { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding:14px 18px; border-bottom:1px solid var(--b1); }
+.mmd-cal-pop-id { font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:1.2px; color:var(--t4); display:flex; gap:8px; align-items:center; }
+.mmd-cal-pop-title { margin:4px 0 0; font-size:15px; font-weight:600; color:var(--t1); line-height:1.35; }
+.admin-main button.mmd-cal-pop-x { background:transparent !important; border:none !important; color:var(--t4) !important; font-size:20px; line-height:1; cursor:pointer; padding:2px 4px; }
+.admin-main button.mmd-cal-pop-x:hover { color:var(--t1) !important; }
+.mmd-cal-pop-bd { padding:14px 18px; overflow-y:auto; }
+.mmd-cal-pop-dl { display:grid; grid-template-columns:150px 1fr; gap:7px 14px; margin:0 0 16px; font-size:12.5px; }
+.mmd-cal-pop-dl dt { color:var(--t4); }
+.mmd-cal-pop-dl dd { margin:0; color:var(--t1); word-break:break-word; }
+.mmd-cal-pop-sec { font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:1.2px; color:var(--t4); margin:0 0 6px; }
+.mmd-cal-pop-ft { display:flex; justify-content:flex-end; gap:8px; padding:12px 18px; border-top:1px solid var(--b1); }
+a.mmd-cal-open { color:inherit; text-decoration:none; }
+a.mmd-cal-open:hover { color:var(--blue); text-decoration:underline; }
 </style>
 <div class="mmd-cal-wrap<?php echo $_view === 'day' ? ' is-day' : '' ?>">
     <h1 class="mmd-cal-title" style="margin:0 0 10px;"><?php echo $this->__($_pageTitle) ?></h1>
@@ -372,7 +434,7 @@ a.mmd-cal-mini-day:hover { color:var(--t1); text-decoration:none; }
                               . ($_mode !== 'trainer' && $r['trainer_name'] !== '' ? ' · ' . $r['trainer_name'] : '')
                               . ($_mode === 'admin' ? ' · ' . $_statusLabels[$r['status']] : '');
                     ?>
-                    <a class="mmd-cal-chip<?php echo $r['status'] !== 'confirmed' ? ' mmd-cal-chip--' . $r['status'] : '' ?>" href="<?php echo $_calUrl('day', $_date) ?>" title="<?php echo $this->escapeHtml($_tip) ?>"><?php echo $this->escapeHtml($r['class_id'] . ' · ' . $r['course_title']) ?></a>
+                    <a class="mmd-cal-chip<?php echo $r['status'] !== 'confirmed' ? ' mmd-cal-chip--' . $r['status'] : '' ?>" href="<?php echo $_calUrl('day', $_date) ?>" data-run="<?php echo (int) $r['run_id'] ?>" title="<?php echo $this->escapeHtml($_tip) ?>"><?php echo $this->escapeHtml($r['class_id'] . ' · ' . $r['course_title']) ?></a>
                     <?php endforeach; ?>
                     <?php if (count($_events) > 3): ?>
                     <a class="mmd-cal-more" href="<?php echo $_calUrl('day', $_date) ?>">+<?php echo count($_events) - 3 ?> more</a>
@@ -423,7 +485,7 @@ a.mmd-cal-mini-day:hover { color:var(--t1); text-decoration:none; }
             <tr>
                 <td class="muted"><?php echo $this->escapeHtml($_fmtTime($r) ?: '—') ?></td>
                 <td class="muted"><?php echo $this->escapeHtml($r['class_id']) ?></td>
-                <td class="strong wrap mmd-cal-course"><?php echo $this->escapeHtml($r['course_title']) ?></td>
+                <td class="strong wrap mmd-cal-course"><a href="#" class="mmd-cal-open" data-run="<?php echo (int) $r['run_id'] ?>"><?php echo $this->escapeHtml($r['course_title']) ?></a></td>
                 <td class="muted"><?php echo $this->escapeHtml($r['course_sku']) ?></td>
                 <td><?php echo $this->escapeHtml($r['mode_label']) ?></td>
                 <td class="wrap mmd-cal-venue"><?php echo $this->escapeHtml($r['venue_text'] !== '' ? $r['venue_text'] : '—') ?></td>
@@ -523,3 +585,120 @@ a.mmd-cal-mini-day:hover { color:var(--t1); text-decoration:none; }
     <?php endif; ?>
 <?php endif; ?>
 </div>
+
+<div class="mmd-cal-pop-bg" id="mmd-cal-pop" role="dialog" aria-modal="true" aria-labelledby="mmd-cal-pop-title">
+    <div class="mmd-cal-pop">
+        <div class="mmd-cal-pop-hd">
+            <div>
+                <div class="mmd-cal-pop-id"><span data-f="class_id"></span><span data-f="status"></span></div>
+                <h3 class="mmd-cal-pop-title" id="mmd-cal-pop-title" data-f="title"></h3>
+            </div>
+            <button type="button" class="mmd-cal-pop-x" data-close aria-label="Close">&times;</button>
+        </div>
+        <div class="mmd-cal-pop-bd">
+            <div class="mmd-cal-pop-sec">Course &amp; Class</div>
+            <dl class="mmd-cal-pop-dl" data-f="info"></dl>
+            <?php if ($_mode !== 'learner'): ?>
+            <div class="mmd-cal-pop-sec" data-f="learners_hd">Learners</div>
+            <div data-f="learners"></div>
+            <?php endif; ?>
+        </div>
+        <div class="mmd-cal-pop-ft">
+            <button type="button" class="mm-btn" data-close>Close</button>
+            <a class="mm-btn mm-btn-primary" data-f="go" href="#">Go to Class</a>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    var DATA = <?php echo json_encode((object) $_popup, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;
+    var MODE = <?php echo json_encode($_mode) ?>;
+    var bg = document.getElementById('mmd-cal-pop');
+    if (!bg) return;
+    function f(name) { return bg.querySelector('[data-f="' + name + '"]'); }
+    function el(tag, text, cls) {
+        var n = document.createElement(tag);
+        if (text !== undefined && text !== null) n.textContent = text;
+        if (cls) n.className = cls;
+        return n;
+    }
+    function row(dl, label, value) {
+        dl.appendChild(el('dt', label));
+        var dd = el('dd');
+        if (value && value.nodeType) dd.appendChild(value); else dd.textContent = value || '—';
+        dl.appendChild(dd);
+    }
+    function open(runId) {
+        var c = DATA[runId];
+        if (!c) return false;
+        f('class_id').textContent = c.class_id;
+        var st = f('status');
+        st.textContent = c.status;
+        st.className = 'mmd-cal-status mmd-cal-status--' + c.status_key;
+        st.style.display = MODE === 'admin' ? '' : 'none';
+        f('title').textContent = c.title;
+
+        var dl = f('info');
+        dl.innerHTML = '';
+        row(dl, 'Course Run ID', c.class_id);
+        row(dl, 'Course Title', c.title);
+        row(dl, 'Course Code', c.sku);
+        row(dl, 'Dates', c.dates);
+        row(dl, 'Time', c.time);
+        row(dl, 'Mode of Training', c.mode);
+        row(dl, 'Venue', c.venue);
+        var meet = null;
+        if (c.meet) {
+            meet = el('a', c.meet);
+            meet.href = c.meet; meet.target = '_blank'; meet.rel = 'noopener';
+        }
+        row(dl, 'Google Meet', meet);
+        if (MODE !== 'trainer') row(dl, MODE === 'admin' ? 'Assigned Trainer' : 'Trainer', c.trainer);
+        if (MODE !== 'learner') row(dl, 'Enrolled', String(c.enrolled));
+
+        var box = f('learners');
+        if (box) {
+            box.innerHTML = '';
+            f('learners_hd').textContent = 'Learners (' + c.learners.length + ')';
+            if (!c.learners.length) {
+                box.appendChild(el('div', 'No learners enrolled.', 'mmd-cal-empty'));
+            } else {
+                var t = el('table', null, 'mm-table mm-table-tight');
+                var hr = el('tr');
+                ['#', 'Learner Name', 'Email', 'Phone', 'Company'].forEach(function (h) { hr.appendChild(el('th', h)); });
+                var th = el('thead'); th.appendChild(hr); t.appendChild(th);
+                var tb = el('tbody');
+                c.learners.forEach(function (l, i) {
+                    var tr = el('tr');
+                    tr.appendChild(el('td', String(i + 1), 'muted'));
+                    tr.appendChild(el('td', l.name || '—', 'strong'));
+                    tr.appendChild(el('td', l.email || '—'));
+                    tr.appendChild(el('td', l.phone || '—', 'muted'));
+                    tr.appendChild(el('td', l.company || '—', 'muted'));
+                    tb.appendChild(tr);
+                });
+                t.appendChild(tb);
+                var wrap = el('div', null, 'mmd-cal-scroll'); wrap.appendChild(t);
+                box.appendChild(wrap);
+            }
+        }
+
+        var go = f('go');
+        go.style.display = c.url ? '' : 'none';
+        go.href = c.url || '#';
+        bg.classList.add('open');
+        go.focus();
+        return true;
+    }
+    function close() { bg.classList.remove('open'); }
+
+    document.addEventListener('click', function (e) {
+        var a = e.target.closest ? e.target.closest('.mmd-cal-chip[data-run], .mmd-cal-open[data-run]') : null;
+        if (a && open(a.getAttribute('data-run'))) { e.preventDefault(); return; }
+        if (e.target === bg || (e.target.closest && e.target.closest('#mmd-cal-pop [data-close]'))) close();
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && bg.classList.contains('open')) close();
+    });
+})();
+</script>

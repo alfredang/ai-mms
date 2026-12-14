@@ -1,27 +1,34 @@
 <?php
 /**
- * Google Calendar sync — every 15 min. First refreshes existing MMS classes'
- * Calendar references and Meet links in every delivery mode (GoogleCalendarRefresh).
- * Then retains the existing upcoming-class Calendar creation/adoption process.
+ * Google Calendar writer for non-WSQ (C-prefix) classes, every 15 min.
  *
- * Calendar = the src= of the site's Credentials → Calendar Embed URL
+ * ONE WAY (user rule 2026-12-14): the MMS class (course_runs + its roster, the
+ * Admin Calendar) is the source and Google Calendar only receives. Nothing is
+ * read from Google Calendar back into a class: no class import, no schedule or
+ * Meet link read-back, no guest registration. WSQ / CASL / IBF (TGS-) classes
+ * are written by ai-lms-tms, never from here (course_runs holds C-classes only).
+ *
+ * Calendar = the src= of the site's Credentials > Calendar Embed URL
  * (mmd_company/google/calendar_url), else the site mailbox's primary calendar
- * (mmd_email/google/user — sales@ of the site). Auth = the same domain-wide-
- * delegated service account the Gmail sender uses (mmd_email/google/sa_key),
- * impersonating that mailbox with the calendar scope. No SA key = no-op, so a
- * site without credentials is simply skipped.
+ * (mmd_email/google/user, sales@ of the site). Auth = the domain-wide-delegated
+ * service account the Gmail sender uses (mmd_email/google/sa_key). No SA key =
+ * no-op, so a site without credentials is skipped.
  *
- * Per class (start date within the next WINDOW_DAYS, gcal_event_id still NULL):
- *  1. Look for an existing event that day whose title contains the course
- *     title or the class id (ops' own "[VIRTUAL] <title>" events count) and
- *     adopt it — the event itself is never modified.
- *  2. Otherwise create one: title, venue or link, description, daily recurrence
- *     for consecutive days. No attendees and no invite emails (2026-12-14): the
- *     trainer gets the class emails instead of a calendar invite.
- *     A virtual class (mode != 1, same rule as the class page) with no link
- *     gets a Google Meet link generated on the event.
- *  3. A virtual class with no saved link takes the event's link (location URL
- *     or Meet) into course_runs.virtual_link, so the class page shows it.
+ * 1. Event. A class starting within WINDOW_DAYS with no gcal_event_id gets one
+ *    event. To never duplicate, an event already on that day whose title names
+ *    the course or the class id is linked instead of creating a second one
+ *    (that look-up is the only read). A new event carries the title with the
+ *    class id, venue or link, description and a daily recurrence for
+ *    consecutive days.
+ * 2. Meet link. An event for a class with no link gets a Google Meet link,
+ *    saved to course_runs.virtual_link so the class page and emails show it.
+ * 3. Learners. Every registered learner of a class that has not ended is a
+ *    guest of its event. A new registration is added to the existing event;
+ *    guests are only ever added, never removed. course_runs.gcal_guests_hash
+ *    remembers the roster already written, so an unchanged class costs no API call.
+ *    Google emails the invitation to the learners added (sendUpdates=all);
+ *    mmd/gcal_sync/learner_invites = 0 adds them silently. The trainer is not
+ *    a guest (user rule 2026-12-14: no trainer calendar invite).
  *
  * Co-host: the Calendar API cannot assign Meet co-hosts (that needs the Meet
  * API with a meetings.* scope, not delegated); co-host is granted from the Meet
@@ -48,9 +55,6 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
             return;
         }
         try {
-            // Calendar ownership fences below apply to writers, not this read-back.
-            Mage::getModel('mmd_rolemanager/calendarRunSync')->refresh(false);
-            Mage::getModel('mmd_rolemanager/cron_googleCalendarRefresh')->refresh();
             $this->sync();
         } catch (Exception $e) {
             Mage::log('sync error: ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
@@ -64,14 +68,6 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
      */
     public function sync($dryRun = false, $runId = null)
     {
-        // Applies to cron AND direct/manual calls. Explicitly opt in during a
-        // verified SG cutover; other country calendars keep their existing owner.
-        if (strtoupper((string)getenv('MMS_COUNTRY_CODE')) === 'SG'
-            && Mage::getStoreConfigFlag('mmd/gcal_sync/lms_owns_calendar',0)) {
-            $ownedCalendar=trim((string)Mage::getStoreConfig('mmd/gcal_sync/lms_owned_calendar_id',0));
-            if ($ownedCalendar==='') return array('held: LMS ownership calendar ID is missing');
-            if ($ownedCalendar===$this->_calendarId()) return array('skipped: Singapore Calendar is managed by LMS');
-        }
         $gmail = Mage::helper('mmd_email/gmail');
         if (!$gmail->hasServiceAccount()) {
             return array('skipped: no service-account key (mmd_email/google/sa_key)');
@@ -107,6 +103,16 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
                 $out[] = $r['class_id'] . ': ERROR ' . $e->getMessage();
             }
         }
+        foreach ($this->_guestRuns($read, $res, $today, $runId) as $r) {
+            try {
+                $line = $this->_syncGuests($r, $dryRun);
+                if ($line !== null) {
+                    $out[] = $line;
+                }
+            } catch (Exception $e) {
+                $out[] = $r['class_id'] . ': guests ERROR ' . $e->getMessage();
+            }
+        }
         if (!$dryRun) {
             foreach ($out as $line) {
                 Mage::log($line, Zend_Log::INFO, self::LOG_FILE);
@@ -131,12 +137,11 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
 
     protected function _syncLockedRun(array $r, $dryRun)
     {
-        $calendarOwner = Mage::getModel('mmd_rolemanager/calendarRunSync');
-        if ($calendarOwner->enabledForCode($r['course_sku']) || $calendarOwner->link($r['run_id'])) {
-            return $r['class_id'] . ': schedule owned by Google Calendar';
+        if (!preg_match('/^C[0-9]/', (string) $r['course_sku'])) {
+            return $r['class_id'] . ': not a non-WSQ class, its calendar is written by ai-lms-tms';
         }
-        if (Mage::helper('mmd_rolemanager/handover')->isManaged($r['run_id'])) {
-            return $r['class_id'] . ': externally managed by TMS; existing Calendar events retained';
+        if (trim((string) $r['gcal_event_id']) !== '') {
+            return $r['class_id'] . ': event already linked';
         }
         $res   = Mage::getSingleton('core/resource');
         $write = $res->getConnection('core_write');
@@ -163,19 +168,26 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
             $action = 'created';
             if ($dryRun) {
                 return $r['class_id'] . ' ' . $r['course_start_date'] . ' "' . $title . '": WOULD CREATE'
-                    . ($virtual && $link === '' ? ' + Meet link' : '');
+                    . ($link === '' ? ' + Meet link' : '');
             }
             $event = $this->_createEvent($r, $title, $virtual, $link, $read, $res);
         }
 
         $set = array('gcal_event_id' => (string) $event['id']);
-        if ($virtual && trim((string) $r['virtual_link']) === '') {
+        if (trim((string) $r['virtual_link']) === '') {
             $evLink = $link;
             if ($evLink === '' && preg_match('#^https?://\S+$#', trim((string) (isset($event['location']) ? $event['location'] : '')))) {
                 $evLink = trim($event['location']);
             }
             if ($evLink === '' && !empty($event['hangoutLink'])) {
                 $evLink = $event['hangoutLink'];
+            }
+            // An existing event with no link at all: put a Meet link on it.
+            if ($evLink === '' && !$dryRun) {
+                $patched = $this->_api('PATCH', '/calendars/' . rawurlencode($this->_calendarId) . '/events/'
+                    . rawurlencode($event['id']) . '?conferenceDataVersion=1&sendUpdates=none',
+                    array('conferenceData' => $this->_meetRequest($r)));
+                $evLink = isset($patched['hangoutLink']) ? (string) $patched['hangoutLink'] : '';
             }
             if ($evLink !== '') {
                 $set['virtual_link'] = $evLink;
@@ -262,17 +274,90 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
         if ($span > 1 && (!$n || $n === $span)) {
             $ev['recurrence'] = array('RRULE:FREQ=DAILY;COUNT=' . $span);
         }
-        // No attendees and no Google invite emails (user rule 2026-12-14): the trainer gets the class details in the
-        // 7-day confirmation and 3-day Welcome emails (ClassLearnerMail), not a calendar invite.
+        // Created with no guests: the learners are added by _syncGuests. The trainer is never a guest
+        // (user rule 2026-12-14): the class emails (ClassLearnerMail) carry the class details instead.
         $qs = array('sendUpdates' => 'none');
-        if ($virtual && $link === '') {
-            $ev['conferenceData'] = array('createRequest' => array(
-                'requestId'             => $r['class_id'] . '-' . time(),
-                'conferenceSolutionKey' => array('type' => 'hangoutsMeet'),
-            ));
+        if ($link === '') {
+            $ev['conferenceData'] = $this->_meetRequest($r);
             $qs['conferenceDataVersion'] = 1;
         }
         return $this->_api('POST', '/calendars/' . rawurlencode($this->_calendarId) . '/events?' . http_build_query($qs), $ev);
+    }
+
+    protected function _meetRequest(array $r)
+    {
+        return array('createRequest' => array(
+            'requestId'             => $r['class_id'] . '-' . time(),
+            'conferenceSolutionKey' => array('type' => 'hangoutsMeet'),
+        ));
+    }
+
+    /** Classes that have an event and have not ended (or the one class asked for). */
+    protected function _guestRuns($read, $res, $today, $runId)
+    {
+        $runs = $res->getTableName('course_runs');
+        if (!$read->tableColumnExists($runs, 'gcal_guests_hash')) {
+            return array();
+        }
+        if ($runId) {
+            return $read->fetchAll("SELECT * FROM `$runs` WHERE run_id = ? AND gcal_event_id <> ''", array((int) $runId));
+        }
+        return $read->fetchAll(
+            "SELECT * FROM `$runs` WHERE gcal_event_id <> '' AND course_sku REGEXP '^C[0-9]'
+                AND COALESCE(course_end_date, course_start_date) >= ? ORDER BY course_start_date, run_id",
+            array($today)
+        );
+    }
+
+    /**
+     * Add the class's registered learners to its event. Guests already on the
+     * event (whoever added them) stay; nobody is removed.
+     *
+     * @return string|null a log line, null when the roster is unchanged
+     */
+    protected function _syncGuests(array $r, $dryRun)
+    {
+        $roster = Mage::getSingleton('mmd_rolemanager/classLearnerMail')->roster($r);   // valid emails, never the trainer
+        sort($roster);
+        $hash = sha1(implode("\n", $roster));
+        if (!$roster || $hash === (string) $r['gcal_guests_hash']) {
+            return null;
+        }
+        $path  = '/calendars/' . rawurlencode($this->_calendarId) . '/events/' . rawurlencode($r['gcal_event_id']);
+        $event = $this->_api('GET', $path);
+        if (isset($event['status']) && $event['status'] === 'cancelled') {
+            // The class is the source: unlink, so the next pass links or creates its event again.
+            if (!$dryRun) {
+                $res = Mage::getSingleton('core/resource');
+                $res->getConnection('core_write')->update($res->getTableName('course_runs'),
+                    array('gcal_event_id' => null, 'gcal_guests_hash' => null), array('run_id = ?' => (int) $r['run_id']));
+            }
+            return $r['class_id'] . ': its event was deleted on Google Calendar, a new one follows on the next pass';
+        }
+        $guests = isset($event['attendees']) && is_array($event['attendees']) ? $event['attendees'] : array();
+        $have   = array();
+        foreach ($guests as $g) {
+            $have[strtolower(trim((string) (isset($g['email']) ? $g['email'] : '')))] = true;
+        }
+        $add = array_values(array_filter($roster, function ($e) use ($have) {
+            return !isset($have[$e]);
+        }));
+        $line = $r['class_id'] . ' ' . $r['course_start_date'] . ': ' . count($add) . ' learner(s) '
+            . ($dryRun ? 'WOULD BE added' : 'added') . ' to the event (' . count($roster) . ' registered)';
+        if ($dryRun) {
+            return $line;
+        }
+        if ($add) {
+            foreach ($add as $email) {
+                $guests[] = array('email' => $email);
+            }
+            $invite = (string) Mage::getStoreConfig('mmd/gcal_sync/learner_invites') === '0' ? 'none' : 'all';
+            $this->_api('PATCH', $path . '?sendUpdates=' . $invite, array('attendees' => $guests));
+        }
+        $res = Mage::getSingleton('core/resource');
+        $res->getConnection('core_write')->update($res->getTableName('course_runs'),
+            array('gcal_guests_hash' => $hash), array('run_id = ?' => (int) $r['run_id']));
+        return $line;
     }
 
     /** src= of the Calendar Embed URL, else the site mailbox's primary calendar. */

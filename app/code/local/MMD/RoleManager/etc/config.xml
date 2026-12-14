@@ -205,11 +205,10 @@
                 <schedule><cron_expr>* * * * *</cron_expr></schedule>
                 <run><model>mmd_rolemanager/cron_classFormation::run</model></run>
             </mmd_rolemanager_class_formation>
-            <!-- Google Calendar sync — every 15 min. Reads Calendar references
-                 and Meet links back into all MMS class modes, then links each upcoming class
-                 to its site-calendar event, creating it (with a Meet link for a
-                 virtual class that has none) when missing. No-op without the
-                 service-account key. Kill switch: mmd/gcal_sync/enabled = 0. -->
+            <!-- Google Calendar writer, every 15 min, ONE WAY (MMS to Google, never
+                 back): gives each upcoming non-WSQ class one site-calendar event with
+                 a Meet link and adds its registered learners as guests. No-op without
+                 the service-account key. Kill switch: mmd/gcal_sync/enabled = 0. -->
             <mmd_rolemanager_gcal_sync>
                 <schedule><cron_expr>*/15 * * * *</cron_expr></schedule>
                 <run><model>mmd_rolemanager/cron_googleCalendarSync::run</model></run>
@@ -217,8 +216,8 @@
             <!-- Non-WSQ class emails to learners — daily 10:00 store time, SG/MY/GH.
                  Confirmed C-prefix classes: Final Class Confirmation 7 days ahead,
                  Welcome to LMS 3 days ahead; one email per class from the site's Gmail
-                 account, to support@, cc the template's CC list, learners in bcc;
-                 registers Google Calendar guests first. Live domains only. Kill switch:
+                 account, to support@, cc the template's CC list, learners in bcc.
+                 Live domains only. Kill switch:
                  mmd/class_learner_mail/enabled = 0. See docs/class-learner-emails.md. -->
             <mmd_rolemanager_class_learner_mail>
                 <schedule><cron_expr>0 10 * * *</cron_expr></schedule>

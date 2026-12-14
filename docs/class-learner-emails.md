@@ -51,16 +51,11 @@ dashboard account (`course_runs.trainer_user_id`, never replacing an assigned ac
 in the trainer's LMS when they sign in with the Welcome email's OTP. `--preview-to` also sends the
 trainer version (`[PREVIEW trainer]`).
 
-## Learners from Google Calendar
+## Google Calendar is write-only
 
-Sites with the calendar sync off (`mmd/gcal_sync/enabled = 0`, MY today) skip this step.
-Before sending, the job reads the guests of each class's calendar events (`course_runs.gcal_event_id`
-and `mmd_calendar_event_link`, site calendar) for every non-cancelled C-class in the 7-day window.
-A guest who is not on the roster is registered on the site through `MMD_RoleManager_Helper_Enrol`
-(learner account + roster row, the `/lmslogin` self-registration path) and logged in
-`mmd_class_calendar_learner`. Skipped: the organiser and the calendar itself, rooms, declined guests,
-our staff domains, anyone with a staff role in MMS (trainer, admin, ...) and the class's trainer.
-The name is the guest's calendar display name, else one made from the email.
+Since 2026-12-14 the class emails use the MMS roster only. Google Calendar guests are never read back
+or registered: add a learner to the class in MMS (order, Quick Register, `/lmslogin`, QR check-in) and
+the calendar writer (`MMD_RoleManager_Model_Cron_GoogleCalendarSync`) adds them to the class's event.
 
 ## Check-in
 
