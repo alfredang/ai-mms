@@ -45,9 +45,13 @@
  *    event's title, time, dates, venue / link and description are rewritten
  *    from the class. A removed class has its event deleted (removeEvent).
  *
- * Co-host: the Calendar API cannot assign Meet co-hosts (that needs the Meet
- * API with a meetings.* scope, not delegated); co-host is granted from the Meet
- * call itself.
+ * 5. Co-host (user rule 2026-12-15). The class's trainer is made co-host of the
+ *    class's Google Meet room through the Meet REST API (spaces.members, role
+ *    COHOST; the site mailbox stays the owner). The trainer is still not a guest
+ *    of the event. It needs the scope MEET_SCOPE delegated to the service account
+ *    in the Google Workspace Admin console (Security > API controls > Domain-wide
+ *    delegation) and the Google Meet REST API enabled on its Cloud project; until
+ *    then every class reports "co-host not set: ..." and nothing else is affected.
  *
  * Kill switch: mmd/gcal_sync/enabled = 0.
  */
@@ -56,11 +60,15 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
     const LOG_FILE = 'gcal-sync.log';
     const SCOPE    = 'https://www.googleapis.com/auth/calendar';
     const API      = 'https://www.googleapis.com/calendar/v3';
+    const MEET_API   = 'https://meet.googleapis.com';
+    const MEET_SCOPE = 'https://www.googleapis.com/auth/meetings.space.settings';
     const PENDING  = 'pending'; // course_runs.gcal_guests_hash: marked by a storefront request, see drain()
 
     protected $_token;
     protected $_calendarId;
     protected $_tz;
+    protected $_meetToken;       // null = not asked yet, false = refused (asked once per process)
+    protected $_meetTokenError = '';
 
     /** Observer of mmd_class_changed: write that class to Google Calendar now. */
     public function onClassChanged($observer)
@@ -233,6 +241,13 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
                 }
                 break;
             }
+            $fresh = $write->fetchRow("SELECT * FROM `$runs` WHERE run_id = ?", array((int) $r['run_id']));
+            if ($fresh && trim((string) $fresh['gcal_event_id']) !== '') {
+                $line = $this->_ensureCohost($fresh, $dryRun);
+                if ($line !== null) {
+                    $out[] = $line;
+                }
+            }
             return $out;
         } finally {
             $write->fetchOne('SELECT RELEASE_LOCK(?)', array($lock));
@@ -286,6 +301,13 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
             }
             if ($evLink !== '') {
                 $set['virtual_link'] = $evLink;
+                // The room was made with the event, so the description did not carry it yet.
+                if (!$dryRun && $link === '' && strpos((string) (isset($event['description']) ? $event['description'] : ''), $evLink) === false) {
+                    $body = $this->_eventBody($r, $title, $virtual, $evLink);
+                    $this->_api('PATCH', '/calendars/' . rawurlencode($this->_calendarId) . '/events/'
+                        . rawurlencode($event['id']) . '?sendUpdates=none',
+                        array('description' => $body['description'], 'location' => $body['location']));
+                }
             }
         }
         $summary = $r['class_id'] . ' ' . $r['course_start_date'] . ' "' . $title . '": ' . $action
@@ -372,16 +394,32 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
             $r['venue_floor'] ? '#' . $r['venue_floor'] . ($r['venue_unit'] ? '-' . $r['venue_unit'] : '') : '',
             $r['postal_code'],
         ))));
-        $lms = Mage::getBaseUrl(Mage_Core_Model_Store::URL_TYPE_WEB) . 'lmslogin';
-        $desc = array(
-            'Class ID: ' . $r['class_id'],
-            'Course: ' . $title . ' (' . $r['course_sku'] . ')',
-        );
-        if ($span > 1) {
-            $desc[] = 'Dates: ' . $start . ' to ' . $end . ($n && $n !== $span ? ' (' . $n . ' sessions — see the class schedule)' : '');
+        // The room field may hold the address followed by "Map <url>": the address alone.
+        $room = trim((string) preg_replace('#\s*\bMap\s+https?://\S+#i', '', (string) $r['room']));
+        if ($room !== '' && stripos($venue, $room) === false) {
+            $venue = trim($venue . ($venue !== '' ? ', ' : '') . $room);
         }
-        if ($virtual && $link !== '') {
-            $desc[] = 'Virtual Training Link: ' . $link;
+        $trainer = Mage::helper('mmd_rolemanager/trainer')->resolveRunTrainer($r);
+        $trainerName = $trainer ? trim((string) $trainer['name']) : '';
+        $lms = Mage::getBaseUrl(Mage_Core_Model_Store::URL_TYPE_WEB) . 'lmslogin';
+        // Every class fact on the event (user rule 2026-12-15). "Class ID" is the non-WSQ
+        // course run ID; the label "Course Run ID:" alone is left to ai-lms-tms, which looks
+        // its own TGS classes up by it on the same calendar.
+        $desc = array(
+            'Course Title: ' . $title,
+            'Course Code: ' . $r['course_sku'],
+            'Class ID (Course Run ID): ' . $r['class_id'],
+            'Dates: ' . $start . ($span > 1 ? ' to ' . $end : '')
+                . ($span > 1 && $n && $n !== $span ? ' (' . $n . ' sessions, see the class schedule)' : ''),
+        );
+        if ($r['course_start_time'] && $r['course_end_time']) {
+            $desc[] = 'Time: ' . substr($r['course_start_time'], 0, 5) . ' to ' . substr($r['course_end_time'], 0, 5);
+        }
+        $desc[] = 'Mode: ' . ($virtual ? 'Virtual' : 'Physical');
+        $desc[] = 'Venue: ' . ($virtual ? 'Online' : ($venue !== '' ? $venue : 'To be confirmed'));
+        $desc[] = 'Trainer: ' . ($trainerName !== '' ? $trainerName : 'To be confirmed');
+        if ($link !== '') {
+            $desc[] = (strpos($link, 'meet.google.com') !== false ? 'Google Meet: ' : 'Virtual Training Link: ') . $link;
         }
         $desc[] = 'LMS: ' . $lms;
 
@@ -516,6 +554,141 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
         $res->getConnection('core_write')->update($res->getTableName('course_runs'),
             array('gcal_guests_hash' => $hash), array('run_id = ?' => (int) $r['run_id']));
         return $line;
+    }
+
+    /**
+     * Make the class's trainer co-host of its Google Meet room. Never throws and never
+     * stops the calendar write: a refusal is one log line.
+     *
+     * @return string|null a log line, null when there is nothing to do or to say
+     */
+    protected function _ensureCohost(array $r, $dryRun)
+    {
+        if ($this->_cancelled($r)) {
+            return null;
+        }
+        if (!preg_match('#meet\.google\.com/([a-z]{3}-[a-z]{4}-[a-z]{3})#i', (string) $r['virtual_link'], $m)) {
+            return null; // no Google Meet room on this class
+        }
+        $code    = strtolower($m[1]);
+        $trainer = Mage::helper('mmd_rolemanager/trainer')->resolveRunTrainer($r);
+        $email   = $trainer ? strtolower(trim((string) $trainer['email'])) : '';
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return null; // no trainer yet: the next class change tries again
+        }
+        if ($email === strtolower(trim((string) Mage::getStoreConfig('mmd_email/google/user')))) {
+            return null; // the trainer is the room's owner
+        }
+        $who = $r['class_id'] . ': co-host ' . $email;
+        try {
+            if ($this->_meetToken === null) {
+                try {
+                    $this->_meetToken = Mage::helper('mmd_email/gmail')->getServiceAccountToken(self::MEET_SCOPE);
+                } catch (Exception $e) {
+                    $this->_meetToken      = false;
+                    $this->_meetTokenError = $e->getMessage();
+                }
+            }
+            if ($this->_meetToken === false) {
+                return $who . ' not set: the Google Meet permission (' . self::MEET_SCOPE
+                    . ') is not delegated to the service account (' . substr($this->_meetTokenError, 0, 160) . ')';
+            }
+            list($code1, $space) = $this->_meet('GET', 'v2/spaces/' . $code);
+            if ($code1 >= 400 || empty($space['name'])) {
+                return $who . ' not set: ' . $this->_meetError($code1, $space);
+            }
+            $name    = $space['name']; // spaces/<id>
+            $version = null;
+            $fail    = array(0, null);
+            // The members resource began in Google's Developer Preview: v2, then v2beta.
+            foreach (array('v2', 'v2beta') as $v) {
+                list($c, $list) = $this->_meet('GET', $v . '/' . $name . '/members?pageSize=100');
+                if ($c < 400) {
+                    foreach (isset($list['members']) && is_array($list['members']) ? $list['members'] : array() as $member) {
+                        if (strtolower((string) (isset($member['email']) ? $member['email'] : '')) === $email
+                            && isset($member['role']) && $member['role'] === 'COHOST') {
+                            return null; // already co-host
+                        }
+                    }
+                    $version = $v;
+                    break;
+                }
+                $fail = array($c, $list);
+                if ($c !== 404 && $c !== 501) {
+                    break;
+                }
+            }
+            if ($version === null) {
+                return $who . ' not set: ' . $this->_meetError($fail[0], $fail[1]);
+            }
+            if ($dryRun) {
+                return $who . ' WOULD BE added to ' . $code;
+            }
+            $body = array('email' => $email, 'role' => 'COHOST');
+            list($c, $made) = $this->_meet('POST', $version . '/' . $name . '/members', $body);
+            if ($c >= 400 && in_array($c, array(400, 412), true)
+                && preg_match('/moderation|host management/i', $this->_meetError($c, $made))) {
+                // Co-hosts need host management on the room: turn it on, then add once more.
+                list($c2, $mod) = $this->_meet('PATCH', 'v2/' . $name . '?updateMask=config.moderation',
+                    array('config' => array('moderation' => 'ON')));
+                if ($c2 >= 400) {
+                    return $who . ' not set: ' . $this->_meetError($c2, $mod);
+                }
+                list($c, $made) = $this->_meet('POST', $version . '/' . $name . '/members', $body);
+            }
+            if ($c >= 400 && $c !== 409) {
+                return $who . ' not set: ' . $this->_meetError($c, $made);
+            }
+            return $who . ' added to ' . $code;
+        } catch (Exception $e) {
+            return $who . ' not set: ' . $e->getMessage();
+        }
+    }
+
+    protected function _meetError($code, $body)
+    {
+        $msg = is_array($body) && isset($body['error']['message']) ? (string) $body['error']['message'] : '';
+        if (stripos($msg, 'insufficient authentication scopes') !== false) {
+            return 'the Google Meet permission (' . self::MEET_SCOPE . ') is not delegated to the service account';
+        }
+        if (preg_match('/has not been used in project|is disabled/i', $msg)) {
+            return 'the Google Meet REST API is not enabled on the Google Cloud project';
+        }
+        if ($code === 404 || $code === 501) {
+            return 'Google Meet does not offer co-host management to this project' . ($msg !== '' ? ' (' . substr($msg, 0, 160) . ')' : '');
+        }
+        if ($code === 403) {
+            return 'only the room owner can add a co-host' . ($msg !== '' ? ' (' . substr($msg, 0, 160) . ')' : '');
+        }
+        return 'Google Meet API HTTP ' . $code . ($msg !== '' ? ': ' . substr($msg, 0, 200) : '');
+    }
+
+    /** @return array [http code, decoded body or null]; never throws on an HTTP error */
+    protected function _meet($method, $path, array $body = null)
+    {
+        $ch = curl_init(self::MEET_API . '/' . $path);
+        $headers = array('Authorization: Bearer ' . $this->_meetToken, 'Accept: application/json');
+        $opts = array(
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 20,
+            CURLOPT_CONNECTTIMEOUT => 8,
+            CURLOPT_CUSTOMREQUEST  => $method,
+        );
+        if ($body !== null) {
+            $headers[] = 'Content-Type: application/json';
+            $opts[CURLOPT_POSTFIELDS] = json_encode($body);
+        }
+        $opts[CURLOPT_HTTPHEADER] = $headers;
+        curl_setopt_array($ch, $opts);
+        $raw  = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err  = curl_error($ch);
+        curl_close($ch);
+        if ($raw === false) {
+            throw new Exception('Google Meet API ' . $method . ': ' . $err);
+        }
+        $rsp = json_decode((string) $raw, true);
+        return array($code, is_array($rsp) ? $rsp : null);
     }
 
     /** src= of the Calendar Embed URL, else the site mailbox's primary calendar. */
