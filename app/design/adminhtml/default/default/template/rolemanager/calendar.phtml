@@ -21,7 +21,7 @@ if (!in_array($_mode, array('trainer', 'learner', 'admin'), true)) {
     $_mode = 'admin';
 }
 $_req   = Mage::app()->getRequest();
-$_views = array('day' => 'timeGridDay', 'week' => 'timeGridWeek', 'month' => 'dayGridMonth', 'year' => 'multiMonthYear', 'list' => 'listMonth');
+$_views = array('day' => 'timeGridDay', 'week' => 'timeGridWeek', 'month' => 'dayGridMonth', 'year' => 'multiMonthYear');
 $_view  = (string) $_req->getParam('view', 'month');
 if (!isset($_views[$_view])) $_view = 'month';
 $_today = Mage::getModel('core/date')->date('Y-m-d');
@@ -234,7 +234,7 @@ $_config = array(
         </div>
         <?php endif; ?>
         <div class="mmd-cal-views" role="group" aria-label="Calendar view">
-            <?php foreach (array('day' => 'Day', 'week' => 'Week', 'month' => 'Month', 'year' => 'Year', 'list' => 'List') as $_vk => $_vl): ?>
+            <?php foreach (array('day' => 'Day', 'week' => 'Week', 'month' => 'Month', 'year' => 'Year') as $_vk => $_vl): ?>
             <button type="button" class="mmd-cal-view-btn" data-view="<?php echo $_views[$_vk] ?>"><?php echo $_vl ?></button>
             <?php endforeach; ?>
         </div>

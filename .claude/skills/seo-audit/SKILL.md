@@ -188,7 +188,10 @@ Properties under angch@tertiaryinfotech.com: `https://www.tertiarycourses.com.sg
    `saveAs` into the repo's `.playwright-mcp/` (the only dir Playwright may write). Zip → `Table.csv` (max 1,000 rows).
    item_key = base64 of bytes `08 03 18 <r> 20 02`: r 13 = 404 `CAMYDSAC`, 14 = Soft 404 `CAMYDiAC`, 19 = 5xx `CAMYEyAC`,
    **20 = Redirect error `CAMYFCAC`**, 11 = Page with redirect (never validate: intentional 301s always "fail").
-2. **Crawl every row as Googlebot**: `scripts/gsc/crawl.py urls out` (3 parallel; partner boxes have 2 CPUs).
+2. **Before any crawl, check the site is not mid-deploy** (`application_deployment_queues` on the partner's coolify-db, or
+   `/version.txt`): a compose swap turns whole crawl blocks into `0 000` / `0 503` (GH 2026-12-15: 11 pushes in a day,
+   three swaps hit one session). Re-crawl only the 5xx/000 rows once the last queued deploy has finished.
+   **Crawl every row as Googlebot**: `scripts/gsc/crawl.py urls out` (3 parallel; partner boxes have 2 CPUs).
    `1 200` fixed · `0 404` dead · `1 404` 301→dead (repoint the source) · `0 200` live. 5xx rows are usually deploy /
    outage windows and now 404 or 200; Redirect error rows are usually old `-NN` ladder slugs that now 301 in one hop.
 3. **Classify the 404 paths in that site's DB** (`scripts/gsc/classify.sql`): disabled course / inactive category still
@@ -198,7 +201,8 @@ Properties under angch@tertiaryinfotech.com: `https://www.tertiarycourses.com.sg
    same paths read-only from the SG DB). Reuse an SG target only if it is live on this site. Review every row by eye and
    override wrong pairs; SG targets can be SG-only repurposes (meta-platforms → Codex Masterclass) that are wrong elsewhere.
    Leave kids / tuition / tours / legacy M-E-K brochure PDFs / stale mp4 / enquiry pages as 404 (correct; tell the user).
-   Curl every distinct target: all must be `0 200`.
+   Curl every distinct target: all must be `0 200`. A deep `parent/child/leaf.html` whose leaf is a LIVE category maps to
+   that category's own flat request_path (match.py's `cat-name` guess can miss it; take it from live.tsv by category id).
 5. **Apply** `scripts/gsc/gensql.py <dir> <store_id> <base_url> <tag>` → SQL with backup tables first, `-retired` url_key on
    the disabled course/inactive category (guarded: never an enabled/active one), store-scoped RP rows, inbound-301 and
    search-redirect flattening. MY/GH = partner DB only, never a repo migration; SG = an SG-guarded migration + live apply.
