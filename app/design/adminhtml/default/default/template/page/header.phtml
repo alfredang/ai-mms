@@ -207,8 +207,17 @@ foreach (array_keys($helper->getAllRoles()) as $_rc) {
 <?php /* Learner top tabs — added 2026-05-07. Mirror the 4 sidebar
             items in the header bar so the learner can jump between them
             without using the sidebar. My Classes routes through
-            showTrainerSubPanel(); Browse Courses (replaced Certificate
-            2026-12-07) is a real page (adminhtml/browsecourses). */ ?>
+            showTrainerSubPanel(); My Calendar is a real page (adminhtml/calendar). */ ?>
+    <?php $_onCalendar = Mage::app()->getRequest()->getControllerName() === 'calendar'; ?>
+    <?php /* Admin top tab: Admin Calendar (2026-12-16), same roles as the calendar page. */ ?>
+    <?php if (in_array($activeRole, array('admin', 'super_admin', 'training_provider'), true)): ?>
+    <div class="header-lnr-tabs" id="header-adm-tabs">
+        <a href="<?php echo $this->getUrl('adminhtml/calendar/index') ?>" class="header-lnr-tab<?php echo $_onCalendar ? ' active' : '' ?>">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            <span>Admin Calendar</span>
+        </a>
+    </div>
+    <?php endif; ?>
     <?php if ($activeRole === 'learner'): ?>
     <?php
     $_lnrDashUrl    = $this->getUrl('adminhtml/dashboard');
@@ -219,9 +228,10 @@ foreach (array_keys($helper->getAllRoles()) as $_rc) {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
             <span>My Classes</span>
         </a>
-        <a href="<?php echo $this->getUrl('adminhtml/browsecourses/index') ?>" class="header-lnr-tab" data-lnr-tab="browse">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><path d="M8 11h6M11 8v6"/></svg>
-            <span>Browse Courses</span>
+        <?php /* My Calendar (replaced Browse Courses here 2026-12-16; Browse Courses stays in the sidebar). */ ?>
+        <a href="<?php echo $this->getUrl('adminhtml/calendar/index') ?>" class="header-lnr-tab<?php echo $_onCalendar ? ' active' : '' ?>" data-lnr-tab="calendar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            <span>My Calendar</span>
         </a>
     </div>
     <script type="text/javascript">
