@@ -175,6 +175,106 @@ class MMD_RoleManager_Model_ClassCalendar
         return $out;
     }
 
+    // ── Subscription feed (ICS) ─────────────────────────────────────────────
+
+    /** Signature of one person's feed link for one calendar (admin | trainer | learner). */
+    public function feedSig($userId, $mode)
+    {
+        $key = (string) Mage::getConfig()->getNode('global/crypt/key');
+        return substr(hash_hmac('sha256', 'class-calendar-feed:' . (int) $userId . ':' . $mode, $key), 0, 32);
+    }
+
+    /** Public feed URL for the signed-in account (storefront host: calendar apps fetch it without a login). */
+    public function feedUrl($user, $mode)
+    {
+        $uid = (int) $user->getId();
+        return Mage::app()->getDefaultStoreView()->getBaseUrl(Mage_Core_Model_Store::URL_TYPE_LINK)
+            . 'classcal/calendar/ics/u/' . $uid . '/m/' . $mode . '/k/' . $this->feedSig($uid, $mode);
+    }
+
+    /** The account must still hold the role the link was made for (a removed admin loses the feed). */
+    public function feedAllowed($user, $mode)
+    {
+        $roles = array('admin' => array('admin', 'super_admin', 'training_provider'), 'trainer' => array('trainer'), 'learner' => array('learner'));
+        if (!isset($roles[$mode])) return false;
+        if ($mode !== 'learner' && !(int) $user->getIsActive()) return false; // learner accounts are inactive by design
+        $resource = Mage::getSingleton('core/resource');
+        $read = $resource->getConnection('core_read');
+        return (bool) $read->fetchOne(
+            'SELECT 1 FROM ' . $resource->getTableName('mmd_user_role_map')
+            . ' WHERE user_id = ' . (int) $user->getId() . ' AND ' . $read->quoteInto('role_code IN (?)', $roles[$mode]) . ' LIMIT 1'
+        );
+    }
+
+    /**
+     * The calendar as an ICS feed: one event per class day, from 90 days back to
+     * 335 days ahead, same classes the person sees on the page. Class facts only.
+     */
+    public function ics($mode, $user)
+    {
+        $today = Mage::getModel('core/date')->date('Y-m-d');
+        $data  = $this->build($mode, date('Y-m-d', strtotime($today . ' -90 days')), date('Y-m-d', strtotime($today . ' +335 days')), $user);
+        $tz    = new DateTimeZone((string) Mage::app()->getDefaultStoreView()->getConfig('general/locale/timezone') ?: 'UTC');
+        $utc   = new DateTimeZone('UTC');
+        $host  = (string) parse_url(Mage::app()->getDefaultStoreView()->getBaseUrl(), PHP_URL_HOST);
+        $names = array('admin' => 'Admin Calendar', 'trainer' => 'Trainer Calendar', 'learner' => 'Learner Calendar');
+        $site  = trim((string) Mage::app()->getDefaultStoreView()->getConfig('general/store_information/name'));
+        $esc   = function ($t) { return str_replace(array('\\', ';', ',', "\r\n", "\n", "\r"), array('\\\\', '\;', '\,', '\n', '\n', ''), (string) $t); };
+        $stamp = gmdate('Ymd\THis\Z');
+
+        $lines = array('BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Tertiary Infotech Academy//Class Calendar//EN',
+            'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+            'X-WR-CALNAME:' . $esc(($site !== '' ? $site . ' ' : '') . $names[$mode]),
+            'X-WR-TIMEZONE:' . $tz->getName());
+        $statusMap = array('confirmed' => 'CONFIRMED', 'pending' => 'TENTATIVE', 'cancelled' => 'CANCELLED');
+        foreach ((array) $data['classes'] as $runId => $c) {
+            $perDay = array(); // date => [start, end]
+            foreach ($c['sessions'] as $s) {
+                if (!isset($perDay[$s['date']])) { $perDay[$s['date']] = array($s['start'], $s['end']); continue; }
+                if ($s['start'] !== '' && ($perDay[$s['date']][0] === '' || $s['start'] < $perDay[$s['date']][0])) $perDay[$s['date']][0] = $s['start'];
+                if ($s['end'] > $perDay[$s['date']][1]) $perDay[$s['date']][1] = $s['end'];
+            }
+            $n = 0;
+            foreach ($perDay as $date => $t) {
+                $n++;
+                $lines[] = 'BEGIN:VEVENT';
+                $lines[] = 'UID:class-' . (int) $runId . '-' . str_replace('-', '', $date) . '@' . $host;
+                $lines[] = 'DTSTAMP:' . $stamp;
+                if ($t[0] !== '') {
+                    $from = new DateTime($date . ' ' . $t[0], $tz);
+                    $to   = ($t[1] !== '' && $t[1] > $t[0]) ? new DateTime($date . ' ' . $t[1], $tz) : (clone $from)->modify('+1 hour');
+                    $lines[] = 'DTSTART:' . $from->setTimezone($utc)->format('Ymd\THis\Z');
+                    $lines[] = 'DTEND:' . $to->setTimezone($utc)->format('Ymd\THis\Z');
+                } else {
+                    $lines[] = 'DTSTART;VALUE=DATE:' . str_replace('-', '', $date);
+                    $lines[] = 'DTEND;VALUE=DATE:' . date('Ymd', strtotime($date . ' +1 day'));
+                }
+                $lines[] = 'SUMMARY:' . $esc($c['class_id'] . ' · ' . $c['title'] . (count($perDay) > 1 ? ' (Day ' . $n . '/' . count($perDay) . ')' : ''));
+                if ($c['venue'] !== '') $lines[] = 'LOCATION:' . $esc($c['venue']);
+                $desc = array('Course code: ' . $c['sku'], 'Class: ' . $c['class_id'], 'Dates: ' . $c['dates'], 'Mode: ' . $c['mode'], 'Status: ' . $c['status']);
+                if ($c['trainer'] !== '') $desc[] = 'Trainer: ' . $c['trainer'];
+                if ($c['meet'] !== '') $desc[] = 'Meeting link: ' . $c['meet'];
+                $lines[] = 'DESCRIPTION:' . $esc(implode("\n", $desc));
+                $lines[] = 'STATUS:' . $statusMap[$c['status_key']];
+                $lines[] = 'END:VEVENT';
+            }
+        }
+        $lines[] = 'END:VCALENDAR';
+
+        // RFC 5545: fold lines longer than 75 octets (never inside a UTF-8 character).
+        $out = '';
+        foreach ($lines as $line) {
+            while (strlen($line) > 73) {
+                $cut = 73;
+                while ($cut > 0 && (ord($line[$cut]) & 0xC0) === 0x80) $cut--;
+                $out .= substr($line, 0, $cut) . "\r\n ";
+                $line = substr($line, $cut);
+            }
+            $out .= $line . "\r\n";
+        }
+        return $out;
+    }
+
     /**
      * The site's public holidays between two dates (inclusive), from
      * MMD_RoleManager_Helper_PublicHolidays for the site's default country.

@@ -14,6 +14,12 @@
  *
  * Block data: mode = trainer | learner | admin (see CalendarController).
  * Data: adminhtml/calendar/events?start=&end= (MMD_RoleManager_Model_ClassCalendar).
+ * Toolbar (same layout as the ai-lms-tms calendar, user request 2026-12-16), all three calendars:
+ *   row 1: Prev / Today / Next + period | Add to Google Calendar, Apple or Outlook, Copy ICS link | Day Week Month
+ *   row 2: Status filter chips | Trainer filter (not on the Learner Calendar) + search
+ * The three subscribe buttons use the person's signed feed (ClassCalendar::feedUrl,
+ * /classcal/calendar/ics): one way, this site -> their calendar app.
+ * Filters work on the loaded classes in the browser; nothing extra is fetched.
  * URL params: ?view=day|week|month&date=YYYY-MM-DD (kept in step while browsing).
  */
 $_mode = (string) $this->getData('mode');
@@ -21,7 +27,7 @@ if (!in_array($_mode, array('trainer', 'learner', 'admin'), true)) {
     $_mode = 'admin';
 }
 $_req   = Mage::app()->getRequest();
-$_views = array('day' => 'timeGridDay', 'week' => 'timeGridWeek', 'month' => 'dayGridMonth', 'year' => 'multiMonthYear');
+$_views = array('day' => 'timeGridDay', 'week' => 'timeGridWeek', 'month' => 'dayGridMonth');
 $_view  = (string) $_req->getParam('view', 'month');
 if (!isset($_views[$_view])) $_view = 'month';
 $_today = Mage::getModel('core/date')->date('Y-m-d');
@@ -29,6 +35,12 @@ $_date  = (string) $_req->getParam('date', $_today);
 $_p     = explode('-', $_date);
 if (count($_p) !== 3 || !checkdate((int) $_p[1], (int) $_p[2], (int) $_p[0])) $_date = $_today;
 
+$_feed = Mage::getModel('mmd_rolemanager/classCalendar')->feedUrl(Mage::getSingleton('admin/session')->getUser(), $_mode);
+$_webcal = preg_replace('#^https?://#i', 'webcal://', $_feed);
+// Statuses each calendar can show (ClassCalendar::build): learner Confirmed; trainer + Cancelled; admin + Pending.
+$_statuses = array('confirmed' => 'Confirmed');
+if ($_mode === 'admin') $_statuses['pending'] = 'Pending';
+if ($_mode !== 'learner') $_statuses['cancelled'] = 'Cancelled';
 $_titles = array('admin' => 'Admin Calendar', 'trainer' => 'Trainer Calendar', 'learner' => 'Learner Calendar');
 $_config = array(
     'mode'      => $_mode,
@@ -63,8 +75,30 @@ $_config = array(
 .admin-main button.mmd-cal-view-btn:focus-visible { outline:none; box-shadow:0 0 0 3px var(--ring) !important; }
 .admin-main button.mmd-cal-view-btn.active,
 .admin-main button.mmd-cal-view-btn.active:hover { color:#fff !important; border-color:var(--brand, #2563eb) !important; background:var(--brand, #2563eb) !important; font-weight:700 !important; }
-.mmd-cal-legend { display:flex; gap:6px; align-items:center; }
+.mmd-cal-right { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+.mmd-cal-subs, .mmd-cal-filters { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+/* Subscribe buttons: links drawn as the toolbar buttons; Google is the one solid action. */
+#mmd-cal-subs a.mmd-cal-sub-btn { display:inline-flex; align-items:center; height:32px; padding:0 14px; box-sizing:border-box; border:1px solid var(--b2) !important; border-radius:6px; background:var(--d3); color:var(--t1) !important; font-size:13px !important; font-weight:600; line-height:1; text-decoration:none !important; white-space:nowrap; transition:background .15s ease, border-color .15s ease, color .15s ease; }
+#mmd-cal-subs a.mmd-cal-sub-btn:hover { border-color:var(--brand, #2563eb) !important; color:var(--blue) !important; background:var(--d4); }
+#mmd-cal-subs a.mmd-cal-sub-btn:focus-visible { outline:none; box-shadow:0 0 0 3px var(--ring); }
+#mmd-cal-subs a.mmd-cal-sub-btn.is-primary, #mmd-cal-subs a.mmd-cal-sub-btn.is-primary:hover { background:var(--brand, #2563eb); border-color:var(--brand, #2563eb) !important; color:#fff !important; }
+#mmd-cal-subs a.mmd-cal-sub-btn.is-primary:hover { filter:brightness(1.1); }
+/* Row 2: status filter chips, trainer filter, search. */
+.mmd-cal-toolbar--filters { margin-top:-2px; }
+.mmd-cal-legend { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.mmd-cal-legend-label { font-size:12px; color:var(--t4); margin-right:2px; }
 .mmd-cal-status { display:inline-block; padding:1px 8px; font-size:10.5px; font-weight:600; letter-spacing:0.4px; text-transform:uppercase; border:1px solid currentColor; border-radius:999px; white-space:nowrap; }
+.admin-main button.mmd-cal-status { height:24px !important; min-height:0 !important; min-width:0 !important; padding:0 10px !important; font-size:10.5px !important; font-weight:600 !important; line-height:1 !important; border:1px solid currentColor !important; border-radius:999px !important; background:transparent !important; background-image:none !important; box-shadow:none !important; text-shadow:none !important; cursor:pointer; transition:opacity .15s ease; }
+.admin-main button.mmd-cal-status--confirmed { color:var(--green, #22c55e) !important; }
+.admin-main button.mmd-cal-status--pending   { color:var(--yellow, #f5c451) !important; }
+.admin-main button.mmd-cal-status--cancelled { color:var(--red, #f87171) !important; }
+.admin-main button.mmd-cal-status[aria-pressed="false"] { opacity:.4; text-decoration:line-through; }
+.admin-main button.mmd-cal-status:focus-visible { outline:none; box-shadow:0 0 0 3px var(--ring) !important; }
+.admin-main select.mmd-cal-filter, .admin-main input.mmd-cal-filter { height:32px !important; min-height:0 !important; margin:0 !important; padding:2px 10px !important; box-sizing:border-box; font-size:13px !important; border:1px solid var(--b2) !important; border-radius:6px !important; background-color:var(--d3) !important; color:var(--t1) !important; box-shadow:none !important; }
+.admin-main select.mmd-cal-filter { width:180px; padding-right:26px !important; }
+.admin-main input.mmd-cal-filter { width:240px; }
+.admin-main select.mmd-cal-filter:focus, .admin-main input.mmd-cal-filter:focus { outline:none; border-color:var(--blue) !important; box-shadow:0 0 0 3px var(--ring) !important; }
+.admin-main input.mmd-cal-filter::placeholder { color:var(--t5); }
 .mmd-cal-status--confirmed { color:var(--green, #22c55e); }
 .mmd-cal-status--pending   { color:var(--yellow, #f5c451); }
 .mmd-cal-status--cancelled { color:var(--red, #f87171); }
@@ -226,17 +260,32 @@ $_config = array(
                 <button type="button" class="mmd-cal-view-btn" data-nav="today">Today</button>
             </div>
         </div>
-        <?php if ($_mode === 'admin'): ?>
-        <div class="mmd-cal-legend">
-            <span class="mmd-cal-status mmd-cal-status--confirmed">Confirmed</span>
-            <span class="mmd-cal-status mmd-cal-status--pending">Pending</span>
-            <span class="mmd-cal-status mmd-cal-status--cancelled">Cancelled</span>
+        <div class="mmd-cal-right">
+            <div class="mmd-cal-subs" id="mmd-cal-subs">
+                <a class="mmd-cal-sub-btn is-primary" href="https://calendar.google.com/calendar/r?cid=<?php echo rawurlencode($_webcal) ?>" target="_blank" rel="noopener" title="Subscribe in Google Calendar: your classes stay up to date there">Add to Google Calendar</a>
+                <a class="mmd-cal-sub-btn" href="<?php echo $this->escapeHtml($_webcal) ?>" title="Subscribe in Apple Calendar or Outlook">Apple or Outlook</a>
+                <button type="button" class="mmd-cal-view-btn" id="mmd-cal-copy" data-url="<?php echo $this->escapeHtml($_feed) ?>" title="Copy the calendar feed link">Copy ICS link</button>
+            </div>
+            <div class="mmd-cal-views" role="group" aria-label="Calendar view">
+                <?php foreach (array('day' => 'Day', 'week' => 'Week', 'month' => 'Month') as $_vk => $_vl): ?>
+                <button type="button" class="mmd-cal-view-btn" data-view="<?php echo $_views[$_vk] ?>"><?php echo $_vl ?></button>
+                <?php endforeach; ?>
+            </div>
         </div>
-        <?php endif; ?>
-        <div class="mmd-cal-views" role="group" aria-label="Calendar view">
-            <?php foreach (array('day' => 'Day', 'week' => 'Week', 'month' => 'Month', 'year' => 'Year') as $_vk => $_vl): ?>
-            <button type="button" class="mmd-cal-view-btn" data-view="<?php echo $_views[$_vk] ?>"><?php echo $_vl ?></button>
+    </div>
+
+    <div class="mmd-cal-toolbar mmd-cal-toolbar--filters">
+        <div class="mmd-cal-legend" role="group" aria-label="Filter by status">
+            <span class="mmd-cal-legend-label">Status:</span>
+            <?php foreach ($_statuses as $_sk => $_sl): ?>
+            <button type="button" class="mmd-cal-status mmd-cal-status--<?php echo $_sk ?>" data-status="<?php echo $_sk ?>" aria-pressed="true" title="Show or hide <?php echo $_sl ?> classes"><?php echo $_sl ?></button>
             <?php endforeach; ?>
+        </div>
+        <div class="mmd-cal-filters">
+            <?php if ($_mode !== 'learner'): ?>
+            <select class="mmd-cal-filter" id="mmd-cal-trainer" aria-label="Filter by trainer"><option value="">All trainers</option></select>
+            <?php endif; ?>
+            <input type="search" class="mmd-cal-filter" id="mmd-cal-q" placeholder="Search title / class ID / code..." aria-label="Search classes" autocomplete="off">
         </div>
     </div>
 
@@ -281,9 +330,44 @@ $_config = array(
 
     // ── Data: one request per visible range ─────────────────────────────────
     var loading = document.getElementById('mmd-cal-loading');
+    // Filters (status chips, trainer, search) work on the loaded range in the browser.
+    var filt = { status: {}, trainer: '', q: '' };
+    var last = null;       // { key, data }: the last range fetched
+    var trainerSel = document.getElementById('mmd-cal-trainer');
+    var trainerNames = {};
+    function shape(d) {
+        classes = d.classes || {};
+        byDate = {}; holidays = {};
+        var q = filt.q.toLowerCase();
+        var names = Object.keys(trainerNames).length;
+        Object.keys(classes).forEach(function (k) { if (classes[k].trainer) trainerNames[classes[k].trainer] = true; });
+        if (trainerSel && Object.keys(trainerNames).length !== names) {
+            while (trainerSel.options.length > 1) trainerSel.remove(1);
+            Object.keys(trainerNames).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (n) {
+                var o = document.createElement('option'); o.value = o.textContent = n; trainerSel.appendChild(o);
+            });
+            trainerSel.value = filt.trainer;
+        }
+        var out = d.events.filter(function (ev) {
+            var c = classes[ev.extendedProps.run];
+            if (!c) return true;
+            if (filt.status[c.status_key] === false) return false;
+            if (filt.trainer && c.trainer !== filt.trainer) return false;
+            return !q || (c.class_id + ' ' + c.title + ' ' + c.sku).toLowerCase().indexOf(q) !== -1;
+        });
+        out.forEach(function (ev) { (byDate[ev.extendedProps.date] = byDate[ev.extendedProps.date] || []).push(ev); });
+        (d.holidays || []).forEach(function (h) {
+            holidays[h.date] = h.name;
+            out.push({ id: 'ph-' + h.date, title: h.name, start: h.date, allDay: true, display: 'background',
+                       classNames: ['tms-holiday'], extendedProps: { holiday: true } });
+        });
+        return out;
+    }
     function source(info, ok, fail) {
         var start = info.startStr.slice(0, 10);
         var end = addDays(info.endStr.slice(0, 10), -1); // FullCalendar's end is exclusive
+        var key = start + '|' + end;
+        if (last && last.key === key) { ok(shape(last.data)); return; } // a filter change: same range
         var sep = CFG.eventsUrl.indexOf('?') === -1 ? '?' : '&';
         var xhr = new XMLHttpRequest();
         xhr.open('GET', CFG.eventsUrl + sep + 'start=' + start + '&end=' + end + '&isAjax=true');
@@ -294,20 +378,8 @@ $_config = array(
             var d;
             try { d = JSON.parse(xhr.responseText); } catch (e) { fail(e); return; }
             if (xhr.status !== 200 || !d || !d.events) { fail(new Error('load failed')); return; }
-            classes = d.classes || {};
-            byDate = {}; holidays = {};
-            d.events.forEach(function (ev) { (byDate[ev.extendedProps.date] = byDate[ev.extendedProps.date] || []).push(ev); });
-            var out = d.events.slice();
-            var isList = (cal ? cal.view.type : CFG.view).indexOf('list') === 0;
-            (d.holidays || []).forEach(function (h) {
-                holidays[h.date] = h.name;
-                out.push({ id: 'ph-' + h.date, title: h.name, start: h.date, allDay: true, display: 'background',
-                           classNames: ['tms-holiday'], extendedProps: { holiday: true } });
-                // List view never shows background events: add the holiday as a row there.
-                if (isList) out.push({ id: 'phl-' + h.date, title: h.name + ' (public holiday)', start: h.date, allDay: true,
-                           classNames: ['tms-holiday-row'], extendedProps: { holiday: true } });
-            });
-            ok(out);
+            last = { key: key, data: d };
+            ok(shape(d));
         };
         xhr.onerror = function (e) { loading.className = 'mmd-cal-loading'; fail(e); };
         xhr.send();
@@ -478,7 +550,6 @@ $_config = array(
     var viewKeys = {};
     Object.keys(CFG.views).forEach(function (k) { viewKeys[CFG.views[k]] = k; });
 
-    var lastIsList = null;
     var cal = new FullCalendar.Calendar(el, {
         initialView: CFG.view,
         initialDate: CFG.date,
@@ -532,11 +603,6 @@ $_config = array(
                 var o = document.createElement('option'); o.value = o.textContent = String(cur.getFullYear()); jumpY.appendChild(o);
             }
             jumpY.value = String(cur.getFullYear());
-            // Holiday rows go to List view only, and a range fetch still sees the
-            // previous view type: refetch once when moving into or out of List.
-            var nowList = arg.view.type.indexOf('list') === 0;
-            if (lastIsList !== null && nowList !== lastIsList && cal) cal.refetchEvents();
-            lastIsList = nowList;
             document.querySelectorAll('.mmd-cal-views [data-view]').forEach(function (b) {
                 b.classList.toggle('active', b.getAttribute('data-view') === arg.view.type);
             });
@@ -556,6 +622,31 @@ $_config = array(
     });
     document.querySelectorAll('.mmd-cal-views [data-view]').forEach(function (b) {
         b.addEventListener('click', function () { cal.changeView(b.getAttribute('data-view')); });
+    });
+
+    // Filters: redraw from the loaded range (source() answers from `last`).
+    document.querySelectorAll('.mmd-cal-legend [data-status]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var on = b.getAttribute('aria-pressed') !== 'true';
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            filt.status[b.getAttribute('data-status')] = on;
+            cal.refetchEvents();
+        });
+    });
+    if (trainerSel) trainerSel.addEventListener('change', function () { filt.trainer = trainerSel.value; cal.refetchEvents(); });
+    var qBox = document.getElementById('mmd-cal-q'), qTimer = null;
+    qBox.addEventListener('input', function () {
+        clearTimeout(qTimer);
+        qTimer = setTimeout(function () { filt.q = qBox.value.trim(); cal.refetchEvents(); }, 200);
+    });
+
+    // Copy ICS link.
+    var copyBtn = document.getElementById('mmd-cal-copy');
+    copyBtn.addEventListener('click', function () {
+        var url = copyBtn.getAttribute('data-url');
+        var done = function () { copyBtn.textContent = 'Link copied'; setTimeout(function () { copyBtn.textContent = 'Copy ICS link'; }, 1800); };
+        if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(url).then(done, function () { window.prompt('Copy this calendar link:', url); }); }
+        else { window.prompt('Copy this calendar link:', url); }
     });
 })();
 </script>

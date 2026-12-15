@@ -193,6 +193,14 @@
                     <frontName>trainer_invite</frontName>
                 </args>
             </mmd_rolemanager_trainer>
+            <!-- Calendar subscription feed: /classcal/calendar/ics/... (CalendarController, signed link, no login). -->
+            <mmd_rolemanager_classcal>
+                <use>standard</use>
+                <args>
+                    <module>MMD_RoleManager</module>
+                    <frontName>classcal</frontName>
+                </args>
+            </mmd_rolemanager_classcal>
         </routers>
     </frontend>
 
