@@ -1,6 +1,6 @@
 <?php
 /**
- * Featured-review block — backs both the homepage strip (random 4) and the
+ * Featured-review block — backs both the homepage strip (newest + random 3) and the
  * /testimonials listing (all featured, newest first).
  *
  * Which mode is used is set from layout XML via `mode` (`home` | `all`).

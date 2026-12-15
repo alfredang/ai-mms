@@ -18,11 +18,12 @@ class MMD_Reviews_Helper_Data extends Mage_Core_Helper_Abstract
      * needs nickname/title/detail/product + the average score — loading the
      * full EAV product collection per review would cost 4 extra queries a card.
      *
-     * @param int  $limit  0 = no limit
-     * @param bool $random shuffle in SQL (homepage strip) vs newest-first
+     * @param int  $limit     0 = no limit
+     * @param bool $random    shuffle in SQL (homepage strip) vs newest-first
+     * @param int  $excludeId review to leave out (0 = none)
      * @return array<int,array<string,mixed>>
      */
-    public function getFeaturedReviews($limit = 0, $random = false)
+    public function getFeaturedReviews($limit = 0, $random = false, $excludeId = 0)
     {
         $storeId = (int) Mage::app()->getStore()->getId();
         $read    = Mage::getSingleton('core/resource')->getConnection('core_read');
@@ -46,6 +47,9 @@ class MMD_Reviews_Helper_Data extends Mage_Core_Helper_Abstract
             ->where('r.is_featured = ?', 1)
             ->where('r.status_id = ?', Mage_Review_Model_Review::STATUS_APPROVED);
 
+        if ($excludeId > 0) {
+            $select->where('r.review_id <> ?', (int) $excludeId);
+        }
         if ($random) {
             $select->order(new Zend_Db_Expr('RAND()'));
         } else {
@@ -66,12 +70,19 @@ class MMD_Reviews_Helper_Data extends Mage_Core_Helper_Abstract
     }
 
     /**
-     * Convenience wrapper for the homepage strip.
+     * Homepage strip: the newest featured review always comes first, so a
+     * testimonial just featured is on the homepage on every visit; the other
+     * slots rotate at random.
      * @return array<int,array<string,mixed>>
      */
     public function getHomepageReviews()
     {
-        return $this->getFeaturedReviews(self::HOME_LIMIT, true);
+        $newest = $this->getFeaturedReviews(1);
+        if (!$newest) {
+            return array();
+        }
+        $rest = $this->getFeaturedReviews(self::HOME_LIMIT - 1, true, (int) $newest[0]['review_id']);
+        return array_merge($newest, $rest);
     }
 
     /**
