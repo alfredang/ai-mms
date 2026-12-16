@@ -487,7 +487,10 @@ class MMD_Courses_Model_TmsRegistrationFeed
                 'orderGrandTotal'=>$row['grand_total'],'orderPaid'=>$row['total_paid'],'orderDue'=>$row['total_due'],'orderRefunded'=>$row['total_refunded'],
                 'courseDateLabel'=>$labels['Course Date']??null,'courseTimeLabel'=>$labels['Course Time']??null,
                 'courseStartTime'=>$times?$times[0]:null,'courseEndTime'=>$times?$times[1]:null,'nativeRosterObservation'=>$nativeProof,'currentAssignment'=>$currentAssignment,
-                'deliveryLabels'=>array_intersect_key($labels,array_flip(array('Mode','Training Mode','Mode of Training','Delivery Mode','Class Type','Venue','Training Venue','Location')))),
+                'deliveryLabels'=>array_intersect_key($labels,array_flip(array('Mode','Training Mode','Mode of Training','Delivery Mode','Class Type','Venue','Training Venue','Location'))),
+                // "Self-Sponsored" / "Employer-Sponsored" as chosen at checkout; null when the product has no such option.
+                // The LMS order enrolment flow sends the SWDA form or the company form by it.
+                'sponsorship'=>$this->sponsorshipLabel($labels)),
             'nativeClass'=>$nativeClass,'issues'=>array_values(array_unique($issues)));
     }
 
@@ -497,6 +500,14 @@ class MMD_Courses_Model_TmsRegistrationFeed
         return $dates && $times?array('startDate'=>$dates[0],'endDate'=>$dates[1],'startTime'=>$times[0],'endTime'=>$times[1]):null;
     }
 
+    /** The value of the order item's "Sponsorship" option (same match as MMD_Proforma_Helper_Data). */
+    private function sponsorshipLabel(array $labels)
+    {
+        foreach ($labels as $label=>$value) {
+            if (stripos((string)$label,'Sponsorship')!==false && trim((string)$value)!=='') return mb_substr(trim((string)$value),0,100);
+        }
+        return null;
+    }
     private function bookingOptionLabels($raw, array &$issues)
     {
         $raw=(string)$raw;

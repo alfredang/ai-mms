@@ -53,6 +53,10 @@ class MMD_RoleManager_Adminhtml_TrainerimportController extends Mage_Adminhtml_C
             $this->_validateFormKey();
             $url = trim((string)$this->getRequest()->getParam('lms_url'));
             $key = trim((string)$this->getRequest()->getParam('api_key'));
+            // The server calls this address with the API key: only a plain https URL is accepted.
+            if ($url !== '' && !MMD_Courses_Model_Cron_LmsOrderTrigger::isHttpsUrl($url)) {
+                throw new Exception('The LMS URL must be an https address, for example https://lms.example.com');
+            }
             Mage::getConfig()->saveConfig('mmd/trainer_import/lms_url', $url, 'default', 0);
             // Only overwrite the key if a non-empty value was supplied (so the
             // field can be left blank to keep the existing key).
