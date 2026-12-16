@@ -325,9 +325,18 @@ class MMD_Courses_Api_ScheduleController extends Mage_Core_Controller_Front_Acti
         $out = array();
         foreach ($collection as $product) {
             $product->setStoreId(self::SG_STORE_ID);
+            $courseCode = (string) $product->getSku();
+            // Use the approved ESD renewal for SSG without changing the product SKU
+            // that existing orders and course content still reference.
+            if ($courseCode === 'TGS-2024051412') {
+                $availability = Mage::helper('courses')->getCourseAvailability($product);
+                if (($availability['ssg_course_code'] ?? '') === 'TGS-2026067702') {
+                    $courseCode = $availability['ssg_course_code'];
+                }
+            }
             $schedules = $this->_extractSchedules($product, $parser);
             $out[] = array(
-                'course_code'  => $product->getSku(),
+                'course_code'  => $courseCode,
                 'course_title' => $product->getName(),
                 'schedules'    => $schedules,
             );
