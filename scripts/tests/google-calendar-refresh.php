@@ -19,7 +19,7 @@ class FixtureCalendarRefresh extends MMD_RoleManager_Model_Cron_GoogleCalendarRe
         $this->pages = $pages; $this->calls = array(); $this->_calendarId = 'fixture-calendar'; $this->_tz = 'Asia/Singapore';
         return $this->refreshClasses($dryRun, $runId);
     }
-    protected function _api($method, $path, array $body = null) {
+    protected function _api($method, $path, array $body = null, $etag = null) {
         if ($method !== 'GET' || $body !== null) throw new RuntimeException('Unexpected Calendar write.');
         $this->calls[] = $path;
         preg_match('#^/calendars/([^/]+)/events\?#', $path, $match);

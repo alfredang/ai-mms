@@ -16,7 +16,7 @@ if ($status) exit($status);
 class FixtureCalendarRunSync extends MMD_RoleManager_Model_CalendarRunSync {
     public $pages=array(); public $calls=array(); public $onRead;
     public function inspect($pages,$dryRun=false,$runId=null) { $this->pages=$pages;$this->calls=array();$this->_calendarId='fixture-direct';$this->_tz='Asia/Singapore';return $this->refreshRuns($dryRun,$runId); }
-    protected function _api($method,$path,array $body=null) {
+    protected function _api($method,$path,array $body=null,$etag=null) {
         if ($method!=='GET' || $body!==null) throw new RuntimeException('Unexpected Google write.');
         $this->calls[]=$path; parse_str(parse_url($path,PHP_URL_QUERY),$q);
         $key=parse_url($path,PHP_URL_PATH).'|'.($q['pageToken']??'first');

@@ -543,14 +543,7 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
             }
             return false;
         }
-        $guests = isset($event['attendees']) && is_array($event['attendees']) ? $event['attendees'] : array();
-        $have   = array();
-        foreach ($guests as $g) {
-            $have[strtolower(trim((string) (isset($g['email']) ? $g['email'] : '')))] = true;
-        }
-        $add = array_values(array_filter($roster, function ($e) use ($have) {
-            return !isset($have[$e]);
-        }));
+        list($guests, $add) = $this->_mergeRoster($event, $roster);
         $line = $r['class_id'] . ' ' . $r['course_start_date'] . ': ' . count($add) . ' learner(s) '
             . ($dryRun ? 'WOULD BE added' : 'added') . ' to the event (' . count($roster) . ' registered)'
             . ($details ? ', event details rewritten from the class' : '');
@@ -560,9 +553,6 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
         // Learners of one class are strangers to each other: never show them the guest list.
         $patch = array('guestsCanSeeOtherGuests' => false, 'guestsCanInviteOthers' => false);
         if ($add) {
-            foreach ($add as $email) {
-                $guests[] = array('email' => $email);
-            }
             $patch['attendees'] = $guests;
         }
         if ($details) {
@@ -574,12 +564,72 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
         }
         if ($add || $details) {
             // sendUpdates=none: Google never emails a learner about being added or about a change.
-            $this->_api('PATCH', $path . '?sendUpdates=none', $patch);
+            $this->_patchEvent($path, $event, $patch);
+        }
+        if (!empty($event['recurrence']) || !empty($patch['recurrence'])) {
+            $this->_syncOccurrenceGuests($path, $roster, $r);
         }
         $res = Mage::getSingleton('core/resource');
         $res->getConnection('core_write')->update($res->getTableName('course_runs'),
             array('gcal_guests_hash' => $hash), array('run_id = ?' => (int) $r['run_id']));
         return $line;
+    }
+
+    protected function _mergeRoster(array $event, array $roster)
+    {
+        if (!empty($event['attendeesOmitted'])) {
+            throw new Exception('Calendar guest list is incomplete');
+        }
+        $guests = $event['attendees'] ?? array();
+        $have = array();
+        foreach ($guests as $guest) {
+            $have[strtolower(trim((string) ($guest['email'] ?? '')))] = true;
+        }
+        $added = array();
+        foreach ($roster as $email) {
+            if (!isset($have[$email])) {
+                $guests[] = array('email' => $email);
+                $added[] = $email;
+            }
+        }
+        return array($guests, $added);
+    }
+
+    protected function _syncOccurrenceGuests($seriesPath, array $roster, array $run)
+    {
+        $timezone = new DateTimeZone($this->_tz);
+        $first = new DateTimeImmutable($run['course_start_date'], $timezone);
+        $last = new DateTimeImmutable($run['course_end_date'] ?: $run['course_start_date'], $timezone);
+        $query = array('maxResults' => 250, 'timeMin' => $first->format(DateTime::RFC3339),
+            'timeMax' => $last->modify('+1 day')->format(DateTime::RFC3339));
+        $pageToken = '';
+        do {
+            $page = $this->_api('GET', $seriesPath . '/instances?' . http_build_query($query
+                + ($pageToken === '' ? array() : array('pageToken' => $pageToken))));
+            foreach ($page['items'] ?? array() as $occurrence) {
+                if (($occurrence['status'] ?? '') === 'cancelled' || empty($occurrence['id'])) {
+                    continue;
+                }
+                list($guests, $added) = $this->_mergeRoster($occurrence, $roster);
+                if ($added) {
+                    $path = '/calendars/' . rawurlencode($this->_calendarId) . '/events/' . rawurlencode($occurrence['id']);
+                    $updated = $this->_patchEvent($path, $occurrence, array('attendees' => $guests));
+                    list(, $unverified) = $this->_mergeRoster($updated, $roster);
+                    if ($unverified) {
+                        throw new Exception('Calendar occurrence guest update requires verification');
+                    }
+                }
+            }
+            $pageToken = (string) ($page['nextPageToken'] ?? '');
+        } while ($pageToken !== '');
+    }
+
+    protected function _patchEvent($path, array $event, array $body)
+    {
+        if (empty($event['etag'])) {
+            throw new Exception('Calendar event version is missing');
+        }
+        return $this->_api('PATCH', $path . '?sendUpdates=none', $body, $event['etag']);
     }
 
     /**
@@ -730,13 +780,16 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
         return trim((string) Mage::getStoreConfig('mmd_email/google/user'));
     }
 
-    protected function _api($method, $path, array $body = null)
+    protected function _api($method, $path, array $body = null, $etag = null)
     {
         if (!$this->_token) {
             $this->_token = Mage::helper('mmd_email/gmail')->getServiceAccountToken(self::SCOPE);
         }
         $ch = curl_init(self::API . $path);
         $headers = array('Authorization: Bearer ' . $this->_token, 'Accept: application/json');
+        if ($etag !== null) {
+            $headers[] = 'If-Match: ' . $etag;
+        }
         $opts = array(
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT        => 20,

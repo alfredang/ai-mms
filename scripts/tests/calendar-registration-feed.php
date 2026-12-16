@@ -19,6 +19,10 @@ class Mage {
     public static function getStoreConfig($key,$scope=null){return self::$config[$key]??'';}
     public static function getStoreConfigFlag($key,$scope=null){return (bool)(int)self::getStoreConfig($key,$scope);}
     public static function getSingleton($name){return new CalendarFixtureResource();}
+    public static function helper($name){
+        if ($name !== 'mmd_email/gmail') throw new RuntimeException('Unexpected helper: ' . $name);
+        return new class { public function hasServiceAccount(){return false;} };
+    }
     public static function app(){return new CalendarFixtureApp();}
     public static function getModel($name){return $name==='courses/tmsRegistrationFeed'?new MMD_Courses_Model_TmsRegistrationFeed():new MMD_RoleManager_Model_CourseRunEnrolmentService();}
     public static function log(){ }
@@ -85,10 +89,8 @@ $controller=new MMD_Courses_Api_Tms_Registration_FeedController();$controller->r
 $controller->request->key='wrong';$controller->indexAction();check($controller->response->status===401,'HTTP credential gate');
 $controller->request->key='fixture-key';$controller->indexAction();check($controller->response->status===200 && json_decode($controller->response->body,true)['complete']===true,'Authenticated HTTP controller');
 $controller->request->post=false;$controller->indexAction();check($controller->response->status===405,'HTTP method gate');
-Mage::$config['mmd/gcal_sync/lms_owns_calendar']='1';
-check((new MMD_RoleManager_Model_Cron_GoogleCalendarSync())->sync()===array('held: LMS ownership calendar ID is missing'),'Ownership requires explicit Calendar scope');
-Mage::$config['mmd/gcal_sync/lms_owned_calendar_id']='fixture-calendar';Mage::$config['mmd_email/google/user']='fixture-calendar';
-check((new MMD_RoleManager_Model_Cron_GoogleCalendarSync())->sync()===array('skipped: Singapore Calendar is managed by LMS'),'Manual and cron writer ownership fence');
+check((new MMD_RoleManager_Model_Cron_GoogleCalendarSync())->sync()===array('skipped: no service-account key (mmd_email/google/sa_key) or no calendar'),
+    'Fixture must have no access to the Google Calendar writer');
 check((int)$db->fetchOne('SELECT COUNT(*) FROM sales_flat_order')===1 && (int)$db->fetchOne('SELECT COUNT(*) FROM sales_flat_order_item')===4,'Feed created no sales records');
 $db->update('sales_flat_order_item',array('qty_canceled'=>0),'item_id=1');
 // The upcoming feed must filter by effective start date before applying its page limit.

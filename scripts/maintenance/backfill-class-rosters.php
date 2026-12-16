@@ -18,7 +18,9 @@
  * Flags:
  *   --reset    Reset backfill pointer to 0 (re-process everything).
  *   --limit=N  Process at most N orders this invocation (default: no limit).
- *   --dry-run  Read orders + parse options but skip writes. For sizing.
+ *   --dry-run  Read eligible orders without writing.
+ *   --orders=100000001,100000002  Replay only these order numbers without touching the pointer.
+ *   --sku=C123  Limit a targeted replay to this course code.
  */
 
 require_once dirname(__DIR__, 2) . '/app/Mage.php';
@@ -27,10 +29,19 @@ Mage::app('admin');
 $POINTER_PATH = 'mmd/class_formation/backfill_last_id';
 $LOG_FILE     = 'class-backfill.log';
 
-$opts = getopt('', array('reset', 'limit::', 'dry-run'));
+$opts = getopt('', array('reset', 'limit::', 'dry-run', 'orders:', 'sku:'));
 $reset  = isset($opts['reset']);
 $limit  = isset($opts['limit']) && $opts['limit'] !== false ? (int) $opts['limit'] : 0;
 $dryRun = isset($opts['dry-run']);
+$targeted = isset($opts['orders']);
+$numbers = $targeted ? array_unique(explode(',', (string) $opts['orders'])) : array();
+$sku = strtoupper(trim((string) ($opts['sku'] ?? '')));
+if ($targeted && ($reset || $limit || count($numbers) > 50
+    || preg_grep('/^[0-9]{1,20}$/D', $numbers) !== $numbers
+    || !preg_match('/^C[0-9][A-Z0-9-]*$/D', $sku))) {
+    fwrite(STDERR, "Targeted replay requires 1–50 order numbers and a C-coded --sku.\n");
+    exit(2);
+}
 
 if ($reset) {
     Mage::getModel('core/config')->saveConfig($POINTER_PATH, '0', 'default', 0);
@@ -56,6 +67,33 @@ $totalOrders = 0;
 $totalItems  = 0;
 $totalErrors = 0;
 $startedAt   = microtime(true);
+
+if ($targeted) {
+    foreach ($numbers as $number) {
+        $order = Mage::getModel('sales/order')->loadByIncrementId($number);
+        if (!$order->getId() || !in_array($order->getState(), array('processing', 'complete'), true)) {
+            fwrite(STDOUT, 'Order ' . $number . ' requires review (state ' . ($order->getState() ?: 'not found') . ").\n");
+            $totalErrors++;
+            continue;
+        }
+        $matched = false;
+        foreach ($order->getAllVisibleItems() as $item) {
+            if (strtoupper(trim((string) $item->getSku())) !== $sku) {
+                continue;
+            }
+            $matched = true;
+            if (!$dryRun) {
+                $service->assignOrderItem($order, $item);
+            }
+            fwrite(STDOUT, 'Order ' . $number . ', ' . $sku . ($dryRun ? " is eligible for replay.\n" : " replayed.\n"));
+        }
+        if (!$matched) {
+            fwrite(STDOUT, 'Order ' . $number . ' has no item with SKU ' . $sku . ".\n");
+            $totalErrors++;
+        }
+    }
+    exit($totalErrors ? 1 : 0);
+}
 
 while (true) {
     if ($limit && $totalOrders >= $limit) break;
