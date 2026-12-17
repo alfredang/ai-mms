@@ -10756,6 +10756,121 @@ $_csv = function ($path, $default = '') use ($_cs) {
                 </div>
             </div>
 
+            <!-- QuickBooks (MMD_QuickBooks): tax invoices for non-WSQ registrations -->
+            <div class="cs-sub-section">
+                <h3 class="cs-sub-title">QuickBooks</h3>
+                <?php
+                $_qbH     = Mage::helper('mmd_quickbooks');
+                $_qbV     = function ($key) use ($_qbH) { return htmlspecialchars($_qbH->setting($key), ENT_QUOTES); };
+                $_qbSet   = function ($key) use ($_qbH) { return $_qbH->setting($key) !== '' ? '&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;' : '(not set)'; };
+                $_qbMode  = $_qbH->mode();
+                $_qbOn    = $_qbH->isEnabled();
+                ?>
+                <div class="cs-card" style="background:var(--d1, #0f172a)">
+                    <div class="cs-card-title">QuickBooks Online API</div>
+                    <p style="margin:8px 0 12px;font-size:12px;color:var(--t4, #94a3b8);line-height:1.6">
+                        Creates the tax invoice of a non-WSQ registration from the order page (Create QuickBooks Invoice).
+                        Funded (TGS-) courses are invoiced by the LMS-TMS. This site needs its own QuickBooks sign-in:
+                        save the Client ID and Client Secret, then press Connect to QuickBooks. Do not paste the refresh
+                        token another system uses; QuickBooks replaces it daily and the other system would lose access.
+                        On the Intuit app, register this redirect URI:
+                        <code style="word-break:break-all"><?php echo htmlspecialchars($_qbH->redirectUri(), ENT_QUOTES) ?></code>
+                    </p>
+                    <div class="cs-field" data-path="mmd_quickbooks/api/enabled" style="margin-bottom:8px">
+                        <label>QuickBooks invoicing</label>
+                        <div class="cs-val"><?php echo $_qbOn ? 'On' : 'Off' ?></div>
+                        <select>
+                            <option value="0"<?php echo $_qbOn ? '' : ' selected' ?>>Off</option>
+                            <option value="1"<?php echo $_qbOn ? ' selected' : '' ?>>On</option>
+                        </select>
+                    </div>
+                    <div class="cs-field" data-path="mmd_quickbooks/api/mode" style="margin-bottom:8px">
+                        <label>Connection</label>
+                        <div class="cs-val"><?php echo $_qbMode === 'lms' ? 'Through LMS-TMS' : 'Direct (this site\'s own sign-in)' ?></div>
+                        <select>
+                            <option value="direct"<?php echo $_qbMode === 'direct' ? ' selected' : '' ?>>Direct (this site's own sign-in)</option>
+                            <option value="lms"<?php echo $_qbMode === 'lms' ? ' selected' : '' ?>>Through LMS-TMS</option>
+                        </select>
+                    </div>
+                    <div class="cs-field" data-path="mmd_quickbooks/api/client_id" style="margin-bottom:8px">
+                        <label>Client ID</label>
+                        <div class="cs-val" style="word-break:break-all;font-size:12px"><?php echo $_qbV('api/client_id') !== '' ? $_qbV('api/client_id') : '(not set)' ?></div>
+                        <input type="text" value="<?php echo $_qbV('api/client_id') ?>"/>
+                    </div>
+                    <div class="cs-field" data-path="mmd_quickbooks/api/client_secret" style="margin-bottom:8px">
+                        <label>Client Secret</label>
+                        <div class="cs-val"><span class="cs-masked"><?php echo $_qbSet('api/client_secret') ?></span></div>
+                        <input type="password" value="" autocomplete="new-password"/>
+                    </div>
+                    <div class="cs-field" data-path="mmd_quickbooks/api/realm_id" style="margin-bottom:8px">
+                        <label>Company ID (Realm ID)</label>
+                        <div class="cs-val"><?php echo $_qbV('api/realm_id') !== '' ? $_qbV('api/realm_id') : '(not set)' ?></div>
+                        <input type="text" value="<?php echo $_qbV('api/realm_id') ?>"/>
+                    </div>
+                    <div class="cs-field" data-path="mmd_quickbooks/api/refresh_token" style="margin-bottom:12px">
+                        <label>Refresh Token (filled in by Connect to QuickBooks)</label>
+                        <div class="cs-val"><span class="cs-masked"><?php echo $_qbSet('api/refresh_token') ?></span></div>
+                        <input type="password" value="" autocomplete="new-password"/>
+                    </div>
+                    <div class="cs-row">
+                        <div class="cs-field" data-path="mmd_quickbooks/invoice/tax_code_id">
+                            <label>GST tax code ID</label>
+                            <div class="cs-val"><?php echo $_qbV('invoice/tax_code_id') ?></div>
+                            <input type="text" value="<?php echo $_qbV('invoice/tax_code_id') ?>"/>
+                        </div>
+                        <div class="cs-field" data-path="mmd_quickbooks/invoice/zero_tax_code_id">
+                            <label>No-GST tax code ID</label>
+                            <div class="cs-val"><?php echo $_qbV('invoice/zero_tax_code_id') !== '' ? $_qbV('invoice/zero_tax_code_id') : '(not set)' ?></div>
+                            <input type="text" value="<?php echo $_qbV('invoice/zero_tax_code_id') ?>"/>
+                        </div>
+                        <div class="cs-field" data-path="mmd_quickbooks/invoice/term_id">
+                            <label>Payment term ID</label>
+                            <div class="cs-val"><?php echo $_qbV('invoice/term_id') ?></div>
+                            <input type="text" value="<?php echo $_qbV('invoice/term_id') ?>"/>
+                        </div>
+                    </div>
+                    <div class="cs-row">
+                        <div class="cs-field" data-path="mmd_quickbooks/invoice/term_days">
+                            <label>Payment term (days)</label>
+                            <div class="cs-val"><?php echo $_qbV('invoice/term_days') ?></div>
+                            <input type="text" value="<?php echo $_qbV('invoice/term_days') ?>"/>
+                        </div>
+                        <div class="cs-field" data-path="mmd_quickbooks/invoice/po_field_id">
+                            <label>"Purchase Order #" field ID</label>
+                            <div class="cs-val"><?php echo $_qbV('invoice/po_field_id') ?></div>
+                            <input type="text" value="<?php echo $_qbV('invoice/po_field_id') ?>"/>
+                        </div>
+                        <div class="cs-field" data-path="mmd_quickbooks/invoice/default_item_id">
+                            <label>Default product ID (no product named like the course)</label>
+                            <div class="cs-val"><?php echo $_qbV('invoice/default_item_id') !== '' ? $_qbV('invoice/default_item_id') : '(not set)' ?></div>
+                            <input type="text" value="<?php echo $_qbV('invoice/default_item_id') ?>"/>
+                        </div>
+                    </div>
+                    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px">
+                        <a class="cs-save-btn" style="text-decoration:none" href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/quickbooks/connect') ?>">Connect to QuickBooks</a>
+                        <button type="button" class="cs-cancel-btn" onclick="csQuickbooksTest(this)">Test connection</button>
+                        <span id="cs-qb-test" role="status" style="font-size:12px;color:var(--t4, #94a3b8)"></span>
+                    </div>
+                    <script>
+                    window.csQuickbooksTest = function (btn) {
+                        var out = document.getElementById('cs-qb-test');
+                        out.textContent = 'Checking...';
+                        new Ajax.Request('<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/quickbooks/test') ?>', {
+                            method: 'post',
+                            parameters: { form_key: window.FORM_KEY || '' },
+                            onSuccess: function (t) {
+                                var r = {}; try { r = JSON.parse(t.responseText); } catch (e) {}
+                                out.textContent = r.success
+                                    ? 'Connected to ' + (r.company || 'QuickBooks') + (r.mode === 'lms' ? ' (through LMS-TMS).' : '.')
+                                    : 'Not connected: ' + (r.message || 'no answer');
+                            },
+                            onFailure: function () { out.textContent = 'Not connected: the request failed.'; }
+                        });
+                    };
+                    </script>
+                </div>
+            </div>
+
             <!-- WhatsApp -->
             <div class="cs-sub-section">
                 <h3 class="cs-sub-title">WhatsApp</h3>

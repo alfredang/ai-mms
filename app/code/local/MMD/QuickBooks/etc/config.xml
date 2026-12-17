@@ -1,0 +1,62 @@
+<?xml version="1.0"?>
+<config>
+    <modules>
+        <MMD_QuickBooks>
+            <version>1.0.0</version>
+        </MMD_QuickBooks>
+    </modules>
+
+    <global>
+        <models>
+            <mmd_quickbooks>
+                <class>MMD_QuickBooks_Model</class>
+            </mmd_quickbooks>
+        </models>
+        <helpers>
+            <mmd_quickbooks>
+                <class>MMD_QuickBooks_Helper</class>
+            </mmd_quickbooks>
+        </helpers>
+    </global>
+
+    <admin>
+        <routers>
+            <adminhtml>
+                <args>
+                    <modules>
+                        <MMD_QuickBooks before="Mage_Adminhtml">MMD_QuickBooks_Adminhtml</MMD_QuickBooks>
+                    </modules>
+                </args>
+            </adminhtml>
+        </routers>
+    </admin>
+
+    <adminhtml>
+        <events>
+            <!-- "QuickBooks Invoice" button on the order view. -->
+            <adminhtml_block_html_before>
+                <observers>
+                    <mmd_quickbooks_order_view_button>
+                        <class>mmd_quickbooks/observer</class>
+                        <method>addOrderViewButton</method>
+                    </mmd_quickbooks_order_view_button>
+                </observers>
+            </adminhtml_block_html_before>
+        </events>
+    </adminhtml>
+
+    <default>
+        <mmd_quickbooks>
+            <api>
+                <enabled>0</enabled>
+                <mode>direct</mode>
+            </api>
+            <invoice>
+                <tax_code_id>45</tax_code_id>
+                <term_id>3</term_id>
+                <term_days>30</term_days>
+                <po_field_id>1</po_field_id>
+            </invoice>
+        </mmd_quickbooks>
+    </default>
+</config>

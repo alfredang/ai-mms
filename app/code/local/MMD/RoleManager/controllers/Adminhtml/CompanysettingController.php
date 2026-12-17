@@ -58,6 +58,12 @@ class MMD_RoleManager_Adminhtml_CompanysettingController extends Mage_Adminhtml_
                 // Allowlisted path prefixes — Company Setting fields,
                 // Marketing API keys, and any future scoped settings
                 // we want this generic save endpoint to handle.
+                // QuickBooks settings: the secret and token are stored encrypted
+                // (MMD_QuickBooks_Helper_Data), and never returned by loadAction.
+                if (strpos($path, 'mmd_quickbooks/api/') === 0 || strpos($path, 'mmd_quickbooks/invoice/') === 0) {
+                    Mage::helper('mmd_quickbooks')->saveSetting(substr($path, strlen('mmd_quickbooks/')), trim((string) $value));
+                    continue;
+                }
                 if (strpos($path, 'mmd_company/')   !== 0
                     && strpos($path, 'mmd_marketing/') !== 0
                     && strpos($path, 'mmd_email/')     !== 0) {

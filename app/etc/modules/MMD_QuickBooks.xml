@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!--
+    MMD_QuickBooks: QuickBooks Online client for the non-WSQ (C-prefix) tax invoice.
+    Settings: Company Setting > Integrations > QuickBooks. Off until enabled there.
+-->
+<config>
+    <modules>
+        <MMD_QuickBooks>
+            <active>true</active>
+            <codePool>local</codePool>
+            <depends>
+                <Mage_Sales/>
+                <MMD_RoleManager/>
+            </depends>
+        </MMD_QuickBooks>
+    </modules>
+</config>
