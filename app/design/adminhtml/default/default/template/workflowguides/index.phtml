@@ -5,8 +5,9 @@
  * Three views, picked from the URL:
  *   (no param)      the category cards (Admin, Training)
  *   ?category=<id>  that category's workflow cards
- *   ?guide=<id>     one workflow: an animated flow chart when the guide has 'flow'
- *                   (same design as the ai-lms-tms workflow charts), else the step list
+ *   ?guide=<id>     one workflow: its animated flow chart, drawn like the ai-lms-tms Direct
+ *                   Application chart (one column of steps, decision diamonds, and on the right
+ *                   the numbered escalation points E1..En), with an Email Alerts tab
  */
 $roleCode = Mage::helper('mmd_rolemanager')->getActiveRoleCode();
 $categories = Mage::helper('mmd_workflowguides')->getGuidesForRole($roleCode);
@@ -33,26 +34,6 @@ $_wfgUrl = function (array $params = array()) {
 };
 
 /**
- * Inline SVG replacements for the emojis the helper still emits as
- * category / step icons. Keeps the helper semantic (emoji = category)
- * while the rendered page uses lucide-style strokes that match the
- * sidebar's icon language.
- */
-$_wfgStepIcon = function ($type) {
-    if ($type === 'ACTION') {
-        // Lightning bolt — denotes the "do this" steps.
-        return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" '
-             . 'stroke="currentColor" stroke-width="2" stroke-linecap="round" '
-             . 'stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>';
-    }
-    // Settings cog — denotes business-logic / guardrail steps.
-    return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" '
-         . 'stroke="currentColor" stroke-width="2" stroke-linecap="round" '
-         . 'stroke-linejoin="round"><circle cx="12" cy="12" r="3"/>'
-         . '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.36.16.76.24 1.17.24H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
-};
-
-/**
  * Map known category emojis to lucide-style SVGs. Falls back to the raw
  * emoji if unrecognised — adding a new category in the helper just keeps
  * working until someone wires its icon here.
@@ -73,24 +54,32 @@ $_wfgCategoryIcon = function ($emoji) {
     return isset($map[$emoji]) ? $map[$emoji] : htmlspecialchars((string) $emoji, ENT_QUOTES, 'UTF-8');
 };
 ?>
-<div class="wfg-wrap<?php echo ($activeGuide && !empty($activeGuide['flow'])) ? ' wfg-wrap-flow' : '' ?>">
+<div class="wfg-wrap<?php echo $activeGuide ? ' wfg-wrap-flow' : '' ?>">
     <?php if ($activeGuide): ?>
-        <a class="wfg-back" href="<?php echo $_wfgUrl(array('category' => $activeCategory['id'])) ?>">&larr; <?php echo $this->escapeHtml($this->__('Back to %s Workflows', $activeCategory['label'])) ?></a>
-        <div class="wfg-guide-header">
-            <h2 class="wfg-guide-title"><span class="wfg-guide-icon"><?php echo $_wfgCategoryIcon($activeCategory['icon']) ?></span><?php echo $this->escapeHtml($activeGuide['title']) ?></h2>
-            <?php if (!empty($activeGuide['path'])): ?>
-                <p class="wfg-guide-path"><?php echo $this->escapeHtml($activeGuide['path']) ?></p>
-            <?php endif; ?>
-        </div>
         <?php
+        $flow        = $activeGuide['flow'];
         $_wfgStatusHelper = Mage::helper('mmd_workflowguides/status');
         $_wfgStatus  = $_wfgStatusHelper->forGuide($activeGuide['id']);
         $_wfgEmails  = $_wfgStatusHelper->emailsForGuide($activeGuide['id']);
         $_wfgShare   = $_wfgUrl(array('guide' => $activeGuide['id'], '_nosecret' => true));
-        $_wfgShareTx = $this->__('%s (Agentic Workflow)', $activeGuide['title']);
-        $_wfgTab     = ($_wfgEmails && $this->getRequest()->getParam('tab') === 'emails') ? 'emails' : 'flow';
+        $_wfgFullTitle = $this->__('%s Agentic Workflow', $activeGuide['title']);
+        $_wfgShareTx = $_wfgFullTitle;
         $_wfgCanEdit = Mage::helper('mmd_rolemanager')->isRoleAllowed(array('admin', 'training_provider'));
-        $_wfgList    = function ($value) {
+
+        // Escalation points numbered E1..En in the order the flow reaches them (as on ai-lms-tms).
+        $_wfgEsc = array();
+        foreach ($flow['nodes'] as $node) {
+            if (!empty($node['escalate'])) {
+                $_wfgEsc[] = $node['escalate'] + array('decision' => $node['title']);
+            }
+            if (!empty($node['side']['escalate'])) {
+                $_wfgEsc[] = $node['side']['escalate'] + array('decision' => $node['title']);
+            }
+        }
+        $_wfgEscNo = 0;
+        $_wfgTab = (($_wfgEsc || $_wfgEmails) && $this->getRequest()->getParam('tab') === 'emails') ? 'emails' : 'flow';
+
+        $_wfgList = function ($value) {
             if (!is_array($value)) {
                 return '<span class="wfg-mail-text">' . $this->escapeHtml($value) . '</span>';
             }
@@ -103,30 +92,87 @@ $_wfgCategoryIcon = function ($emoji) {
             }
             return $h;
         };
+        // Who is told at an escalation point: an email (live To / Cc) or a message on the screen.
+        $_wfgTold = function (array $esc) {
+            if ($esc['channel'] !== 'email') {
+                return '⚠ ' . $esc['told'];
+            }
+            $fmt = function ($v) { return is_array($v) ? ($v ? implode(', ', $v) : $this->__('not set yet')) : $v; };
+            return '✉ ' . $this->__('To: %s', $fmt($esc['to'])) . (!empty($esc['cc']) ? ' · ' . $this->__('Cc: %s', $fmt($esc['cc'])) : '');
+        };
+        $_wfgLines = function (array $lines) {
+            $h = '<ul class="wfg-node-lines">';
+            foreach ($lines as $line) {
+                $h .= '<li>&bull; ' . $this->escapeHtml($line) . '</li>';
+            }
+            return $h . '</ul>';
+        };
+        $kindIcon = array('timer' => '⏱ ', 'end' => '✓ ', 'start' => '▶ ');
         ?>
+        <a class="wfg-back" href="<?php echo $_wfgUrl(array('category' => $activeCategory['id'])) ?>">&larr; <?php echo $this->escapeHtml($this->__('Back to %s Agentic Workflows', $activeCategory['label'])) ?></a>
+        <div class="wfg-guide-header">
+            <h2 class="wfg-guide-title"><span class="wfg-guide-icon"><?php echo $_wfgCategoryIcon($activeCategory['icon']) ?></span><?php echo $this->escapeHtml($_wfgFullTitle) ?></h2>
+            <p class="wfg-guide-path"><?php echo $this->escapeHtml($flow['summary']) ?></p>
+            <span class="wfg-updated"><?php echo $this->escapeHtml($this->__('Workflow updated: %s', $flow['updated'])) ?></span>
+        </div>
+
         <div class="wfg-toolbar">
-            <span class="wfg-status wfg-status-<?php echo $_wfgStatus['state'] ?>" role="status" title="<?php echo $this->escapeHtml($_wfgStatus['detail']) ?>">
-                <span class="wfg-status-label"><?php echo $this->__('Status') ?></span>
-                <span class="wfg-status-chip"><span class="wfg-status-dot" aria-hidden="true"></span><?php echo $this->escapeHtml($_wfgStatus['label']) ?></span>
+            <div class="wfg-tabs" role="tablist" aria-label="<?php echo $this->escapeHtml($_wfgFullTitle) ?>">
+                <button type="button" role="tab" class="wfg-tab<?php echo $_wfgTab === 'flow' ? ' is-on' : '' ?>" data-tab="flow" aria-selected="<?php echo $_wfgTab === 'flow' ? 'true' : 'false' ?>"><?php echo $this->__('Flows') ?></button>
+                <?php if ($_wfgEsc || $_wfgEmails): ?>
+                <button type="button" role="tab" class="wfg-tab<?php echo $_wfgTab === 'emails' ? ' is-on' : '' ?>" data-tab="emails" aria-selected="<?php echo $_wfgTab === 'emails' ? 'true' : 'false' ?>"><?php echo $this->__('Email Alerts (%s)', count($_wfgEsc) + count($_wfgEmails)) ?></button>
+                <?php endif; ?>
+            </div>
+            <span class="wfg-flow-ctrls"<?php echo $_wfgTab === 'flow' ? '' : ' hidden' ?>>
+                <button type="button" class="mm-btn mm-btn-primary mm-btn-sm" id="wfg-flow-play"><?php echo $this->__('Pause') ?></button>
+                <button type="button" class="mm-btn mm-btn-ghost mm-btn-sm" id="wfg-flow-restart"><?php echo $this->__('Restart') ?></button>
             </span>
-            <span class="wfg-status-detail"><?php echo $this->escapeHtml($_wfgStatus['detail']) ?><?php if ($_wfgStatus['last_run'] !== ''): ?> <?php echo $this->escapeHtml($this->__('Last run %s.', $_wfgStatus['last_run'])) ?><?php endif; ?></span>
-            <span class="wfg-share">
-                <button type="button" class="mm-btn mm-btn-ghost mm-btn-sm" id="wfg-share-toggle" aria-haspopup="true" aria-expanded="false"><?php echo $this->__('Share') ?></button>
-                <span class="wfg-share-menu" id="wfg-share-menu" hidden>
-                    <button type="button" class="wfg-share-item" id="wfg-share-copy" data-link="<?php echo $this->escapeHtml($_wfgShare) ?>" data-done="<?php echo $this->escapeHtml($this->__('Link copied')) ?>"><?php echo $this->__('Copy link') ?></button>
-                    <a class="wfg-share-item" href="mailto:?subject=<?php echo rawurlencode($_wfgShareTx) ?>&amp;body=<?php echo rawurlencode($_wfgShareTx . "
-" . $_wfgShare) ?>"><?php echo $this->__('Email') ?></a>
-                    <a class="wfg-share-item" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=<?php echo rawurlencode($_wfgShareTx . ' ' . $_wfgShare) ?>"><?php echo $this->__('WhatsApp') ?></a>
-                    <span class="wfg-share-note"><?php echo $this->__('Opens for staff signed in to this system.') ?></span>
+            <span class="wfg-toolbar-right">
+                <span class="wfg-status wfg-status-<?php echo $_wfgStatus['state'] ?>" role="status" title="<?php echo $this->escapeHtml($_wfgStatus['detail']) ?>">
+                    <span class="wfg-status-label"><?php echo $this->__('Status') ?></span>
+                    <span class="wfg-status-chip"><span class="wfg-status-dot" aria-hidden="true"></span><?php echo $this->escapeHtml($_wfgStatus['label']) ?></span>
+                </span>
+                <span class="wfg-share">
+                    <button type="button" class="mm-btn mm-btn-ghost mm-btn-sm" id="wfg-share-toggle" aria-haspopup="true" aria-expanded="false"><?php echo $this->__('Share') ?></button>
+                    <span class="wfg-share-menu" id="wfg-share-menu" hidden>
+                        <button type="button" class="wfg-share-item" id="wfg-share-copy" data-link="<?php echo $this->escapeHtml($_wfgShare) ?>" data-done="<?php echo $this->escapeHtml($this->__('Link copied')) ?>"><?php echo $this->__('Copy link') ?></button>
+                        <a class="wfg-share-item" href="mailto:?subject=<?php echo rawurlencode($_wfgShareTx) ?>&amp;body=<?php echo rawurlencode($_wfgShareTx . "\n" . $_wfgShare) ?>"><?php echo $this->__('Email') ?></a>
+                        <a class="wfg-share-item" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=<?php echo rawurlencode($_wfgShareTx . ' ' . $_wfgShare) ?>"><?php echo $this->__('WhatsApp') ?></a>
+                        <span class="wfg-share-note"><?php echo $this->__('Opens for staff signed in to this system.') ?></span>
+                    </span>
                 </span>
             </span>
         </div>
-        <?php if ($_wfgEmails): ?>
-        <div class="wfg-tabs" role="tablist">
-            <button type="button" role="tab" class="wfg-tab<?php echo $_wfgTab === 'flow' ? ' is-on' : '' ?>" data-tab="flow" aria-selected="<?php echo $_wfgTab === 'flow' ? 'true' : 'false' ?>"><?php echo $this->__('Flow chart') ?></button>
-            <button type="button" role="tab" class="wfg-tab<?php echo $_wfgTab === 'emails' ? ' is-on' : '' ?>" data-tab="emails" aria-selected="<?php echo $_wfgTab === 'emails' ? 'true' : 'false' ?>"><?php echo $this->__('Email alerts and escalation') ?> (<?php echo count($_wfgEmails) ?>)</button>
-        </div>
+        <?php if ($_wfgStatus['state'] === 'stopped'): ?>
+            <p class="wfg-stopped" role="status"><?php echo $this->escapeHtml($this->__('Stopped due to an issue: %s', $_wfgStatus['detail'])) ?></p>
+        <?php endif; ?>
+
+        <?php if ($_wfgEsc || $_wfgEmails): ?>
         <div class="wfg-pane" data-pane="emails"<?php echo $_wfgTab === 'emails' ? '' : ' hidden' ?>>
+            <?php if ($_wfgEsc): ?>
+            <div class="wfg-esc-panel">
+                <p class="wfg-esc-panel-title"><?php echo $this->__('Escalation points') ?></p>
+                <p class="wfg-esc-panel-hint"><?php echo $this->escapeHtml($flow['alerts_note']) ?></p>
+                <table class="wfg-mail-table wfg-esc-table">
+                    <thead><tr>
+                        <th><?php echo $this->__('No.') ?></th><th><?php echo $this->__('Escalation point') ?></th><th><?php echo $this->__('Raised when') ?></th><th><?php echo $this->__('Who is told') ?></th><th><?php echo $this->__('What the admin does') ?></th>
+                    </tr></thead>
+                    <tbody>
+                    <?php foreach ($_wfgEsc as $i => $esc): ?>
+                        <tr>
+                            <td><span class="wfg-esc-no">E<?php echo $i + 1 ?></span></td>
+                            <td class="wrap"><span class="wfg-mail-name"><?php echo $this->escapeHtml($esc['decision']) ?></span></td>
+                            <td class="wrap"><?php echo $this->escapeHtml($esc['title']) ?></td>
+                            <td class="wrap"><?php echo $this->escapeHtml($_wfgTold($esc)) ?></td>
+                            <td class="wrap"><?php echo $this->escapeHtml($esc['action']) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <?php endif; ?>
+            <?php if ($_wfgEmails): ?>
+            <p class="wfg-esc-panel-title"><?php echo $this->__('Emails of this workflow') ?></p>
             <table class="wfg-mail-table">
                 <thead><tr>
                     <th><?php echo $this->__('Email') ?></th><th><?php echo $this->__('Sent when') ?></th><th><?php echo $this->__('To') ?></th><th><?php echo $this->__('Cc') ?></th><th><?php echo $this->__('Where to edit') ?></th>
@@ -152,159 +198,137 @@ $_wfgCategoryIcon = function ($emoji) {
                 <?php endforeach; ?>
                 </tbody>
             </table>
-            <?php if ($_wfgCanEdit): ?>
+            <?php endif; ?>
+            <?php if ($_wfgCanEdit && !empty($flow['recipients_form'])): ?>
             <form class="wfg-mail-form" method="post" action="<?php echo $this->getUrl('adminhtml/workflowguides/saveRecipients') ?>">
                 <input type="hidden" name="form_key" value="<?php echo Mage::getSingleton('core/session')->getFormKey() ?>" />
+                <input type="hidden" name="guide" value="<?php echo $this->escapeHtml($activeGuide['id']) ?>" />
                 <div class="wfg-mail-form-title"><?php echo $this->__('Email lists of this workflow') ?></div>
                 <p class="wfg-mail-form-hint"><?php echo $this->__('Separate addresses with a comma. Leave a list empty to send to nobody.') ?></p>
-                <label class="wfg-mail-field"><span><?php echo $this->__('Order confirmation: copy list (%s)', Mage::getStoreConfig('sales_email/order/copy_method') === 'copy' ? $this->__('separate copy') : $this->__('Bcc')) ?></span>
-                    <input type="text" class="input-text" name="order_copy" value="<?php echo $this->escapeHtml(implode(', ', $_wfgStatusHelper->addresses(MMD_WorkflowGuides_Helper_Status::ORDER_COPY_PATH))) ?>" /></label>
-                <label class="wfg-mail-field"><span><?php echo $this->__('Workflow stopped alert: To') ?></span>
-                    <input type="text" class="input-text" name="alert_to" value="<?php echo $this->escapeHtml(implode(', ', $_wfgStatusHelper->addresses(MMD_WorkflowGuides_Helper_Status::ALERT_TO_PATH))) ?>" /></label>
-                <label class="wfg-mail-field"><span><?php echo $this->__('Workflow stopped alert: Cc') ?></span>
-                    <input type="text" class="input-text" name="alert_cc" value="<?php echo $this->escapeHtml(implode(', ', $_wfgStatusHelper->addresses(MMD_WorkflowGuides_Helper_Status::ALERT_CC_PATH))) ?>" /></label>
-                <?php if ($_wfgStatusHelper->isSg()): ?>
-                <label class="wfg-mail-field"><span><?php echo $this->__('Order did not reach the TMS: To') ?></span>
-                    <input type="text" class="input-text" name="lms_alert_to" value="<?php echo $this->escapeHtml(implode(', ', $_wfgStatusHelper->addresses(MMD_WorkflowGuides_Helper_Status::LMS_ALERT_TO_PATH))) ?>" /></label>
-                <label class="wfg-mail-field"><span><?php echo $this->__('Order did not reach the TMS: Cc') ?></span>
-                    <input type="text" class="input-text" name="lms_alert_cc" value="<?php echo $this->escapeHtml(implode(', ', $_wfgStatusHelper->addresses(MMD_WorkflowGuides_Helper_Status::LMS_ALERT_CC_PATH))) ?>" /></label>
-                <?php endif; ?>
-                <label class="wfg-mail-field"><span><?php echo $this->__('Trainer invitation: Cc') ?></span>
-                    <input type="text" class="input-text" name="invite_cc" value="<?php echo $this->escapeHtml(implode(', ', $_wfgStatusHelper->addresses(MMD_WorkflowGuides_Helper_Status::INVITE_CC_PATH))) ?>" /></label>
+                <?php foreach (MMD_WorkflowGuides_Helper_Status::recipientFields() as $_field => $_def):
+                    if (!in_array($_field, $flow['recipients_form'], true)) continue; ?>
+                <label class="wfg-mail-field"><span><?php echo $this->escapeHtml($_wfgStatusHelper->recipientLabel($_field)) ?></span>
+                    <input type="text" class="input-text" name="<?php echo $_field ?>" value="<?php echo $this->escapeHtml(implode(', ', $_wfgStatusHelper->addresses($_def))) ?>" /></label>
+                <?php endforeach; ?>
                 <button type="submit" class="mm-btn mm-btn-primary mm-btn-sm"><?php echo $this->__('Save email lists') ?></button>
             </form>
             <?php endif; ?>
         </div>
         <?php endif; ?>
+
         <div class="wfg-pane" data-pane="flow"<?php echo $_wfgTab === 'flow' ? '' : ' hidden' ?>>
-        <?php if (!empty($activeGuide['flow'])): ?>
-            <?php
-            $flow = $activeGuide['flow'];
-            $step = 0;
-            $_wfgNode = function ($node, $at) {
-                $kindIcon = array('timer' => '⏱ ', 'email' => '✉ ', 'store' => '▣ ', 'end' => '✓ ', 'start' => '▶ ');
-                $who = strtolower(preg_replace('/[^a-z]+/i', '-', $node['who']));
-                $h  = '<button type="button" class="wfg-node wfg-node-' . $node['kind'] . '" data-step="' . (int) $at . '">';
-                $h .= '<span class="wfg-node-head"><span class="wfg-node-title">'
-                    . (isset($kindIcon[$node['kind']]) ? '<span class="wfg-node-kind" aria-hidden="true">' . $kindIcon[$node['kind']] . '</span>' : '')
-                    . $this->escapeHtml($node['title']) . '</span>'
-                    . '<span class="wfg-chip wfg-chip-' . $who . '">' . $this->escapeHtml($node['who']) . '</span></span>';
-                $h .= '<span class="wfg-node-lines">';
-                foreach ($node['lines'] as $line) {
-                    $h .= '<span class="wfg-node-line">&bull; ' . $this->escapeHtml($line) . '</span>';
-                }
-                return $h . '</span></button>';
-            };
-            $_wfgConnector = function ($at) {
-                return '<div class="wfg-connector" data-step="' . (int) $at . '" aria-hidden="true"><span class="wfg-connector-line"></span><span class="wfg-connector-dot"></span></div>';
-            };
-            ?>
+            <div class="wfg-flow-bar">
+                <span class="wfg-flow-hint"><?php echo $_wfgStatus['state'] === 'active' ? $this->escapeHtml($_wfgStatus['detail']) . ' ' : '' ?><?php if ($_wfgStatus['last_run'] !== ''): ?><?php echo $this->escapeHtml($this->__('Last run %s.', $_wfgStatus['last_run'])) ?> <?php endif; ?><?php echo $this->__('Click any box to stop the animation there.') ?></span>
+                <span class="wfg-flow-legend">
+                    <span class="wfg-chip wfg-chip-step">&#9645; <?php echo $this->__('Step') ?></span>
+                    <span class="wfg-chip wfg-chip-decision">&#9670; <?php echo $this->__('Decision') ?></span>
+                    <span class="wfg-chip wfg-chip-escalate">&#9993; <?php echo $this->__('Escalate to admin') ?></span>
+                </span>
+            </div>
             <div class="wfg-flow" id="wfg-flow">
-                <div class="wfg-flow-bar">
-                    <button type="button" class="mm-btn mm-btn-primary mm-btn-sm" id="wfg-flow-play"><?php echo $this->__('Pause') ?></button>
-                    <button type="button" class="mm-btn mm-btn-ghost mm-btn-sm" id="wfg-flow-restart"><?php echo $this->__('Restart') ?></button>
-                    <span class="wfg-flow-hint"><?php echo $this->__('Click any box to stop the animation there.') ?></span>
-                    <span class="wfg-flow-legend">
-                        <span class="wfg-chip wfg-chip-learner"><?php echo $this->__('Learner') ?></span>
-                        <span class="wfg-chip wfg-chip-this-system"><?php echo $this->__('This system') ?></span>
-                        <?php if (count($flow['lanes']) > 1): ?><span class="wfg-chip wfg-chip-tms"><?php echo $this->__('TMS') ?></span><?php endif; ?>
-                        <span class="wfg-chip wfg-chip-google"><?php echo $this->__('Google') ?></span>
-                        <span class="wfg-chip wfg-chip-trainer"><?php echo $this->__('Trainer') ?></span>
-                        <?php if (count($flow['lanes']) > 1): ?><span class="wfg-chip wfg-chip-staff"><?php echo $this->__('Staff') ?></span><?php endif; ?>
-                        <?php if ($flow['decision'] !== ''): ?><span class="wfg-chip wfg-chip-decision">&#9670; <?php echo $this->__('Decision') ?></span><?php endif; ?>
-                    </span>
+                <div class="wfg-row wfg-row-head">
+                    <p class="wfg-col-head"><?php echo $this->escapeHtml($flow['heading']) ?></p>
+                    <span></span>
+                    <p class="wfg-col-head wfg-col-head-esc"><?php echo $this->escapeHtml($this->__('Escalation to the admin (%s escalation points)', count($_wfgEsc))) ?></p>
                 </div>
-                <div class="wfg-flow-chart">
-                    <div class="wfg-flow-lead">
-                        <?php foreach ($flow['lead'] as $i => $node): ?>
-                            <?php if ($i > 0) echo $_wfgConnector($step); ?>
-                            <?php echo $_wfgNode($node, $step); $step++; ?>
-                        <?php endforeach; ?>
-                        <?php if ($flow['decision'] !== ''): ?>
-                            <?php echo $_wfgConnector($step); ?>
-                            <button type="button" class="wfg-diamond" data-step="<?php echo (int) $step ?>"><span class="wfg-diamond-inner"><span class="wfg-diamond-text"><?php echo $this->escapeHtml($flow['decision']) ?></span></span></button>
-                            <?php $step++; ?>
+                <?php foreach ($flow['nodes'] as $i => $node):
+                    $isDecision = $node['kind'] === 'decision';
+                    $esc  = !empty($node['escalate']) ? $node['escalate'] : null;
+                    $side = !empty($node['side']) ? $node['side'] : null;
+                    if ($i > 0):
+                        $prev = $flow['nodes'][$i - 1];
+                        $label = $prev['kind'] !== 'decision' ? '' : $this->__(!empty($prev['next']) ? $prev['next'] : (!empty($prev['side']) ? 'No' : 'Yes')); ?>
+                    <div class="wfg-row wfg-row-link"><div class="wfg-connector" data-step="<?php echo $i ?>" aria-hidden="true"><span class="wfg-connector-line"></span><span class="wfg-connector-dot"></span><?php if ($label !== ''): ?><span class="wfg-connector-label"><?php echo $this->escapeHtml($label) ?></span><?php endif; ?></div></div>
+                <?php endif; ?>
+                    <div class="wfg-row" data-step="<?php echo $i ?>">
+                        <div class="wfg-main" role="button" tabindex="0" data-step="<?php echo $i ?>" aria-label="<?php echo $this->escapeHtml($node['title']) ?>">
+                            <?php if ($esc || $side): ?>
+                                <span class="wfg-branch-stem<?php echo $isDecision ? ' wfg-branch-stem-diamond' : '' ?><?php echo $side ? ' wfg-branch-side' : '' ?>" aria-hidden="true"></span>
+                                <?php if ($isDecision): ?><span class="wfg-branch-label<?php echo $side ? ' wfg-branch-label-side' : '' ?>" aria-hidden="true"><?php echo $this->escapeHtml($side ? $side['label'] : $this->__('No')) ?></span><?php endif; ?>
+                            <?php endif; ?>
+                            <?php if ($isDecision): ?>
+                                <span class="wfg-spine" aria-hidden="true"></span>
+                                <span class="wfg-diamond"><span class="wfg-diamond-inner"><span class="wfg-diamond-text"><?php echo $this->escapeHtml($node['title']) ?></span></span></span>
+                            <?php else: ?>
+                                <span class="wfg-node wfg-node-<?php echo $node['kind'] ?>">
+                                    <span class="wfg-node-head">
+                                        <span class="wfg-node-title"><?php if (isset($kindIcon[$node['kind']])): ?><span class="wfg-node-kind" aria-hidden="true"><?php echo $kindIcon[$node['kind']] ?></span><?php endif; ?><?php echo $this->escapeHtml($node['title']) ?></span>
+                                        <span class="wfg-chip wfg-chip-<?php echo strtolower(preg_replace('/[^a-z]+/i', '-', $node['who'])) ?>"><?php echo $this->escapeHtml($node['who']) ?></span>
+                                    </span>
+                                    <?php if (!empty($node['lines'])) echo $_wfgLines($node['lines']); ?>
+                                </span>
+                            <?php endif; ?>
+                        </div>
+                        <?php if ($esc || $side): ?>
+                            <span class="wfg-branch-arrow<?php echo $side ? ' wfg-branch-side' : '' ?>" aria-hidden="true"><span></span><b>&#9654;</b></span>
+                        <?php else: ?>
+                            <span></span>
+                        <?php endif; ?>
+                        <?php if ($esc): $_wfgEscNo++; ?>
+                            <div class="wfg-esc">
+                                <?php if (!empty($node['auto'])): ?>
+                                    <div class="wfg-esc-auto">
+                                        <p class="wfg-esc-auto-title"><?php echo $this->escapeHtml($this->__('No → ⚙ Automatic: %s', $node['auto']['title'])) ?></p>
+                                        <?php echo $_wfgLines($node['auto']['lines']) ?>
+                                        <p class="wfg-esc-auto-then"><?php echo $this->escapeHtml($this->__('Only if: %s', $node['auto']['then'])) ?> &darr;</p>
+                                    </div>
+                                <?php endif; ?>
+                                <p class="wfg-esc-title"><span class="wfg-esc-no">E<?php echo $_wfgEscNo ?></span><?php echo $this->escapeHtml((empty($node['auto']) ? $this->__('No') . ' → ' : '') . $esc['title']) ?></p>
+                                <p class="wfg-esc-action"><?php echo $this->escapeHtml($esc['action']) ?></p>
+                                <p class="wfg-esc-told"><?php echo $this->escapeHtml($_wfgTold($esc)) ?></p>
+                            </div>
+                        <?php elseif ($side): ?>
+                            <div class="wfg-side">
+                                <p class="wfg-side-title"><?php echo $this->escapeHtml($side['label'] . ' → ' . $side['title']) ?></p>
+                                <?php echo $_wfgLines($side['lines']) ?>
+                                <?php if (!empty($side['escalate'])): $_wfgEscNo++; ?>
+                                    <p class="wfg-esc-title"><span class="wfg-esc-no">E<?php echo $_wfgEscNo ?></span><?php echo $this->escapeHtml($side['escalate']['title']) ?></p>
+                                    <p class="wfg-esc-action"><?php echo $this->escapeHtml($side['escalate']['action']) ?></p>
+                                    <p class="wfg-esc-told"><?php echo $this->escapeHtml($_wfgTold($side['escalate'])) ?></p>
+                                <?php endif; ?>
+                            </div>
+                        <?php else: ?>
+                            <span></span>
                         <?php endif; ?>
                     </div>
-                    <?php if (count($flow['lanes']) > 1): ?>
-                        <div class="wfg-fork" data-step="<?php echo (int) $step ?>" aria-hidden="true"><span class="wfg-fork-stem"></span><span class="wfg-fork-bar"></span><span class="wfg-fork-drop wfg-fork-drop-l"></span><span class="wfg-fork-drop wfg-fork-drop-r"></span></div>
-                    <?php else: ?>
-                        <?php echo $_wfgConnector($step); ?>
-                    <?php endif; ?>
-                    <div class="wfg-lanes wfg-lanes-<?php echo count($flow['lanes']) ?>">
-                        <?php foreach ($flow['lanes'] as $lane): ?>
-                            <section class="wfg-lane" data-from="<?php echo (int) $step ?>" data-to="<?php echo (int) ($step + count($lane['nodes']) - 1) ?>" aria-label="<?php echo $this->escapeHtml($lane['title']) ?>">
-                                <div class="wfg-lane-head">
-                                    <span class="wfg-lane-title"><?php if (count($flow['lanes']) > 1): ?><span class="wfg-lane-answer"><?php echo $this->escapeHtml($lane['label']) ?></span><?php endif; ?><?php echo $this->escapeHtml($lane['title']) ?></span>
-                                    <span class="wfg-lane-hint"><?php echo $this->escapeHtml($lane['hint']) ?></span>
-                                </div>
-                                <?php foreach ($lane['nodes'] as $i => $node): ?>
-                                    <?php if ($i > 0) echo $_wfgConnector($step + $i); ?>
-                                    <?php echo $_wfgNode($node, $step + $i); ?>
-                                <?php endforeach; ?>
-                            </section>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
+                <?php endforeach; ?>
             </div>
-            <script type="text/javascript">
-            (function () {
-                var root = document.getElementById('wfg-flow');
-                if (!root) return;
-                var marked = root.querySelectorAll('[data-step]'), lanes = root.querySelectorAll('.wfg-lane');
-                var playBtn = document.getElementById('wfg-flow-play');
-                var last = 0, i;
-                for (i = 0; i < marked.length; i++) last = Math.max(last, parseInt(marked[i].getAttribute('data-step'), 10));
-                var STEP_MS = 1700, active = 0, timer = null;
-                var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-                function paint() {
-                    for (var k = 0; k < marked.length; k++) {
-                        var at = parseInt(marked[k].getAttribute('data-step'), 10);
-                        marked[k].classList.toggle('is-active', at === active);
-                        marked[k].classList.toggle('is-done', at < active);
-                    }
-                    for (var l = 0; l < lanes.length; l++) {
-                        lanes[l].classList.toggle('is-on', active >= parseInt(lanes[l].getAttribute('data-from'), 10)
-                            && active <= parseInt(lanes[l].getAttribute('data-to'), 10));
-                    }
-                }
-                function play(on) {
-                    if (timer) { clearInterval(timer); timer = null; }
-                    if (on) timer = setInterval(function () { active = (active + 1) % (last + 2); paint(); }, STEP_MS);
-                    playBtn.textContent = on ? <?php echo json_encode($this->__('Pause')) ?> : <?php echo json_encode($this->__('Play')) ?>;
-                }
-                playBtn.onclick = function () { play(!timer); };
-                document.getElementById('wfg-flow-restart').onclick = function () { active = 0; paint(); play(true); };
-                var boxes = root.querySelectorAll('button[data-step]');
-                for (i = 0; i < boxes.length; i++) {
-                    boxes[i].onclick = function () { active = parseInt(this.getAttribute('data-step'), 10); paint(); play(false); };
-                }
-                paint();
-                play(!reduce);
-            })();
-            </script>
-        <?php else: ?>
-        <div class="wfg-steps-label"><?php echo $this->__('Workflow Steps') ?></div>
-        <div class="wfg-steps">
-            <?php foreach ($activeGuide['steps'] as $i => $step): ?>
-                <div class="wfg-step wfg-step-<?php echo strtolower($step['type']) ?>">
-                    <div class="wfg-step-num"><?php echo (int) $i + 1 ?></div>
-                    <div class="wfg-step-body">
-                        <div class="wfg-step-title-row">
-                            <span class="wfg-step-emoji"><?php echo $_wfgStepIcon($step['type']) ?></span>
-                            <span class="wfg-step-title"><?php echo $this->escapeHtml($step['title']) ?></span>
-                            <span class="wfg-badge wfg-badge-<?php echo strtolower($step['type']) ?>"><?php echo $this->escapeHtml($step['type']) ?></span>
-                        </div>
-                        <p class="wfg-step-desc"><?php echo $this->escapeHtml($step['description']) ?></p>
-                    </div>
-                </div>
-            <?php endforeach; ?>
-        </div>
-        <?php endif; ?>
         </div>
         <script type="text/javascript">
         (function () {
-            var tabs = document.querySelectorAll('.wfg-tab'), panes = document.querySelectorAll('.wfg-pane'), i;
+            var root = document.getElementById('wfg-flow');
+            var marked = root.querySelectorAll('[data-step]');
+            var playBtn = document.getElementById('wfg-flow-play');
+            var total = <?php echo count($flow['nodes']) ?>;
+            var STEP_MS = 1700, active = 0, timer = null;
+            var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            function paint() {
+                for (var k = 0; k < marked.length; k++) {
+                    var at = parseInt(marked[k].getAttribute('data-step'), 10);
+                    marked[k].classList.toggle('is-active', at === active);
+                    marked[k].classList.toggle('is-done', at < active);
+                }
+            }
+            function play(on) {
+                if (timer) { clearInterval(timer); timer = null; }
+                // Two extra ticks at the end: the whole chart shows done before it starts again.
+                if (on) timer = setInterval(function () { active = (active + 1) % (total + 2); paint(); }, STEP_MS);
+                playBtn.textContent = on ? <?php echo json_encode($this->__('Pause')) ?> : <?php echo json_encode($this->__('Play')) ?>;
+            }
+            playBtn.onclick = function () { play(!timer); };
+            document.getElementById('wfg-flow-restart').onclick = function () { active = 0; paint(); play(true); };
+            // A div role="button", not a <button>: §18 restyles every span inside an admin button.
+            var boxes = root.querySelectorAll('.wfg-main');
+            function stopAt() { active = parseInt(this.getAttribute('data-step'), 10); paint(); play(false); }
+            for (var i = 0; i < boxes.length; i++) {
+                boxes[i].onclick = stopAt;
+                boxes[i].onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); stopAt.call(this); } };
+            }
+            paint();
+            play(!reduce);
+
+            var tabs = document.querySelectorAll('.wfg-tab'), panes = document.querySelectorAll('.wfg-pane');
+            var ctrls = document.querySelector('.wfg-flow-ctrls');
             for (i = 0; i < tabs.length; i++) {
                 tabs[i].onclick = function () {
                     for (var k = 0; k < tabs.length; k++) {
@@ -313,6 +337,7 @@ $_wfgCategoryIcon = function ($emoji) {
                         tabs[k].setAttribute('aria-selected', on ? 'true' : 'false');
                     }
                     for (var p = 0; p < panes.length; p++) panes[p].hidden = panes[p].getAttribute('data-pane') !== this.getAttribute('data-tab');
+                    ctrls.hidden = this.getAttribute('data-tab') !== 'flow';
                 };
             }
             var toggle = document.getElementById('wfg-share-toggle'), menu = document.getElementById('wfg-share-menu'), copy = document.getElementById('wfg-share-copy');
@@ -331,15 +356,15 @@ $_wfgCategoryIcon = function ($emoji) {
     <?php elseif ($activeCategory): ?>
         <a class="wfg-back" href="<?php echo $_wfgUrl() ?>">&larr; <?php echo $this->__('Back to Agentic Workflows') ?></a>
         <div class="wfg-guide-header">
-            <h2 class="wfg-guide-title"><span class="wfg-guide-icon"><?php echo $_wfgCategoryIcon($activeCategory['icon']) ?></span><?php echo $this->escapeHtml($this->__('%s Workflows', $activeCategory['label'])) ?></h2>
+            <h2 class="wfg-guide-title"><span class="wfg-guide-icon"><?php echo $_wfgCategoryIcon($activeCategory['icon']) ?></span><?php echo $this->escapeHtml($this->__('%s Agentic Workflows', $activeCategory['label'])) ?></h2>
             <p class="wfg-guide-path"><?php echo $this->escapeHtml($activeCategory['description']) ?></p>
         </div>
         <div class="wfg-tiles">
             <?php foreach ($activeCategory['guides'] as $guide): ?>
                 <a class="wfg-tile" href="<?php echo $_wfgUrl(array('guide' => $guide['id'])) ?>">
                     <span class="wfg-tile-name"><?php echo $this->escapeHtml($guide['title']) ?></span>
-                    <span class="wfg-tile-desc"><?php echo $this->escapeHtml(!empty($guide['summary']) ? $guide['summary'] : $guide['path']) ?></span>
-                    <span class="wfg-tile-more"><?php echo !empty($guide['flow']) ? $this->__('Animated flow chart') : $this->__('%s steps', count($guide['steps'])) ?> &rarr;</span>
+                    <span class="wfg-tile-desc"><?php echo $this->escapeHtml($guide['summary']) ?></span>
+                    <span class="wfg-tile-more"><?php echo $this->escapeHtml($this->__('Animated flow chart · Updated %s', $guide['flow']['updated'])) ?> &rarr;</span>
                 </a>
             <?php endforeach; ?>
         </div>

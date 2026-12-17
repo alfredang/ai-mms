@@ -14,29 +14,27 @@ class MMD_WorkflowGuides_Adminhtml_WorkflowguidesController extends Mage_Adminht
     }
 
     /**
-     * Agentic Workflows → Registration → Email alerts and escalation: save the "workflow stopped" alert's To and Cc
-     * lists and the trainer invitation's Cc list. Admin and Training Provider only.
+     * Agentic Workflows → <workflow> → Email Alerts: save the email lists that workflow's form shows
+     * (see MMD_WorkflowGuides_Helper_Status::recipientFields()). Only the posted fields are saved,
+     * so one workflow's form never clears another workflow's lists. Admin and Training Provider only.
      */
     public function saveRecipientsAction()
     {
-        $back = array('guide' => 'registration', 'tab' => 'emails');
+        $guide = preg_replace('/[^a-z0-9-]/', '', (string) $this->getRequest()->getPost('guide', 'registration'));
+        $back  = array('guide' => $guide !== '' ? $guide : 'registration', 'tab' => 'emails');
         if (!$this->getRequest()->isPost() || !$this->_validateFormKey()
             || !Mage::helper('mmd_rolemanager')->isRoleAllowed(array('admin', 'training_provider'))) {
             $this->_getSession()->addError($this->__('The lists were not saved.'));
             return $this->_redirect('*/*/index', $back);
         }
         $helper = Mage::helper('mmd_workflowguides/status');
-        $fields = array(
-            'alert_to'  => MMD_WorkflowGuides_Helper_Status::ALERT_TO_PATH,
-            'alert_cc'  => MMD_WorkflowGuides_Helper_Status::ALERT_CC_PATH,
-            'lms_alert_to' => MMD_WorkflowGuides_Helper_Status::LMS_ALERT_TO_PATH,
-            'lms_alert_cc' => MMD_WorkflowGuides_Helper_Status::LMS_ALERT_CC_PATH,
-            'invite_cc' => MMD_WorkflowGuides_Helper_Status::INVITE_CC_PATH,
-            'order_copy' => MMD_WorkflowGuides_Helper_Status::ORDER_COPY_PATH,
-        );
         $lists = array();
-        foreach ($fields as $field => $path) {
-            $raw   = (string) $this->getRequest()->getPost($field);
+        foreach (MMD_WorkflowGuides_Helper_Status::recipientFields() as $field => $path) {
+            $raw = $this->getRequest()->getPost($field);
+            if ($raw === null) {
+                continue;
+            }
+            $raw   = (string) $raw;
             $clean = $helper->cleanAddresses($raw);
             if (count($clean) !== count(array_filter(preg_split('/[,;\s]+/', $raw), 'strlen'))) {
                 $this->_getSession()->addError($this->__('One of the addresses is not a valid email address. Nothing was saved.'));

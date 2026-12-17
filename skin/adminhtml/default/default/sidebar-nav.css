@@ -5342,98 +5342,6 @@ body.adminhtml-workflowguides-index .wfg-guide-path {
     color: var(--t4, #94a3b8);
     margin: 0 0 22px;
 }
-body.adminhtml-workflowguides-index .wfg-steps-label {
-    font: 700 11px/1.4 'Inter', sans-serif;
-    color: var(--t5, #64748b);
-    text-transform: uppercase;
-    letter-spacing: 1.2px;
-    margin: 0 0 10px;
-}
-body.adminhtml-workflowguides-index .wfg-steps {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-body.adminhtml-workflowguides-index .wfg-step {
-    display: flex;
-    gap: 14px;
-    background: var(--d3, #161e2c);
-    border: 1px solid var(--b1, #1f2937);
-    border-left: 3px solid var(--b2, #334155);
-    border-radius: 10px;
-    padding: 14px 16px;
-}
-body.adminhtml-workflowguides-index .wfg-step-action {
-    border-left-color: var(--blue2, #67e8f9);
-}
-body.adminhtml-workflowguides-index .wfg-step-logic {
-    border-left-color: var(--violet, #b07cff);
-}
-body.adminhtml-workflowguides-index .wfg-step-num {
-    flex: 0 0 26px;
-    height: 26px;
-    border-radius: 6px;
-    border: 1px solid var(--b2, #334155);
-    color: var(--t4, #94a3b8);
-    font: 700 13px/26px 'Inter', sans-serif;
-    text-align: center;
-}
-body.adminhtml-workflowguides-index .wfg-step-body {
-    flex: 1;
-    min-width: 0;
-}
-body.adminhtml-workflowguides-index .wfg-step-title-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 5px;
-}
-body.adminhtml-workflowguides-index .wfg-step-emoji {
-    font-size: 15px;
-    line-height: 1;
-    display: inline-flex;
-    align-items: center;
-}
-body.adminhtml-workflowguides-index .wfg-step-action .wfg-step-emoji {
-    color: var(--blue2, #67e8f9);
-}
-body.adminhtml-workflowguides-index .wfg-step-logic .wfg-step-emoji {
-    color: var(--violet, #b07cff);
-}
-body.adminhtml-workflowguides-index .wfg-step-title {
-    font: 600 14.5px/1.4 'Inter', sans-serif;
-    color: var(--t1, #f1f5f9);
-}
-body.adminhtml-workflowguides-index .wfg-step-desc {
-    font-size: 13.5px;
-    line-height: 1.55;
-    color: var(--t3, #b6c2d9);
-    margin: 0;
-}
-body.adminhtml-workflowguides-index .wfg-badge {
-    font: 700 10.5px/1 'Inter', sans-serif;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    padding: 3px 9px;
-    border-radius: 999px;
-    border: 1px solid currentColor;
-    flex-shrink: 0;
-}
-body.adminhtml-workflowguides-index .wfg-badge-action {
-    color: var(--blue2, #67e8f9);
-}
-body.adminhtml-workflowguides-index .wfg-badge-logic {
-    color: var(--violet, #b07cff);
-}
-
-/* Light-mode override: in light mode --d3 resolves to #ffffff (pure white
-   for cards), which made the step containers blend into the page surface.
-   Give them a light slate-gray so each step reads as a distinct card. */
-:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-step {
-    background: var(--d4) !important;
-    border-color: #000000 !important;
-}
-
 /* Workflow Guides sidebar-nav category label — non-clickable group header
    inside the "Workflow Guides" .tools-group-items dropdown (e.g. "Lesson
    Delivery", "Certificates"), same treatment as a tools-sub-item but inert. */
@@ -5788,7 +5696,43 @@ body.adminhtml-workflowguides-index .wfg-mail-field input {
 @keyframes wfgStatusPulse { 50% { opacity: .55; } }
 @keyframes wfgStatusPing { 75%, 100% { transform: scale(2.4); opacity: 0; } }
 
-/* Flow chart */
+/* Flow chart — drawn like the ai-lms-tms Direct Application chart (DirectApplicationFlowChart):
+   one column of steps; a decision is a diamond whose "No" branch runs right to a numbered
+   escalation card (E1..En); a decision with a side path shows its "Yes" card instead.
+   Three-column grid: [step column | arrow | escalation column]. */
+body.adminhtml-workflowguides-index .wfg-updated {
+    display: inline-block;
+    margin: -14px 0 16px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font: 600 11.5px/1.6 'Inter', sans-serif;
+    color: var(--blue, #60a5fa);
+    background: color-mix(in srgb, var(--blue, #60a5fa) 14%, transparent);
+}
+body.adminhtml-workflowguides-index .wfg-toolbar .wfg-tabs {
+    margin: 0;
+}
+body.adminhtml-workflowguides-index .wfg-flow-ctrls {
+    display: inline-flex;
+    gap: 8px;
+}
+body.adminhtml-workflowguides-index .wfg-flow-ctrls[hidden] {
+    display: none;
+}
+body.adminhtml-workflowguides-index .wfg-toolbar-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: auto;
+}
+body.adminhtml-workflowguides-index .wfg-stopped {
+    margin: 0 0 12px;
+    padding: 6px 12px;
+    border: 1px solid var(--red, #ef4444);
+    border-radius: 8px;
+    font-size: 12px;
+    color: var(--red, #ef4444);
+}
 body.adminhtml-workflowguides-index .wfg-flow-bar {
     display: flex;
     flex-wrap: wrap;
@@ -5820,8 +5764,9 @@ body.adminhtml-workflowguides-index .wfg-chip-decision {
     color: var(--yellow, #fbbf24) !important;
     background: color-mix(in srgb, var(--yellow, #fbbf24) 14%, transparent) !important;
 }
+body.adminhtml-workflowguides-index .wfg-chip-step,
 body.adminhtml-workflowguides-index .wfg-chip-this-system,
-body.adminhtml-workflowguides-index .wfg-chip-website {
+body.adminhtml-workflowguides-index .wfg-chip-staff {
     color: var(--blue, #60a5fa) !important;
     background: color-mix(in srgb, var(--blue, #60a5fa) 14%, transparent) !important;
 }
@@ -5829,7 +5774,8 @@ body.adminhtml-workflowguides-index .wfg-chip-tms {
     color: var(--violet, #c084fc) !important;
     background: color-mix(in srgb, var(--violet, #c084fc) 14%, transparent) !important;
 }
-body.adminhtml-workflowguides-index .wfg-chip-google {
+body.adminhtml-workflowguides-index .wfg-chip-google,
+body.adminhtml-workflowguides-index .wfg-chip-admin-calendar {
     color: var(--green, #10b981) !important;
     background: color-mix(in srgb, var(--green, #10b981) 14%, transparent) !important;
 }
@@ -5837,116 +5783,149 @@ body.adminhtml-workflowguides-index .wfg-chip-trainer {
     color: var(--cyan, #22d3ee) !important;
     background: color-mix(in srgb, var(--cyan, #22d3ee) 14%, transparent) !important;
 }
-body.adminhtml-workflowguides-index .wfg-chip-staff {
+body.adminhtml-workflowguides-index .wfg-chip-escalate {
     color: var(--red, #ef4444) !important;
     background: color-mix(in srgb, var(--red, #ef4444) 13%, transparent) !important;
 }
-body.adminhtml-workflowguides-index .wfg-flow-chart {
-    --wfg-gap: 28px;
+body.adminhtml-workflowguides-index .wfg-flow {
     padding: 22px;
     background: var(--d3, #161e2c);
     border: 1px solid var(--b1, #1f2937);
     border-radius: 14px;
     overflow-x: auto;
 }
-body.adminhtml-workflowguides-index .wfg-flow-lead {
-    display: flex;
-    flex-direction: column;
+body.adminhtml-workflowguides-index .wfg-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 48px minmax(0, 1fr);
+    gap: 12px;
     align-items: center;
+    min-width: 760px;
 }
-body.adminhtml-workflowguides-index .wfg-flow-lead .wfg-node {
-    max-width: 460px;
+body.adminhtml-workflowguides-index .wfg-row-head {
+    margin: 0 0 14px;
 }
-/* A step box. The §18 button baseline is reset here: this is a box, not a button. */
-body.adminhtml-workflowguides-index .wfg-flow .wfg-node {
-    display: block !important;
-    width: 100% !important;
-    min-height: 0 !important;
-    height: auto !important;
-    padding: 11px 15px !important;
-    text-align: left !important;
-    white-space: normal !important;
-    background: var(--d2, #111827) !important;
-    background-image: none !important;
-    border: 2px solid var(--b2, #334155) !important;
-    border-radius: 12px !important;
-    box-shadow: none;
-    color: var(--t1, #f1f5f9) !important;
-    font: inherit !important;
-    text-shadow: none !important;
+body.adminhtml-workflowguides-index .wfg-col-head {
+    margin: 0;
+    font: 700 11px/1.4 'Inter', sans-serif;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    color: var(--t4, #94a3b8);
+}
+body.adminhtml-workflowguides-index .wfg-col-head-esc {
+    grid-column: 3;
+    color: var(--red, #ef4444);
+}
+/* The clickable step cell (a div role="button"). */
+body.adminhtml-workflowguides-index .wfg-main {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    align-self: stretch;
+    min-width: 0;
     cursor: pointer;
+}
+body.adminhtml-workflowguides-index .wfg-main:focus-visible {
+    outline: 2px solid var(--ring, #60a5fa);
+    outline-offset: 2px;
+}
+body.adminhtml-workflowguides-index .wfg-node {
+    display: block;
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 448px;
+    padding: 11px 15px;
+    background: var(--d2, #111827);
+    border: 2px solid var(--b2, #334155);
+    border-radius: 12px;
+    color: var(--t1, #f1f5f9);
     transition: border-color .4s ease, box-shadow .4s ease;
 }
-body.adminhtml-workflowguides-index .wfg-flow .wfg-node-start,
-body.adminhtml-workflowguides-index .wfg-flow .wfg-node-end {
-    border-radius: 24px !important;
+body.adminhtml-workflowguides-index .wfg-node-start,
+body.adminhtml-workflowguides-index .wfg-node-end {
+    border-radius: 24px;
 }
-body.adminhtml-workflowguides-index .wfg-flow .wfg-node-timer {
-    border-style: dashed !important;
+body.adminhtml-workflowguides-index .wfg-node-end {
+    background: color-mix(in srgb, var(--green, #10b981) 10%, var(--d2, #111827));
 }
-body.adminhtml-workflowguides-index .wfg-flow .wfg-node.is-done {
-    border-color: var(--green, #10b981) !important;
+body.adminhtml-workflowguides-index .wfg-node-timer {
+    border-style: dashed;
+    border-radius: 18px;
 }
-body.adminhtml-workflowguides-index .wfg-flow .wfg-node.is-active {
-    border-color: var(--blue, #60a5fa) !important;
-    animation: wfgPulse 1.6s ease-in-out infinite;
+body.adminhtml-workflowguides-index .wfg-row.is-done .wfg-node {
+    border-color: var(--green, #10b981);
+}
+body.adminhtml-workflowguides-index .wfg-row.is-active .wfg-node {
+    border-color: var(--blue, #60a5fa);
+    animation: wfgPulse 1.2s ease-in-out infinite;
 }
 body.adminhtml-workflowguides-index .wfg-node-head {
-    display: flex !important;
+    display: flex;
     align-items: flex-start;
     justify-content: space-between;
     gap: 8px;
 }
 body.adminhtml-workflowguides-index .wfg-node-title {
-    font: 700 13.5px/1.35 'Inter', sans-serif !important;
-    color: var(--t1, #f1f5f9) !important;
+    font: 700 13.5px/1.35 'Inter', sans-serif;
+    color: var(--t1, #f1f5f9);
 }
-body.adminhtml-workflowguides-index .wfg-node.is-done .wfg-node-kind {
-    display: none !important;
+/* A finished step gets a green tick that pops in as the flow passes it. */
+body.adminhtml-workflowguides-index .wfg-row.is-done .wfg-node-kind {
+    display: none;
 }
-body.adminhtml-workflowguides-index .wfg-node.is-done .wfg-node-title::before {
+body.adminhtml-workflowguides-index .wfg-row.is-done .wfg-node-title::before,
+body.adminhtml-workflowguides-index .wfg-row.is-done .wfg-diamond-text::before {
     content: "\2713\00a0";
-    color: var(--green, #10b981) !important;
+    display: inline-block;
+    color: var(--green, #10b981);
+    animation: wfgTickPop .45s ease-out both;
 }
 body.adminhtml-workflowguides-index .wfg-node-lines {
-    display: block !important;
-    margin-top: 4px;
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
 }
-body.adminhtml-workflowguides-index .wfg-node-line {
-    display: block !important;
-    font-size: 12px !important;
+body.adminhtml-workflowguides-index .wfg-node-lines li {
+    margin: 0;
+    font-size: 12px;
     line-height: 1.45;
-    color: var(--t3, #b6c2d9) !important;
+    color: var(--t3, #b6c2d9);
 }
-/* Connector: a 2px line; lit = dashed and moving, with a dot travelling down it. */
+/* Connector between two rows: a 2px line; lit = dashed and moving, with a dot travelling down it. */
+body.adminhtml-workflowguides-index .wfg-row-link {
+    align-items: stretch;
+}
 body.adminhtml-workflowguides-index .wfg-connector {
     position: relative;
     width: 2px;
-    height: 30px;
+    height: 36px;
     margin: 0 auto;
 }
 body.adminhtml-workflowguides-index .wfg-connector-line,
-body.adminhtml-workflowguides-index .wfg-fork span {
+body.adminhtml-workflowguides-index .wfg-spine {
+    position: absolute;
+    border-radius: 2px;
     background: var(--b3, #475569);
 }
 body.adminhtml-workflowguides-index .wfg-connector-line {
-    position: absolute;
     inset: 0;
-    border-radius: 2px;
+}
+/* A decision row is as tall as its escalation card: the spine runs the full row behind the diamond. */
+body.adminhtml-workflowguides-index .wfg-spine {
+    top: -1px;
+    bottom: -1px;
+    left: 50%;
+    width: 2px;
+    margin-left: -1px;
 }
 body.adminhtml-workflowguides-index .wfg-connector.is-done .wfg-connector-line,
 body.adminhtml-workflowguides-index .wfg-connector.is-active .wfg-connector-line,
-body.adminhtml-workflowguides-index .wfg-fork.is-done .wfg-fork-stem,
-body.adminhtml-workflowguides-index .wfg-fork.is-active .wfg-fork-stem,
-body.adminhtml-workflowguides-index .wfg-fork.is-done .wfg-fork-drop,
-body.adminhtml-workflowguides-index .wfg-fork.is-active .wfg-fork-drop {
+body.adminhtml-workflowguides-index .wfg-row.is-done .wfg-spine,
+body.adminhtml-workflowguides-index .wfg-row.is-active .wfg-spine {
     background: repeating-linear-gradient(to bottom, var(--blue, #60a5fa) 0 6px, transparent 6px 10px);
     background-size: 100% 20px;
     animation: wfgDash .6s linear infinite;
-}
-body.adminhtml-workflowguides-index .wfg-fork.is-done .wfg-fork-bar,
-body.adminhtml-workflowguides-index .wfg-fork.is-active .wfg-fork-bar {
-    background: var(--blue, #60a5fa);
 }
 body.adminhtml-workflowguides-index .wfg-connector-dot {
     display: none;
@@ -5964,147 +5943,239 @@ body.adminhtml-workflowguides-index .wfg-connector.is-active .wfg-connector-dot 
     display: block;
     animation: wfgPacket 1.7s ease-in-out infinite;
 }
+body.adminhtml-workflowguides-index .wfg-connector-label {
+    position: absolute;
+    top: 8px;
+    left: 9px;
+    font: 700 10px/1 'Inter', sans-serif;
+    text-transform: uppercase;
+    color: var(--green, #10b981);
+}
 /* Decision diamond: an outer diamond is the border, the inner one the fill. */
-body.adminhtml-workflowguides-index .wfg-flow .wfg-diamond {
-    display: flex !important;
-    width: 240px !important;
-    height: 120px !important;
-    min-height: 0 !important;
-    padding: 3px 6px !important;
-    border: 0 !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
-    background: var(--b3, #475569) !important;
-    background-image: none !important;
+body.adminhtml-workflowguides-index .wfg-diamond {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    width: 240px;
+    height: 120px;
+    padding: 3px 6px;
+    background: var(--b3, #475569);
     clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
-    cursor: pointer;
-    transition: background .4s ease;
+    transition: transform .4s ease, background .4s ease;
 }
-body.adminhtml-workflowguides-index .wfg-flow .wfg-diamond.is-done,
-body.adminhtml-workflowguides-index .wfg-flow .wfg-diamond.is-active {
-    background: var(--yellow, #fbbf24) !important;
+body.adminhtml-workflowguides-index .wfg-row.is-done .wfg-diamond,
+body.adminhtml-workflowguides-index .wfg-row.is-active .wfg-diamond {
+    background: var(--yellow, #fbbf24);
 }
-body.adminhtml-workflowguides-index .wfg-flow .wfg-diamond.is-active {
+body.adminhtml-workflowguides-index .wfg-row.is-active .wfg-diamond {
+    transform: scale(1.08);
     animation: wfgBlink 1.2s ease-in-out infinite;
 }
 body.adminhtml-workflowguides-index .wfg-diamond-inner {
     flex: 1;
-    align-self: stretch;
-    width: 100%;
-    height: 100%;
-    box-sizing: border-box;
-    display: flex !important;
+    display: flex;
     align-items: center;
     justify-content: center;
     clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
-    background: var(--d2, #111827) !important;
+    background: color-mix(in srgb, var(--yellow, #fbbf24) 10%, var(--d2, #111827));
 }
 body.adminhtml-workflowguides-index .wfg-diamond-text {
-    max-width: 130px;
+    max-width: 140px;
     text-align: center;
-    white-space: normal;
-    font: 700 13px/1.2 'Inter', sans-serif !important;
-    color: var(--yellow, #fbbf24) !important;
+    font: 700 13px/1.2 'Inter', sans-serif;
+    color: var(--yellow, #fbbf24);
 }
-/* Fork: stem down from the diamond, a bar across, a drop onto the centre of each lane. */
-body.adminhtml-workflowguides-index .wfg-fork {
-    position: relative;
-    height: 36px;
-}
-body.adminhtml-workflowguides-index .wfg-fork span {
+/* Branch: from the node's right edge (the diamond's right corner) to the escalation card. */
+body.adminhtml-workflowguides-index .wfg-branch-stem {
     position: absolute;
-}
-body.adminhtml-workflowguides-index .wfg-fork-stem {
-    top: 0;
-    left: 50%;
-    width: 2px;
-    height: 18px;
-    margin-left: -1px;
-}
-body.adminhtml-workflowguides-index .wfg-fork-bar {
-    top: 17px;
+    top: 50%;
     height: 2px;
-    left: calc((100% - var(--wfg-gap)) / 4);
-    right: calc((100% - var(--wfg-gap)) / 4);
+    margin-top: -1px;
+    left: calc(50% + min(50%, 224px));
+    right: -12px;
+    background: var(--red, #ef4444);
 }
-body.adminhtml-workflowguides-index .wfg-fork-drop {
-    top: 17px;
-    bottom: 0;
-    width: 2px;
+body.adminhtml-workflowguides-index .wfg-branch-stem-diamond {
+    left: calc(50% + 120px);
 }
-body.adminhtml-workflowguides-index .wfg-fork-drop-l {
-    left: calc((100% - var(--wfg-gap)) / 4 - 1px);
+body.adminhtml-workflowguides-index .wfg-branch-label {
+    position: absolute;
+    top: calc(50% - 18px);
+    left: calc(50% + 128px);
+    font: 700 10px/1 'Inter', sans-serif;
+    text-transform: uppercase;
+    color: var(--red, #ef4444);
 }
-body.adminhtml-workflowguides-index .wfg-fork-drop-r {
-    right: calc((100% - var(--wfg-gap)) / 4 - 1px);
+body.adminhtml-workflowguides-index .wfg-branch-label-side {
+    color: var(--green, #10b981);
 }
-body.adminhtml-workflowguides-index .wfg-lanes {
-    display: grid;
-    gap: var(--wfg-gap);
-    align-items: start;
-}
-body.adminhtml-workflowguides-index .wfg-lanes-2 {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    min-width: 640px;
-}
-body.adminhtml-workflowguides-index .wfg-lanes-1 {
-    max-width: 520px;
-    margin: 0 auto;
-}
-body.adminhtml-workflowguides-index .wfg-lane {
-    padding: 12px;
-    border: 2px solid var(--b2, #334155);
-    border-radius: 16px;
-    transition: border-color .4s ease;
-}
-body.adminhtml-workflowguides-index .wfg-lane.is-on {
-    border-color: var(--blue, #60a5fa);
-}
-body.adminhtml-workflowguides-index .wfg-lane-head {
+body.adminhtml-workflowguides-index .wfg-branch-arrow {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    margin: 0 0 10px;
+    color: var(--red, #ef4444);
 }
-body.adminhtml-workflowguides-index .wfg-lane-title {
-    font: 700 13.5px/1.3 'Inter', sans-serif;
+body.adminhtml-workflowguides-index .wfg-branch-arrow span {
+    flex: 1;
+    height: 2px;
+    background: var(--red, #ef4444);
+}
+body.adminhtml-workflowguides-index .wfg-branch-arrow b {
+    font-size: 11px;
+    line-height: 1;
+}
+body.adminhtml-workflowguides-index .wfg-branch-side,
+body.adminhtml-workflowguides-index .wfg-branch-arrow.wfg-branch-side span {
+    background: var(--b3, #475569);
+}
+body.adminhtml-workflowguides-index .wfg-branch-arrow.wfg-branch-side {
+    background: transparent;
+    color: var(--t4, #94a3b8);
+}
+body.adminhtml-workflowguides-index .wfg-row.is-active .wfg-branch-stem,
+body.adminhtml-workflowguides-index .wfg-row.is-active .wfg-branch-arrow span {
+    background: repeating-linear-gradient(to right, var(--red, #ef4444) 0 6px, transparent 6px 10px);
+    background-size: 20px 100%;
+    animation: wfgDashX .6s linear infinite;
+}
+body.adminhtml-workflowguides-index .wfg-row.is-active .wfg-branch-side,
+body.adminhtml-workflowguides-index .wfg-row.is-active .wfg-branch-arrow.wfg-branch-side span {
+    background: repeating-linear-gradient(to right, var(--t4, #94a3b8) 0 6px, transparent 6px 10px);
+    background-size: 20px 100%;
+}
+body.adminhtml-workflowguides-index .wfg-row.is-active .wfg-branch-arrow.wfg-branch-side {
+    background: transparent;
+}
+/* Escalation card (No branch) and side card (Yes branch). */
+body.adminhtml-workflowguides-index .wfg-esc,
+body.adminhtml-workflowguides-index .wfg-side {
+    padding: 9px 12px;
+    border-radius: 12px;
+    transition: box-shadow .4s ease;
+}
+body.adminhtml-workflowguides-index .wfg-esc {
+    border-left: 4px solid var(--red, #ef4444);
+    background: color-mix(in srgb, var(--red, #ef4444) 9%, transparent);
+}
+body.adminhtml-workflowguides-index .wfg-side {
+    border: 1px solid var(--b2, #334155);
+    background: var(--d4, #1e293b);
+}
+body.adminhtml-workflowguides-index .wfg-row.is-active .wfg-esc,
+body.adminhtml-workflowguides-index .wfg-row.is-active .wfg-side {
+    animation: wfgAlert 1.2s ease-in-out infinite;
+}
+body.adminhtml-workflowguides-index .wfg-esc p,
+body.adminhtml-workflowguides-index .wfg-side p {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.45;
+}
+body.adminhtml-workflowguides-index .wfg-esc-title {
+    margin-top: 2px !important;
+    font-weight: 700;
+    color: var(--red, #ef4444);
+}
+body.adminhtml-workflowguides-index .wfg-side-title,
+body.adminhtml-workflowguides-index .wfg-esc-auto-title {
+    font-weight: 700;
     color: var(--t1, #f1f5f9);
 }
-body.adminhtml-workflowguides-index .wfg-lane.is-on .wfg-lane-title {
-    color: var(--blue, #60a5fa);
+body.adminhtml-workflowguides-index .wfg-side .wfg-esc-title {
+    margin-top: 6px !important;
 }
-body.adminhtml-workflowguides-index .wfg-lane-answer {
-    margin-right: 8px;
-    padding: 2px 8px;
-    border-radius: 999px;
-    font-size: 10.5px;
-    text-transform: uppercase;
-    letter-spacing: .6px;
-    color: var(--yellow, #fbbf24);
-    background: color-mix(in srgb, var(--yellow, #fbbf24) 14%, transparent);
+body.adminhtml-workflowguides-index .wfg-esc-no {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font: 700 11px/1.4 'Inter', sans-serif;
+    color: #fff;
+    background: var(--red, #ef4444);
 }
-body.adminhtml-workflowguides-index .wfg-lane-hint {
-    font-size: 11px;
+body.adminhtml-workflowguides-index .wfg-esc-action {
+    margin-top: 2px !important;
+    color: var(--t3, #b6c2d9);
+}
+body.adminhtml-workflowguides-index .wfg-esc-told {
+    margin-top: 4px !important;
+    font-size: 11px !important;
+    font-weight: 600;
+    color: var(--red, #ef4444);
+}
+body.adminhtml-workflowguides-index .wfg-esc-auto {
+    margin: 0 0 8px;
+    padding: 7px 10px;
+    border: 1px solid var(--b2, #334155);
+    border-radius: 8px;
+    background: var(--d2, #111827);
+}
+body.adminhtml-workflowguides-index .wfg-esc-auto-then {
+    margin-top: 4px !important;
+    font-size: 11px !important;
+    font-weight: 600;
+    color: var(--t4, #94a3b8);
+}
+/* Email Alerts tab */
+body.adminhtml-workflowguides-index .wfg-esc-panel {
+    margin: 0 0 18px;
+    padding: 12px 16px;
+    border-left: 4px solid var(--red, #ef4444);
+    border-radius: 10px;
+    background: var(--d3, #161e2c);
+}
+body.adminhtml-workflowguides-index .wfg-esc-panel-title {
+    margin: 0 0 4px;
+    font: 700 13px/1.4 'Inter', sans-serif;
+    color: var(--t1, #f1f5f9);
+}
+body.adminhtml-workflowguides-index .wfg-esc-panel-hint {
+    margin: 0 0 10px;
+    font-size: 12px;
     color: var(--t4, #94a3b8);
 }
 @keyframes wfgDash { to { background-position: 0 20px; } }
+@keyframes wfgDashX { to { background-position: 20px 0; } }
 @keyframes wfgPacket { 0% { top: 0; opacity: 0; } 15% { opacity: 1; } 100% { top: calc(100% - 10px); opacity: .2; } }
 @keyframes wfgPulse {
-    0%, 100% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--blue, #60a5fa) 22%, transparent); }
-    50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--blue, #60a5fa) 8%, transparent); }
+    0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--blue, #60a5fa) 45%, transparent); }
+    50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--blue, #60a5fa) 0%, transparent); }
+}
+@keyframes wfgAlert {
+    0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--red, #ef4444) 40%, transparent); }
+    50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--red, #ef4444) 0%, transparent); }
 }
 @keyframes wfgBlink { 50% { background: var(--blue, #60a5fa); } }
-@media (max-width: 760px) {
-    body.adminhtml-workflowguides-index .wfg-lanes-2 { grid-template-columns: minmax(0, 1fr); min-width: 0; }
-    body.adminhtml-workflowguides-index .wfg-fork-bar,
-    body.adminhtml-workflowguides-index .wfg-fork-drop { display: none; }
-    body.adminhtml-workflowguides-index .wfg-fork-stem { height: 100%; }
+@keyframes wfgTickPop { 0% { transform: scale(0); opacity: 0; } 60% { transform: scale(1.45); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+@media (max-width: 900px) {
+    body.adminhtml-workflowguides-index .wfg-row { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+    body.adminhtml-workflowguides-index .wfg-row > span:empty,
+    body.adminhtml-workflowguides-index .wfg-branch-arrow,
+    body.adminhtml-workflowguides-index .wfg-branch-stem,
+    body.adminhtml-workflowguides-index .wfg-branch-label,
+    body.adminhtml-workflowguides-index .wfg-col-head-esc { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-    body.adminhtml-workflowguides-index .wfg-flow * { animation: none !important; }
+    body.adminhtml-workflowguides-index .wfg-flow *,
+    body.adminhtml-workflowguides-index .wfg-flow *::before { animation: none !important; }
 }
+/* Light mode: a 13-16% tint of the text colour darkens a chip below AA; 7% keeps it readable. */
+:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-chip,
+:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-updated,
+:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-status-chip,
+:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-mail-kind,
+:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-mail-addr {
+    background: color-mix(in srgb, currentColor 7%, transparent) !important;
+}
+:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-chip-step,
+:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-chip-this-system,
+:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-chip-staff,
+:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-updated,
+:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-mail-kind-email,
+:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-mail-addr { color: var(--blue2, #1d4ed8) !important; }
+:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-status-active .wfg-status-chip { color: var(--green2, #065f46); }
+:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-status-stopped .wfg-status-chip,
+:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-chip-escalate,
+:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-mail-kind-alert { color: var(--red2, #991b1b) !important; }
 
 /* ============================================================
    === 25. Global page-title + grid consistency (clean/minimalist)

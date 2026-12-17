@@ -304,6 +304,29 @@
             <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/proforma/index') ?>" class="tools-sub-item<?php echo ($_ctrl === 'proforma') ? ' active' : '' ?>"><span>Pro Forma Invoice</span></a>
         </div>
     </div>
+    <?php // Agentic Workflows sits right after Sales (user request 2026-12-17). ?>
+    <?php
+        $wfgCategoriesAdmin = Mage::helper('mmd_workflowguides')->getGuidesForRole('admin');
+        $wfgActiveAdmin = _wfgActiveGuide($wfgCategoriesAdmin, ($_ctrl === 'workflowguides') ? (string) $_req->getParam('guide') : '');
+    ?>
+    <?php if (!empty($wfgCategoriesAdmin)): ?>
+    <div class="tools-group<?php echo _so(array('workflowguides')) ?>">
+        <div class="tools-group-toggle<?php echo ($_ctrl === 'workflowguides') ? ' active' : '' ?>" onclick="toggleToolGroup(this)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/></svg>
+            <span>Agentic Workflows</span>
+            <svg class="tools-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+        <div class="tools-group-items">
+            <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index') ?>" class="tools-sub-item<?php echo ($_ctrl === 'workflowguides' && !$_req->getParam('guide') && !$_req->getParam('category')) ? ' active' : '' ?>"><span>All Workflows</span></a>
+            <?php foreach ($wfgCategoriesAdmin as $wfgCat): ?>
+                <a class="wfg-nav-category-label" href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('category' => $wfgCat['id'])) ?>"><?php echo $this->escapeHtml($wfgCat['label']) ?></a>
+                <?php foreach ($wfgCat['guides'] as $wfgGuide): ?>
+                    <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('guide' => $wfgGuide['id'])) ?>" class="tools-sub-item<?php echo ($wfgActiveAdmin === $wfgGuide['id']) ? ' active' : '' ?>"><span><?php echo $this->escapeHtml($wfgGuide['title']) ?></span></a>
+                <?php endforeach; ?>
+            <?php endforeach; ?>
+        </div>
+    </div>
+    <?php endif; ?>
     <?php
         // Manage Learners / Manage Trainers — section views of the Users page
         // (management.phtml renders each ?role= as its own server-filtered
@@ -384,28 +407,6 @@
             <a href="<?php echo Mage::helper('adminhtml')->getUrl('mmd/customoptions_options/distribution') ?>" class="tools-sub-item<?php echo $_csDist ? ' active' : '' ?>"><span>Schedule Distribution</span></a>
         </div>
     </div>
-    <?php
-        $wfgCategoriesAdmin = Mage::helper('mmd_workflowguides')->getGuidesForRole('admin');
-        $wfgActiveAdmin = _wfgActiveGuide($wfgCategoriesAdmin, ($_ctrl === 'workflowguides') ? (string) $_req->getParam('guide') : '');
-    ?>
-    <?php if (!empty($wfgCategoriesAdmin)): ?>
-    <div class="tools-group<?php echo _so(array('workflowguides')) ?>">
-        <div class="tools-group-toggle<?php echo ($_ctrl === 'workflowguides') ? ' active' : '' ?>" onclick="toggleToolGroup(this)">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/></svg>
-            <span>Agentic Workflows</span>
-            <svg class="tools-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
-        </div>
-        <div class="tools-group-items">
-            <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index') ?>" class="tools-sub-item<?php echo ($_ctrl === 'workflowguides' && !$_req->getParam('guide') && !$_req->getParam('category')) ? ' active' : '' ?>"><span>All Workflows</span></a>
-            <?php foreach ($wfgCategoriesAdmin as $wfgCat): ?>
-                <a class="wfg-nav-category-label" href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('category' => $wfgCat['id'])) ?>"><?php echo $this->escapeHtml($wfgCat['label']) ?></a>
-                <?php foreach ($wfgCat['guides'] as $wfgGuide): ?>
-                    <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('guide' => $wfgGuide['id'])) ?>" class="tools-sub-item<?php echo ($wfgActiveAdmin === $wfgGuide['id']) ? ' active' : '' ?>"><span><?php echo $this->escapeHtml($wfgGuide['title']) ?></span></a>
-                <?php endforeach; ?>
-            <?php endforeach; ?>
-        </div>
-    </div>
-    <?php endif; ?>
 </div>
 
 <!-- Marketing sidebar -->

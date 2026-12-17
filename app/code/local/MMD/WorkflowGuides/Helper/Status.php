@@ -23,6 +23,33 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
     const ALERT_TEMPLATE  = 'Agentic Workflow Stopped Alert';
     const ORDER_COPY_PATH = 'sales_email/order/copy_to';
 
+    /** The email lists an Agentic Workflow page can edit: form field => config path. */
+    public static function recipientFields()
+    {
+        return array(
+            'order_copy'   => self::ORDER_COPY_PATH,
+            'alert_to'     => self::ALERT_TO_PATH,
+            'alert_cc'     => self::ALERT_CC_PATH,
+            'lms_alert_to' => self::LMS_ALERT_TO_PATH,
+            'lms_alert_cc' => self::LMS_ALERT_CC_PATH,
+            'invite_cc'    => self::INVITE_CC_PATH,
+        );
+    }
+
+    public function recipientLabel($field)
+    {
+        switch ($field) {
+            case 'order_copy':
+                return $this->__('Order confirmation: copy list (%s)', Mage::getStoreConfig('sales_email/order/copy_method') === 'copy' ? $this->__('separate copy') : $this->__('Bcc'));
+            case 'alert_to':     return $this->__('Workflow stopped alert: To');
+            case 'alert_cc':     return $this->__('Workflow stopped alert: Cc');
+            case 'lms_alert_to': return $this->__('Order did not reach the TMS: To');
+            case 'lms_alert_cc': return $this->__('Order did not reach the TMS: Cc');
+            case 'invite_cc':    return $this->__('Trainer invitation: Cc');
+        }
+        return $field;
+    }
+
     public function isSg()
     {
         return Mage::helper('mmd_mobileapi')->countryCode() === 'SG';
@@ -41,10 +68,35 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
 
     public function forGuide($guideId)
     {
-        if ($guideId === 'registration') {
-            return $this->registration();
+        switch ($guideId) {
+            case 'registration':
+                return $this->registration();
+            case 'assign-trainer':
+                return $this->_scheduled('mmd_rolemanager_trainer_invitation', $this->__('Trainer invitations (Monday and Thursday 10:00)'),
+                    $this->autoInviteOn() ? '' : $this->__('Automated Invitations is off: invitations go out only when staff click Send Invitation.'));
+            case 'feedback':
+                return $this->_scheduled('mmd_feedbackform_digest', $this->__('Reviews and Class Evaluation (daily 18:30)'), '');
+            case 'certificate':
+                return $this->_scheduled('mmd_certificate_auto_send', $this->__('Certificate auto-send (daily 18:30)'),
+                    Mage::getStoreConfigFlag('mmd/certificate/auto_enabled') ? '' : $this->__('Auto-send is off: staff send certificates from the class\'s Certificate page.'));
         }
         return $this->_make('active', 'manual', $this->__('This workflow runs when staff act. It has no scheduled job.'), null);
+    }
+
+    /**
+     * A workflow run by one job that is not every minute: Inactive when its switch is off ($offDetail),
+     * Stopped when its last run failed, else Active. (No staleness check: these jobs run days apart.)
+     */
+    protected function _scheduled($code, $name, $offDetail)
+    {
+        $job = $this->_job($code);
+        if ($offDetail !== '') {
+            return $this->_make('inactive', 'off', $offDetail, $job['last_success']);
+        }
+        if ($job['failed']) {
+            return $this->_make('stopped', 'job_failed:' . $code, $this->__('The job "%s" failed on its last run%s', $name, $job['message'] !== '' ? ': ' . $job['message'] : '.'), $job['last_success']);
+        }
+        return $this->_make('active', 'ok', $this->__('Running. Job: %s.', $name), $job['last_success']);
     }
 
     /** Admin → Registration: the jobs that turn a website order into a class. */
