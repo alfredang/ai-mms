@@ -81,6 +81,31 @@
 		</layout>
     </adminhtml>   
     <global>
+        <!-- A funded (TGS-) order goes to the LMS-TMS with all its details the moment it is
+             placed or cancelled; no cron (user rule 2026-12-17). Singapore only, off unless
+             mmd/lms_order_trigger/enabled = 1. The observer only notes the order: the call runs
+             after the buyer's page has been sent and never fails checkout. A TMS that does not
+             confirm the order is emailed to staff. See Model/LmsOrderPush.php. -->
+        <events>
+            <sales_order_place_after>
+                <observers>
+                    <mmd_courses_lms_order_push>
+                        <type>singleton</type>
+                        <class>courses/lmsOrderPush</class>
+                        <method>onOrderPlaced</method>
+                    </mmd_courses_lms_order_push>
+                </observers>
+            </sales_order_place_after>
+            <order_cancel_after>
+                <observers>
+                    <mmd_courses_lms_order_push_cancel>
+                        <type>singleton</type>
+                        <class>courses/lmsOrderPush</class>
+                        <method>onOrderCancelled</method>
+                    </mmd_courses_lms_order_push_cancel>
+                </observers>
+            </order_cancel_after>
+        </events>
         <models>
             <courses>
                 <class>MMD_Courses_Model</class>
@@ -143,14 +168,6 @@
                 <schedule><cron_expr>*/5 * * * *</cron_expr></schedule>
                 <run><model>courses/tmsRegistrationFeed::refreshCalendarBookingIndex</model></run>
             </mmd_courses_calendar_booking_date_index>
-            <!-- Every minute, Singapore only, off unless mmd/lms_order_trigger/enabled = 1:
-                 a new order for a funded (TGS-) course tells the LMS-TMS to read the
-                 registration feed now (Order Enrolment flow). Backend only; checkout
-                 never calls the LMS. See Model/Cron/LmsOrderTrigger.php. -->
-            <mmd_courses_lms_order_trigger>
-                <schedule><cron_expr>* * * * *</cron_expr></schedule>
-                <run><model>courses/cron_lmsOrderTrigger::run</model></run>
-            </mmd_courses_lms_order_trigger>
             <mmd_courses_funding_expiry>
                 <schedule><cron_expr>0 11 * * *</cron_expr></schedule>
                 <run><model>courses/cron_fundingExpiry::run</model></run>

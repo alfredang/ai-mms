@@ -29,6 +29,8 @@ class MMD_WorkflowGuides_Adminhtml_WorkflowguidesController extends Mage_Adminht
         $fields = array(
             'alert_to'  => MMD_WorkflowGuides_Helper_Status::ALERT_TO_PATH,
             'alert_cc'  => MMD_WorkflowGuides_Helper_Status::ALERT_CC_PATH,
+            'lms_alert_to' => MMD_WorkflowGuides_Helper_Status::LMS_ALERT_TO_PATH,
+            'lms_alert_cc' => MMD_WorkflowGuides_Helper_Status::LMS_ALERT_CC_PATH,
             'invite_cc' => MMD_WorkflowGuides_Helper_Status::INVITE_CC_PATH,
             'order_copy' => MMD_WorkflowGuides_Helper_Status::ORDER_COPY_PATH,
         );

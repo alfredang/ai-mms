@@ -14,9 +14,11 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
 {
     const STALE_MINUTES   = 15;
     const JOB_CLASS       = 'mmd_rolemanager_class_formation';
-    const JOB_LMS_TRIGGER = 'mmd_courses_lms_order_trigger';
     const ALERT_TO_PATH   = 'mmd/sop_alert/to';
     const ALERT_CC_PATH   = 'mmd/sop_alert/cc';
+    /** "Order did not reach the TMS" escalation (Courses/Model/LmsOrderPush.php). */
+    const LMS_ALERT_TO_PATH = MMD_Courses_Model_LmsOrderPush::ALERT_TO_PATH;
+    const LMS_ALERT_CC_PATH = MMD_Courses_Model_LmsOrderPush::ALERT_CC_PATH;
     const INVITE_CC_PATH  = 'mmd/trainer_invitation/cc';
     const ALERT_TEMPLATE  = 'Agentic Workflow Stopped Alert';
     const ORDER_COPY_PATH = 'sales_email/order/copy_to';
@@ -26,12 +28,10 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
         return Mage::helper('mmd_mobileapi')->countryCode() === 'SG';
     }
 
-    /** Does this site tell the TMS about a funded order at once? (Singapore, job deployed, switch on.) */
+    /** Does this site send a funded order to the TMS the moment it is placed? (Singapore, switch on.) */
     public function lmsTriggerOn()
     {
-        return $this->isSg()
-            && (bool) Mage::getConfig()->getNode('crontab/jobs/' . self::JOB_LMS_TRIGGER)
-            && Mage::getStoreConfigFlag('mmd/lms_order_trigger/enabled');
+        return $this->isSg() && Mage::getModel('courses/lmsOrderPush')->isOn();
     }
 
     public function autoInviteOn()
@@ -50,10 +50,8 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
     /** Admin → Registration: the jobs that turn a website order into a class. */
     public function registration()
     {
+        // The TMS website order workflow has no job: the order is sent when it is placed (LmsOrderPush).
         $jobs = array(self::JOB_CLASS => $this->__('Create the class (every minute)'));
-        if ($this->lmsTriggerOn()) {
-            $jobs[self::JOB_LMS_TRIGGER] = $this->__('Start the TMS website order workflow (every minute)');
-        }
         $last = null;
         $bad  = null;
         foreach ($jobs as $code => $name) {
@@ -161,6 +159,11 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
             $rows[] = array('name' => $this->__('Submitted form to staff'), 'kind' => 'alert', 'lane' => 'WSQ',
                 'when' => $this->__('Every time a learner or a company submits the form; documents attached'),
                 'to' => $this->__('The To list of the TMS template'), 'cc' => $this->__('The Cc list of the TMS template'), 'note' => '', 'configure' => $tmsEdit);
+            $rows[] = array('name' => $this->__('Order did not reach the TMS (escalation)'), 'kind' => 'alert', 'lane' => 'WSQ',
+                'when' => $this->__('Right after a funded order is placed or cancelled, when the TMS has not confirmed it holds the order (checked again %s seconds later)', MMD_Courses_Model_LmsOrderPush::RECHECK_SECS),
+                'to' => $this->addresses(self::LMS_ALERT_TO_PATH), 'cc' => $this->addresses(self::LMS_ALERT_CC_PATH),
+                'note' => $this->addresses(self::LMS_ALERT_TO_PATH) ? '' : $this->__('No To address yet: no alert is sent until one is saved below'),
+                'configure' => $this->__('To and Cc: the form below'));
             $rows[] = array('name' => $this->__('Order needs attention alert'), 'kind' => 'alert', 'lane' => 'WSQ',
                 'when' => $this->__('When an order stops at Needs attention in the TMS; once a day for each order'),
                 'to' => $this->__('The To list of the TMS template'), 'cc' => $this->__('The Cc list of the TMS template'), 'note' => '', 'configure' => $tmsEdit);

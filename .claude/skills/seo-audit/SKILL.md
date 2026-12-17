@@ -194,13 +194,19 @@ Properties under angch@tertiaryinfotech.com: `https://www.tertiarycourses.com.sg
    **Crawl every row as Googlebot**: `scripts/gsc/crawl.py urls out` (3 parallel; partner boxes have 2 CPUs).
    `1 200` fixed · `0 404` dead · `1 404` 301→dead (repoint the source) · `0 200` live. 5xx rows are usually deploy /
    outage windows and now 404 or 200; Redirect error rows are usually old `-NN` ladder slugs that now 301 in one hop.
+   A `10 301` (max-redirs hit) row = an INACTIVE category's growing `-N` ladder (one rung per deploy): audit EVERY RP row
+   for multi-hop chains, repoint the rungs at the bare slug's successor, rename the category key `<key>-retired-gh-inactive`
+   (never a trailing number: boot's `fix-collision-suffix.php` strips `-<digits>`), then reindex `catalog_url` 2-3 times
+   and confirm the row count holds (GH 2026-12-17, 3,223 rows).
 3. **Classify the 404 paths in that site's DB** (`scripts/gsc/classify.sql`): disabled course / inactive category still
    owning its slug, an RP row whose target is dead, or no trace (legacy `…-malaysia.html`, deep `parent/child` paths).
    **Watch `store_id`**: an RP row on store 1 does nothing on MY (store 2) or GH.
 4. **Map** with `scripts/gsc/match.py` (inputs: `live_catalogue.sql` output, disabled detail, SG's own RP targets for the
    same paths read-only from the SG DB). Reuse an SG target only if it is live on this site. Review every row by eye and
    override wrong pairs; SG targets can be SG-only repurposes (meta-platforms → Codex Masterclass) that are wrong elsewhere.
-   Leave kids / tuition / tours / legacy M-E-K brochure PDFs / stale mp4 / enquiry pages as 404 (correct; tell the user).
+   Leave kids / tuition / tours / legacy M-E-K brochure PDFs / stale mp4 as 404 (correct; tell the user). Old enquiry paths
+   (`corporate-training`, `in-house-training`, `enquiries/feedback/course-feedback`, `enquiries.html`) map to the site's own
+   live CMS pages (`customised-training.html`, `course-feedback.html`, `customer-service`; list `cms_page` for the store).
    Curl every distinct target: all must be `0 200`. A deep `parent/child/leaf.html` whose leaf is a LIVE category maps to
    that category's own flat request_path (match.py's `cat-name` guess can miss it; take it from live.tsv by category id).
 5. **Apply** `scripts/gsc/gensql.py <dir> <store_id> <base_url> <tag>` → SQL with backup tables first, `-retired` url_key on
@@ -213,6 +219,9 @@ Properties under angch@tertiaryinfotech.com: `https://www.tertiarycourses.com.sg
 7. **Validate**: `/search-console/index/validation?resource_id=<enc>&item_key=<key>`, click the visible
    "VALIDATE FIX" (never validated) or "START NEW VALIDATION" (failed) via mouse events; confirm "Validation started".
    Start it after the deploy settles, not during the swap window.
+   Before reporting, read the state of all four keys (404, Soft 404, 5xx, Redirect error) on EVERY property in one
+   Playwright pass and restart each "Validation failed" one; a list of three exports takes >10 min to crawl, so run it in
+   the background.
 
 **Trap — Soft 404 from the page cache (MY, 2026-12-10, fixed 898bc7ab1):** `MMD_FullPageCache` cached the 404 page that a
 disabled course URL renders (the no-route page sets 404 only as a raw `Status` header, code stays 200) and replayed it as

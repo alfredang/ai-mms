@@ -494,6 +494,35 @@ class MMD_Courses_Model_TmsRegistrationFeed
             'nativeClass'=>$nativeClass,'issues'=>array_values(array_unique($issues)));
     }
 
+    /**
+     * The receipts of one order's funded (TGS-) items: the same receipt the feed gives the LMS
+     * (purpose 'calendar'), for the push at order time (MMD_Courses_Model_LmsOrderPush, user rule
+     * 2026-12-17). Read from the primary connection, the order's own store only. Empty when the
+     * feed scope (mmd/tms_registration/provider_id, site_key, store_id) is not set.
+     */
+    public function orderReceipts($orderId)
+    {
+        $target=$this->configuredTarget();
+        if (!$target || (int)$orderId<1) return array();
+        $resource=Mage::getSingleton('core/resource');
+        $read=$resource->getConnection('core_write');
+        list($select)=$this->salesItemSelect($read,$resource,$target['storeId'],true);
+        $select->where('i.order_id = ?',(int)$orderId)->where('i.sku LIKE ?','TGS-%')->order('i.item_id ASC');
+        $receipts=array();
+        foreach ($read->fetchAll($select) as $row) $receipts[]=$this->receipt($read,$row,$target,true);
+        return $receipts;
+    }
+
+    /** The feed scope this site serves, as the LMS sends it in a feed request. */
+    public function configuredTarget()
+    {
+        $provider=(string)Mage::getStoreConfig('mmd/tms_registration/provider_id',0);
+        $site=(string)Mage::getStoreConfig('mmd/tms_registration/site_key',0);
+        $store=(int)Mage::getStoreConfig('mmd/tms_registration/store_id',0);
+        if ($provider==='' || $site==='' || $store<1) return null;
+        return array('providerId'=>$provider,'siteKey'=>$site,'storeId'=>$store,'countryCode'=>'SG');
+    }
+
     public function bookingBounds($rawDate,$rawTime)
     {
         $dates=$this->dates(Mage::getModel('mmd_rolemanager/courseRunEnrolmentService'),$rawDate);$times=$this->singleTimeSpan($rawTime);

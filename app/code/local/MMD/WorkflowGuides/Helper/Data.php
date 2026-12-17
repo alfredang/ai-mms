@@ -178,7 +178,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
      * Admin → Registration: what happens after a learner registers on the website.
      * Funded (TGS-) courses are handled by ai-lms-tms, and only the Singapore site sells
      * them; non-WSQ (C) courses are handled here. Change this chart with the code it
-     * describes: Courses/Model/Cron/LmsOrderTrigger.php, RoleManager/Model/Cron/
+     * describes: Courses/Model/LmsOrderPush.php, RoleManager/Model/Cron/
      * ClassFormation.php, TrainerInvitation.php and GoogleCalendarSync.php.
      */
     protected function _registrationGuide()
@@ -191,11 +191,12 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             'nodes' => array(
                 array('kind' => 'timer', 'who' => 'TMS', 'title' => 'Start the TMS website order workflow', 'lines' => $status->lmsTriggerOn()
                     ? array(
-                        'Within a minute of the order, the website tells the TMS to read its new orders now (no order data is sent)',
-                        'The TMS also reads new website orders every 10 minutes, 7 AM to 11 PM, so an order is never missed',
+                        'The moment the order is placed, the website sends it to the TMS with all its details: learner, course, class dates, sponsorship and company',
+                        'The TMS confirms it has the order; if it does not, staff get an escalation email (Email alerts and escalation)',
+                        'No schedule: each new order also brings in any order an earlier send missed, and any cancellation',
                     )
                     : array(
-                        'The TMS reads new website orders every 10 minutes, 7 AM to 11 PM, and starts its Website Order workflow',
+                        'Off on this site: funded orders are not sent to the TMS (mmd/lms_order_trigger/enabled)',
                     )),
                 array('kind' => 'step', 'who' => 'TMS', 'title' => 'Find or create the class', 'lines' => array(
                     'The class is found in the TMS, imported from TPGateway, or created on TPGateway',

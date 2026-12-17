@@ -163,6 +163,12 @@ $_wfgCategoryIcon = function ($emoji) {
                     <input type="text" class="input-text" name="alert_to" value="<?php echo $this->escapeHtml(implode(', ', $_wfgStatusHelper->addresses(MMD_WorkflowGuides_Helper_Status::ALERT_TO_PATH))) ?>" /></label>
                 <label class="wfg-mail-field"><span><?php echo $this->__('Workflow stopped alert: Cc') ?></span>
                     <input type="text" class="input-text" name="alert_cc" value="<?php echo $this->escapeHtml(implode(', ', $_wfgStatusHelper->addresses(MMD_WorkflowGuides_Helper_Status::ALERT_CC_PATH))) ?>" /></label>
+                <?php if ($_wfgStatusHelper->isSg()): ?>
+                <label class="wfg-mail-field"><span><?php echo $this->__('Order did not reach the TMS: To') ?></span>
+                    <input type="text" class="input-text" name="lms_alert_to" value="<?php echo $this->escapeHtml(implode(', ', $_wfgStatusHelper->addresses(MMD_WorkflowGuides_Helper_Status::LMS_ALERT_TO_PATH))) ?>" /></label>
+                <label class="wfg-mail-field"><span><?php echo $this->__('Order did not reach the TMS: Cc') ?></span>
+                    <input type="text" class="input-text" name="lms_alert_cc" value="<?php echo $this->escapeHtml(implode(', ', $_wfgStatusHelper->addresses(MMD_WorkflowGuides_Helper_Status::LMS_ALERT_CC_PATH))) ?>" /></label>
+                <?php endif; ?>
                 <label class="wfg-mail-field"><span><?php echo $this->__('Trainer invitation: Cc') ?></span>
                     <input type="text" class="input-text" name="invite_cc" value="<?php echo $this->escapeHtml(implode(', ', $_wfgStatusHelper->addresses(MMD_WorkflowGuides_Helper_Status::INVITE_CC_PATH))) ?>" /></label>
                 <button type="submit" class="mm-btn mm-btn-primary mm-btn-sm"><?php echo $this->__('Save email lists') ?></button>

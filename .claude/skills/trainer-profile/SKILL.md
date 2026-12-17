@@ -59,7 +59,9 @@ python3 ~/.claude/skills/trainer-profile/trainer_bio.py check bio.txt \
 python3 ~/.claude/skills/trainer-profile/trainer_bio.py html bio.txt "Dr. Alfred Ang" --keywords=... --linkedin=...
 ```
 
-`html` prints the chunk to store:
+`html` prints the chunk to store on stdout and the checker report on stderr, so `html ... > chunk.html` holds only the HTML. Store that file as-is; never paste the terminal output (the "paragraph 1: ... OK" lines once ended up in a stored blob).
+
+`html` output:
 
 ```html
 <p><strong data-course-bio>Name:</strong> paragraph one</p>

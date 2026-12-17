@@ -29,7 +29,7 @@ def load(path):
     return [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
 
 
-def check(paras, keywords=(), must_link=""):
+def check(paras, keywords=(), must_link="", out=sys.stdout):
     errors = []
     low = " ".join(paras).lower()
     for kw in keywords:
@@ -57,12 +57,12 @@ def check(paras, keywords=(), must_link=""):
         if re.search(r"\b%s" % re.escape(word), joined, re.I):
             errors.append("hype word: %s" % word)
     for i, p in enumerate(paras, 1):
-        print("paragraph %d: %d characters" % (i, len(p)))
-    print("total: %d characters" % total)
+        print("paragraph %d: %d characters" % (i, len(p)), file=out)
+    print("total: %d characters" % total, file=out)
     for e in errors:
-        print("FAIL: " + e)
+        print("FAIL: " + e, file=out)
     if not errors:
-        print("OK")
+        print("OK", file=out)
     return not errors
 
 
@@ -85,11 +85,13 @@ def main(argv):
             keywords = [k.strip() for k in a.split("=", 1)[1].split(",") if k.strip()]
         if a.startswith("--linkedin="):
             link = a.split("=", 1)[1].strip()
-    if not check(paras, keywords, link):
+    # html: the report goes to stderr so `html ... > chunk.html` holds ONLY the HTML to store.
+    # (2026-12-17: the report on stdout was pasted into migration 2005 and stored in the blob.)
+    if not check(paras, keywords, link, sys.stderr if argv[1] == "html" else sys.stdout):
         return 1
     if argv[1] == "html":
         if len(argv) < 4:
-            print("FAIL: html needs the trainer name")
+            print("FAIL: html needs the trainer name", file=sys.stderr)
             return 1
         print(to_html(paras, argv[3], "--shared-profile" in argv))
     return 0
