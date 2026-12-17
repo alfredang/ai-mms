@@ -89,27 +89,22 @@ class MMD_RoleManager_Model_TrainerInvitationService
                     return array('success' => false, 'message' => 'Trainer "' . $overrideTrainerName . '" not found or has no email.');
                 }
             } else {
-                $lastInvited = $this->_getLastInvitedName($runId);
-                $startIdx    = 0;
-                if ($lastInvited !== '') {
-                    foreach ($queue as $i => $t) {
-                        if (strcasecmp(trim($t['name']), trim($lastInvited)) === 0) {
-                            $startIdx = $i + 1;
-                            break;
-                        }
+                // Assignment Subflow (as ai-lms-tms): walk the ranked list from the top and take the
+                // first trainer never invited for this class (an expired invitation counts as
+                // invited), with an email, and not teaching another class at the same time.
+                foreach ($queue as $t) {
+                    if (isset($skipSet[$t['name']]) || empty($t['email'])) continue;
+                    if (!empty($t['user_id']) && $this->_hasClash($run, (int) $t['user_id'])) {
+                        Mage::log(sprintf('run_id=%d: %s skipped, teaching another class at the same time', $runId, $t['name']), Zend_Log::INFO, self::LOG_FILE);
+                        continue;
                     }
-                }
-                $n = count($queue);
-                for ($i = 0; $i < $n; $i++) {
-                    $t = $queue[($startIdx + $i) % $n];
-                    if (!isset($skipSet[$t['name']]) && !empty($t['email'])) {
-                        $trainer = $t;
-                        break;
-                    }
+                    $trainer = $t;
+                    break;
                 }
             }
 
             if (!$trainer) {
+                $this->_alertExhausted($run);
                 return array('success' => false, 'message' => 'No eligible trainer found. All trainers on this course have already been invited.');
             }
 
@@ -185,8 +180,6 @@ class MMD_RoleManager_Model_TrainerInvitationService
                 array('trainer_user_id' => (int)$inv['trainer_user_id']),
                 array('run_id = ?' => (int)$inv['run_id'])
             );
-            // Trainer confirmed: the event's Trainer line and the Meet co-host follow now (no cron).
-            Mage::dispatchEvent('mmd_class_changed', array('run_id' => (int) $inv['run_id'], 'details' => true));
         } elseif (!empty($inv['trainer_option_id'])) {
             $this->_write->update(
                 $this->_resource->getTableName(self::TABLE_RUNS),
@@ -194,6 +187,9 @@ class MMD_RoleManager_Model_TrainerInvitationService
                 array('run_id = ?' => (int)$inv['run_id'])
             );
         }
+        // Trainer confirmed, so the class is Confirmed: the event's Trainer line and the Meet
+        // co-host follow now (no cron), and the class shows its trainer on the Admin Calendar.
+        Mage::dispatchEvent('mmd_class_changed', array('run_id' => (int) $inv['run_id'], 'details' => true));
 
         Mage::log(
             sprintf('Trainer "%s" <%s> accepted invitation for run_id=%d', $inv['trainer_name'], $inv['trainer_email'], $inv['run_id']),
@@ -252,6 +248,211 @@ class MMD_RoleManager_Model_TrainerInvitationService
         return array('success' => true, 'message' => 'Invitation declined.', 'html' => 'declined');
     }
 
+    /**
+     * "Ready to invite?" of the Assignment Subflow (as ai-lms-tms inviteDecision): a non-WSQ (C code)
+     * class not run by the TMS, not ended, invitations not paused, no trainer, at least one learner,
+     * and no invitation pending or accepted. Returns '' when ready, otherwise the reason.
+     */
+    public function notReadyReason($runId)
+    {
+        $this->_init();
+        $runId = (int) $runId;
+        $run = $this->_loadRun($runId);
+        if (!$run) return 'class not found';
+        if (!preg_match('/^C\d/i', (string) $run['course_sku'])) return 'not a non-WSQ (C code) class';
+        if (Mage::helper('mmd_rolemanager/handover')->isManaged($runId)) return 'run by the TMS';
+        $end = (string) ($run['course_end_date'] ?: $run['course_start_date']);
+        if ($end !== '' && substr($end, 0, 10) < Mage::getModel('core/date')->date('Y-m-d')) return 'class has ended';
+        if (!empty($run['invitation_paused'])) return 'invitations paused';
+        if ((int) $run['trainer_user_id'] > 0 || (int) $run['trainer_option_id'] > 0) return 'class has a trainer';
+        $learners = (int) $this->_read->fetchOne('SELECT COUNT(*) FROM '
+            . $this->_resource->getTableName('course_run_enrolments') . ' WHERE run_id = ?', array($runId));
+        if ($learners === 0) return 'no learners';
+        $out = $this->_read->fetchOne('SELECT id FROM ' . $this->_resource->getTableName(self::TABLE_INVITATIONS)
+            . " WHERE run_id = ? AND status IN ('pending','accepted') LIMIT 1", array($runId));
+        return $out ? 'invitation already out' : '';
+    }
+
+    /**
+     * Thursday 10:00: one reminder, by email and WhatsApp, for each invitation still pending that
+     * was sent before today, for a class that has not started (as ai-lms-tms
+     * auto-remind-trainer-invitations). The email is the invitation again, same Accept and Decline
+     * links, with "Reminder:" before the subject. Returns the number of reminders sent.
+     */
+    public function sendReminders()
+    {
+        $this->_init();
+        $date  = Mage::getModel('core/date');
+        $today = $date->date('Y-m-d');
+        // sent_at is stored in UTC; "before today" means before today's midnight on this site.
+        $cut   = $date->gmtDate('Y-m-d H:i:s', $today . ' 00:00:00');
+        $rows  = $this->_read->fetchAll(
+            'SELECT i.* FROM ' . $this->_resource->getTableName(self::TABLE_INVITATIONS) . ' i
+               JOIN ' . $this->_resource->getTableName(self::TABLE_RUNS) . " cr ON cr.run_id = i.run_id
+              WHERE i.status = 'pending' AND i.reminded_at IS NULL AND i.sent_at < ?
+                AND cr.course_start_date > ?
+                AND (cr.trainer_user_id IS NULL OR cr.trainer_user_id = 0)
+                AND (cr.trainer_option_id IS NULL OR cr.trainer_option_id = 0)
+                AND cr.invitation_paused = 0",
+            array($cut, $today)
+        );
+        $sent = 0;
+        foreach ($rows as $inv) {
+            if (Mage::helper('mmd_rolemanager/handover')->isManaged((int) $inv['run_id'])) continue;
+            $this->_write->update($this->_resource->getTableName(self::TABLE_INVITATIONS),
+                array('reminded_at' => now()), array('id = ?' => (int) $inv['id'], 'reminded_at IS NULL'));
+            $this->_sendRawEmail($inv['trainer_email'], $inv['trainer_name'],
+                'Reminder: ' . $inv['email_subject'], (string) $inv['email_body']);
+            $run = $this->_loadRun((int) $inv['run_id']);
+            if ($run) {
+                $this->_queueWhatsApp((int) $inv['id'], $run, array('user_id' => (int) $inv['trainer_user_id'],
+                    'option_id' => (int) $inv['trainer_option_id'], 'name' => $inv['trainer_name'], 'email' => $inv['trainer_email']), 'reminder');
+            }
+            Mage::log(sprintf('Reminder sent to "%s" <%s> for run_id=%d', $inv['trainer_name'], $inv['trainer_email'], $inv['run_id']), Zend_Log::INFO, self::LOG_FILE);
+            $sent++;
+        }
+        return $sent;
+    }
+
+    /**
+     * Monday 10:00: an invitation still pending after its Thursday reminder expires, and the next
+     * trainer of that class is invited at once, whatever the class date. Returns
+     * array('expired' => n, 'invited' => n).
+     */
+    public function expireUnanswered()
+    {
+        $this->_init();
+        $rows = $this->_read->fetchAll('SELECT id, run_id, trainer_name FROM '
+            . $this->_resource->getTableName(self::TABLE_INVITATIONS)
+            . " WHERE status = 'pending' AND reminded_at IS NOT NULL");
+        $expired = 0; $invited = 0;
+        foreach ($rows as $inv) {
+            $n = $this->_write->update($this->_resource->getTableName(self::TABLE_INVITATIONS),
+                array('status' => 'expired'), array('id = ?' => (int) $inv['id'], 'status = ?' => 'pending'));
+            if (!$n) continue;
+            $expired++;
+            Mage::log(sprintf('Invitation of "%s" for run_id=%d expired: no reply after the reminder', $inv['trainer_name'], $inv['run_id']), Zend_Log::INFO, self::LOG_FILE);
+            if ($this->notReadyReason((int) $inv['run_id']) === '') {
+                $r = $this->sendNextInvitation((int) $inv['run_id']);
+                if (!empty($r['success'])) $invited++;
+            }
+        }
+        return array('expired' => $expired, 'invited' => $invited);
+    }
+
+    /**
+     * Does the trainer teach another class whose dates and times overlap this one? (ai-lms-tms
+     * findTrainerClashes.) A class with no times counts as the whole day.
+     */
+    protected function _hasClash(array $run, $userId)
+    {
+        $start = (string) $run['course_start_date'];
+        if ($start === '') return false;
+        $end = (string) ($run['course_end_date'] ?: $start);
+        $sql = 'SELECT run_id FROM ' . $this->_resource->getTableName(self::TABLE_RUNS)
+            . ' WHERE trainer_user_id = ? AND run_id <> ?
+                 AND course_start_date <= ? AND COALESCE(course_end_date, course_start_date) >= ?';
+        $bind = array((int) $userId, (int) $run['run_id'], substr($end, 0, 10), substr($start, 0, 10));
+        if (!empty($run['course_start_time']) && !empty($run['course_end_time'])) {
+            $sql .= ' AND (course_start_time IS NULL OR course_end_time IS NULL
+                           OR (course_start_time < ? AND course_end_time > ?))';
+            $bind[] = $run['course_end_time'];
+            $bind[] = $run['course_start_time'];
+        }
+        $links = Mage::helper('mmd_rolemanager/handover');
+        foreach ($this->_read->fetchCol($sql, $bind) as $other) {
+            $link = $links->link((int) $other);
+            if (!$link || (int) $link['active']) return true;   // a cancelled TMS class is no clash
+        }
+        return false;
+    }
+
+    /**
+     * Everyone on the course's list has been invited and nobody took the class: one email to the
+     * staff alert lists (Agentic Workflows → Trainer Assignment → Email Alerts), once until a new
+     * invitation goes out for the class (as ai-lms-tms sendExhaustedListAlert).
+     */
+    protected function _alertExhausted(array $run)
+    {
+        $runs = $this->_resource->getTableName(self::TABLE_RUNS);
+        $claimed = $this->_write->update($runs, array('trainer_invite_exhausted_at' => now()),
+            array('run_id = ?' => (int) $run['run_id'], 'trainer_invite_exhausted_at IS NULL'));
+        if (!$claimed) return;
+        $status = Mage::helper('mmd_workflowguides/status');
+        $to = $status->addresses(MMD_WorkflowGuides_Helper_Status::ALERT_TO_PATH);
+        // Local copies of the database hold the live Gmail account: only the live site sends.
+        if (!$to || !Mage::getModel('mmd_rolemanager/classLearnerMail')->isProductionSite()) {
+            Mage::log('run_id=' . $run['run_id'] . ': no trainer left to invite; staff alert not sent (no list, or not the live site)', Zend_Log::WARN, self::LOG_FILE);
+            return;
+        }
+        $e = function ($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); };
+        $classId = $run['class_id'] ?: $run['course_sku'];
+        $subject = 'No trainer for ' . $run['course_title'] . ' (' . $classId . ')';
+        $body = $this->_emailWrap('<p style="margin:0 0 12px;">Every approved trainer of <strong>' . $e($run['course_title'])
+            . '</strong> has been invited for class <strong>' . $e($classId) . '</strong> (starts '
+            . $e($run['course_start_date'] ? date('d M Y', strtotime($run['course_start_date'])) : '-')
+            . '), and nobody has accepted.</p>'
+            . '<p style="margin:0 0 12px;">Add trainers to the course (Edit Course → Approved Trainers) and click Send Invitation for the class, or assign a trainer by hand in Class Management → All Classes.</p>');
+        try {
+            $cc = array_values(array_diff($status->addresses(MMD_WorkflowGuides_Helper_Status::ALERT_CC_PATH), $to));
+            Mage::helper('mmd_email/gmail')->send(implode(',', $to), $subject, $body, '', $cc);
+        } catch (Exception $ex) {
+            Mage::log('Exhausted-list alert failed for run_id=' . $run['run_id'] . ': ' . $ex->getMessage(), Zend_Log::WARN, self::LOG_FILE);
+        }
+    }
+
+    /**
+     * Queue the WhatsApp nudge of an invitation or reminder for the WhatsApp agent, which reads
+     * GET /courses/api_trainer_whatsapp (as ai-lms-tms queueTrainerWhatsAppNotification). The
+     * message only points to the email: the trainer still accepts or declines from there.
+     */
+    protected function _queueWhatsApp($invitationId, array $run, array $trainer, $kind)
+    {
+        try {
+            $tel = '';
+            if (!empty($trainer['user_id'])) {
+                $tel = (string) $this->_read->fetchOne('SELECT tel FROM ' . $this->_resource->getTableName('admin_user')
+                    . ' WHERE user_id = ?', array((int) $trainer['user_id']));
+            }
+            $phone = $this->_whatsappNumber($tel);
+            if ($phone === '' || !$invitationId) return;
+            $classId = $run['class_id'] ?: $run['course_sku'];
+            $dates = $run['course_start_date'] ? date('d M Y', strtotime($run['course_start_date'])) : '';
+            if ($run['course_end_date'] && $run['course_end_date'] !== $run['course_start_date']) {
+                $dates .= ' to ' . date('d M Y', strtotime($run['course_end_date']));
+            }
+            $first = trim(strtok((string) $trainer['name'], ' ')) ?: (string) $trainer['name'];
+            $message = $kind === 'reminder'
+                ? sprintf('Hi %s, a reminder from %s: we are still waiting for your reply to the invitation to teach %s (%s), %s. Please check your email (%s) and click Accept or Decline. Thank you!',
+                    $first, self::COMPANY_SHORT_NAME, $run['course_title'], $classId, $dates, $trainer['email'])
+                : sprintf('Hi %s, %s has invited you to teach %s (%s), %s. Please check your email (%s) and click Accept or Decline. Thank you!',
+                    $first, self::COMPANY_SHORT_NAME, $run['course_title'], $classId, $dates, $trainer['email']);
+            $this->_write->insertIgnore($this->_resource->getTableName('mmd_trainer_whatsapp_notification'), array(
+                'invitation_id' => (int) $invitationId, 'run_id' => (int) $run['run_id'], 'kind' => $kind,
+                'phone' => $phone, 'trainer_name' => (string) $trainer['name'], 'message' => $message,
+                'status' => 'pending', 'created_at' => now(),
+            ));
+        } catch (Exception $e) {
+            Mage::log('WhatsApp queue failed for invitation ' . $invitationId . ': ' . $e->getMessage(), Zend_Log::WARN, self::LOG_FILE);
+        }
+    }
+
+    /**
+     * International number for WhatsApp, digits only, or '' when it cannot be one. A local number
+     * gets this site's country code: Singapore 8 digits, Malaysia and Ghana a leading 0.
+     */
+    protected function _whatsappNumber($tel)
+    {
+        $digits = preg_replace('/\D+/', '', (string) $tel);
+        $site   = Mage::helper('mmd_mobileapi')->countryCode();
+        if ($site === 'SG' && strlen($digits) === 8 && preg_match('/^[3689]/', $digits)) return '65' . $digits;
+        if ($digits !== '' && $digits[0] === '0') {
+            $codes = array('MY' => '60', 'GH' => '233');
+            return isset($codes[$site]) ? $codes[$site] . substr($digits, 1) : '';
+        }
+        return strlen($digits) >= 10 ? $digits : '';
+    }
+
     // ------------------------------------------------------------------ //
     // Private helpers
     // ------------------------------------------------------------------ //
@@ -291,7 +492,8 @@ class MMD_RoleManager_Model_TrainerInvitationService
         // admin_user). Each entry carries user_id; option_id is 0. Emails come
         // straight from the account. Only if a product has no account-based
         // trainers do we fall back to the legacy EAV path below.
-        $accounts = Mage::helper('mmd_rolemanager/trainer')->getProductTrainerAccounts($productId);
+        // Ranked: default trainer, starred trainers, then by review score and classes conducted.
+        $accounts = Mage::helper('mmd_rolemanager/trainer')->rankedProductTrainerAccounts($productId);
         if (!empty($accounts)) {
             $queue = array();
             foreach ($accounts as $a) {
@@ -360,14 +562,14 @@ class MMD_RoleManager_Model_TrainerInvitationService
 
     /**
      * Names of trainers already invited for this run who should be skipped
-     * (pending = outstanding invite, accepted = done, declined/blocked = tried).
+     * (pending = outstanding invite, accepted = done, declined/blocked/expired = tried).
      * Returns [ trainer_name => true ] for O(1) lookup.
      */
     protected function _buildSkipSet($runId)
     {
         $rows = $this->_read->fetchCol(
             "SELECT trainer_name FROM " . $this->_resource->getTableName(self::TABLE_INVITATIONS)
-          . " WHERE run_id = ? AND status IN ('pending','accepted','declined','blocked')",
+          . " WHERE run_id = ? AND status IN ('pending','accepted','declined','blocked','expired')",
             array((int) $runId)
         );
         $set = array();
@@ -375,15 +577,6 @@ class MMD_RoleManager_Model_TrainerInvitationService
             $set[$name] = true;
         }
         return $set;
-    }
-
-    protected function _getLastInvitedName($runId)
-    {
-        return (string) $this->_read->fetchOne(
-            "SELECT trainer_name FROM " . $this->_resource->getTableName(self::TABLE_INVITATIONS)
-          . " WHERE run_id = ? ORDER BY created_at DESC LIMIT 1",
-            array((int) $runId)
-        );
     }
 
     protected function _loadInvitationByToken($token)
@@ -459,10 +652,17 @@ class MMD_RoleManager_Model_TrainerInvitationService
             )
         );
 
+        $invitationId = (int) $this->_write->lastInsertId();
+        // A new invitation ends an "everyone invited" episode: the staff alert can go again later.
+        $this->_write->update($this->_resource->getTableName(self::TABLE_RUNS),
+            array('trainer_invite_exhausted_at' => null, 'trainer_invite_due' => 0),
+            array('run_id = ?' => (int) $run['run_id']));
+
         $sent = $this->_sendRawEmail($trainer['email'], $trainer['name'], $subject, $body);
         if (!$sent) {
             Mage::log('TrainerInvitationService: email send failed for ' . $trainer['email'], Zend_Log::WARN, self::LOG_FILE);
         }
+        $this->_queueWhatsApp($invitationId, $run, $trainer, 'invitation');
 
         Mage::log(
             sprintf('Invitation sent to "%s" <%s> for run_id=%d (token=%s)', $trainer['name'], $trainer['email'], $run['run_id'], substr($token, 0, 8) . '...'),

@@ -874,8 +874,8 @@ textarea.dcf-textarea.dcf-textarea-rich{min-height:250px !important;height:250px
                 /* Assigned-trainer roster table (Edit Course -> Trainer Details).
                    Mirrors the AI-LMS-TMS "Approved Trainers" layout: numbered
                    rows, Trainer / Telephone / Email, drag + arrow reorder.
-                   Row order IS the invite precedence (row 1 = primary), so no
-                   separate star column. Inherits the global *-table net (§27):
+                   Invite order = default, starred, then score and classes; the
+                   row order breaks ties. Inherits the global *-table net (§27):
                    transparent cells, hairline separators, flat uppercase head. */
                 .tr-assigned-table{width:100%;border-collapse:collapse;margin:0 0 2px}
                 .tr-assigned-table th{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.6px;color:var(--t5, #64748b);text-align:left;padding:6px 10px;border-bottom:1px solid var(--b1, #334155);white-space:nowrap}
@@ -883,9 +883,16 @@ textarea.dcf-textarea.dcf-textarea-rich{min-height:250px !important;height:250px
                 .tr-assigned-table tbody tr + tr td{border-top:1px solid var(--b1, #1e293b)}
                 .tr-assigned-table tbody tr:hover{background:rgba(96,165,250,.06)}
                 .tr-assigned-table .tr-col-num{width:64px;max-width:none;color:var(--t5, #64748b);font-variant-numeric:tabular-nums;white-space:nowrap}
-                .tr-assigned-table .tr-cell-name{color:var(--t1, #f1f5f9);font-weight:500;width:32%}
-                .tr-assigned-table .tr-cell-tel{color:var(--t4, #94a3b8);font-variant-numeric:tabular-nums;width:22%}
-                .tr-assigned-table .tr-cell-email{color:var(--t4, #94a3b8);width:34%}
+                .tr-assigned-table .tr-cell-name{color:var(--t1, #f1f5f9);font-weight:500;width:24%}
+                .tr-assigned-table .tr-cell-tel{color:var(--t4, #94a3b8);font-variant-numeric:tabular-nums;width:13%}
+                .tr-assigned-table .tr-cell-email{color:var(--t4, #94a3b8);width:23%}
+                /* Trainer Ranking Subflow columns: Default (one), Star, Classes, Score, Invite order. */
+                .tr-assigned-table .tr-col-rank{width:64px;max-width:none;text-align:center;font-variant-numeric:tabular-nums;color:var(--t4, #94a3b8)}
+                .admin-main .tr-rank-btn{width:26px!important;height:26px!important;min-width:0!important;min-height:0!important;padding:0!important;margin:0!important;display:inline-flex!important;align-items:center;justify-content:center;background:transparent!important;background-image:none!important;border:1px solid var(--b1, #334155)!important;border-radius:5px!important;box-shadow:none!important;text-shadow:none!important;color:var(--t5, #64748b)!important;cursor:pointer;line-height:1!important;font-size:14px!important;-webkit-appearance:none!important;appearance:none!important}
+                .admin-main .tr-rank-btn:hover{color:var(--blue, #60a5fa)!important;border-color:var(--blue, #60a5fa)!important}
+                .admin-main .tr-rank-btn.is-on{color:var(--blue, #60a5fa)!important;border-color:var(--blue, #60a5fa)!important}
+                .admin-main .tr-rank-star.is-on{color:var(--yellow, #fbbf24)!important;border-color:var(--yellow, #fbbf24)!important}
+                .admin-main .tr-rank-btn:focus-visible{outline:2px solid rgba(96,165,250,.5);outline-offset:2px}
                 .tr-assigned-table .tr-col-act{width:96px;max-width:none;text-align:right;white-space:nowrap}
                 .tr-grip{display:inline-flex;align-items:center;color:var(--t5, #475569);cursor:grab;margin-right:6px;vertical-align:-2px}
                 .tr-grip:active{cursor:grabbing}

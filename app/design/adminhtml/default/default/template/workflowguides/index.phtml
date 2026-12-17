@@ -11,7 +11,8 @@
  */
 $roleCode = Mage::helper('mmd_rolemanager')->getActiveRoleCode();
 $categories = Mage::helper('mmd_workflowguides')->getGuidesForRole($roleCode);
-$requestedGuideId = (string) $this->getRequest()->getParam('guide');
+// Old links (?guide=assign-trainer, wsq-registration, …) open the workflow that replaced them.
+$requestedGuideId = Mage::helper('mmd_workflowguides')->resolveGuideId((string) $this->getRequest()->getParam('guide'));
 $requestedCategoryId = (string) $this->getRequest()->getParam('category');
 
 $activeGuide = null;
@@ -62,7 +63,7 @@ $_wfgCategoryIcon = function ($emoji) {
         $_wfgStatus  = $_wfgStatusHelper->forGuide($activeGuide['id']);
         $_wfgEmails  = $_wfgStatusHelper->emailsForGuide($activeGuide['id']);
         $_wfgShare   = $_wfgUrl(array('guide' => $activeGuide['id'], '_nosecret' => true));
-        $_wfgFullTitle = $this->__('%s Agentic Workflow', $activeGuide['title']);
+        $_wfgFullTitle = !empty($activeGuide['page_title']) ? $activeGuide['page_title'] : $this->__('%s Agentic Workflow', $activeGuide['title']);
         $_wfgShareTx = $_wfgFullTitle;
         $_wfgCanEdit = Mage::helper('mmd_rolemanager')->isRoleAllowed(array('admin', 'training_provider'));
 

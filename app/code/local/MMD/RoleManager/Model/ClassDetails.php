@@ -36,11 +36,12 @@ class MMD_RoleManager_Model_ClassDetails
             $trainer = Mage::helper('mmd_rolemanager/trainer')->resolveRunTrainer($run);
             if ($trainer) $trainers[] = $trainer + array('tel' => '');
         }
-        $run['class_status'] = $link && !(int) $link['active'] ? 'Cancelled'
-            : (!empty($run['trainer_user_id']) || !empty($run['trainer_option_id']) || $trainers ? 'Confirmed' : 'Pending');
         $learners = $read->fetchAll('SELECT learner_name, learner_email, created_at FROM '
             . $table('course_run_enrolments') . ' WHERE run_id = ? AND product_id = ? ORDER BY learner_name, learner_email',
             array((int) $runId, $run['product_id']));
+        $run['class_status'] = Mage::helper('mmd_rolemanager')->classStatus(
+            !empty($run['trainer_user_id']) || !empty($run['trainer_option_id']) || $trainers,
+            count($learners), $run['course_start_date'], $link && !(int) $link['active']);
         $invitations = $read->fetchAll('SELECT trainer_name, trainer_email, status, sent_at, responded_at FROM '
             . $table('course_run_trainer_invitations') . ' WHERE run_id = ? ORDER BY id DESC', array((int) $runId));
         // Read saved imported sessions; native schedule fields remain on the run.

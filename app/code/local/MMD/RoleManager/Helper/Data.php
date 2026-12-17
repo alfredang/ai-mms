@@ -459,6 +459,22 @@ class MMD_RoleManager_Helper_Data extends Mage_Core_Helper_Abstract
     const CLASS_ID_PREFIX = 'C';
 
     /**
+     * A class's status, as in ai-lms-tms (user rules 2026-12-17): 'Cancelled' when the TMS
+     * cancelled it, or when nobody is registered and its start date has come (void); 'Confirmed'
+     * when it has a trainer and at least one learner; otherwise 'Pending' (a class stays Pending
+     * until a trainer accepts). Computed, never stored.
+     */
+    public function classStatus($hasTrainer, $learners, $startDate, $tmsCancelled = false)
+    {
+        if ($tmsCancelled) return 'Cancelled';
+        if ((int) $learners === 0) {
+            $start = substr((string) $startDate, 0, 10);
+            return ($start !== '' && $start <= Mage::getModel('core/date')->date('Y-m-d')) ? 'Cancelled' : 'Pending';
+        }
+        return $hasTrainer ? 'Confirmed' : 'Pending';
+    }
+
+    /**
      * Country-code prefix map: website_id → 2-letter code.
      * Must stay in sync with store setup and $_storeToCc2 in index.phtml.
      */

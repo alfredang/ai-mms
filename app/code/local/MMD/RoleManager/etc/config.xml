@@ -137,6 +137,10 @@
                         <class>mmd_rolemanager/cron_googleCalendarSync</class>
                         <method>onClassChanged</method>
                     </mmd_rolemanager_gcal_push>
+                    <mmd_rolemanager_trainer_invite_trigger>
+                        <class>mmd_rolemanager/trainerInvitationTrigger</class>
+                        <method>onClassChanged</method>
+                    </mmd_rolemanager_trainer_invite_trigger>
                 </observers>
             </mmd_class_changed>
         </events>
@@ -235,14 +239,18 @@
                 <schedule><cron_expr>0 10 * * *</cron_expr></schedule>
                 <run><model>mmd_rolemanager/classLearnerMail::cron</model></run>
             </mmd_rolemanager_class_learner_mail>
-            <!-- Trainer invitation auto-sweep — Mon & Thu at 10:00 SGT.
-                 Finds upcoming classes (within 30 days) with enrolled learners
-                 but no trainer and no pending invitation, then sends the next
-                 eligible trainer an invitation email. -->
+            <!-- Trainer invitation, Monday 10:00 (site time): unanswered invitations expire after
+                 their Thursday reminder and the next trainer is invited; then classes starting in
+                 the window with learners and no trainer are invited. -->
             <mmd_rolemanager_trainer_invitation>
-                <schedule><cron_expr>0 10 * * 1,4</cron_expr></schedule>
+                <schedule><cron_expr>0 10 * * 1</cron_expr></schedule>
                 <run><model>mmd_rolemanager/cron_trainerInvitation::run</model></run>
             </mmd_rolemanager_trainer_invitation>
+            <!-- Thursday 10:00: reminder email + WhatsApp to trainers who have not answered. -->
+            <mmd_rolemanager_trainer_invitation_reminder>
+                <schedule><cron_expr>0 10 * * 4</cron_expr></schedule>
+                <run><model>mmd_rolemanager/cron_trainerInvitation::remind</model></run>
+            </mmd_rolemanager_trainer_invitation_reminder>
             <!-- Daily trainer import from LMS — fail-safe gated by
                  mmd/trainer_import/auto_enabled (absent = OFF). 03:30 SGT. -->
             <mmd_rolemanager_trainer_import>

@@ -45,7 +45,7 @@ class MMD_RoleManager_Helper_Trainer extends Mage_Core_Helper_Abstract
         $rows = $read->fetchAll(
             "SELECT pt.user_id,
                     TRIM(CONCAT(COALESCE(u.firstname,''),' ',COALESCE(u.lastname,''))) AS name,
-                    u.email, u.tel, pt.sort_order, pt.show_on_storefront
+                    u.email, u.tel, pt.sort_order, pt.show_on_storefront, pt.is_default, pt.is_starred
                FROM `$pt` pt
                JOIN `$au` u ON u.user_id = pt.user_id
               WHERE pt.product_id = ?
@@ -58,8 +58,97 @@ class MMD_RoleManager_Helper_Trainer extends Mage_Core_Helper_Abstract
             $r['tel']  = (string)$r['tel'];
             $r['show_on_storefront'] = $r['show_on_storefront'] === null
                 ? null : (int)$r['show_on_storefront'];
+            $r['is_default'] = (int)$r['is_default'];
+            $r['is_starred'] = (int)$r['is_starred'];
         }
         return $rows;
+    }
+
+    /** Starred trainers per course, not counting the default trainer (as ai-lms-tms MAX_STARRED_TRAINERS). */
+    const MAX_STARRED = 3;
+
+    /**
+     * Trainer Ranking Subflow (port of ai-lms-tms rankApprovedTrainers): the course's approved
+     * trainers in invitation order. The default trainer first, then the starred trainers, then the
+     * rest; within each group the higher average review score, then more classes conducted, then
+     * the course's list order. Nothing is stored: the rank is worked out each time it is read.
+     * Each row adds classes_conducted, average_score (null = no ratings yet) and rank (1-based).
+     */
+    public function rankedProductTrainerAccounts($productId)
+    {
+        $rows = $this->getProductTrainerAccounts($productId);
+        if (!$rows) return $rows;
+        $stats = $this->trainerStats($productId, array_column($rows, 'user_id'));
+        foreach ($rows as $i => &$r) {
+            $s = isset($stats[$r['user_id']]) ? $stats[$r['user_id']] : array('classes' => 0, 'score' => null);
+            $r['classes_conducted'] = $s['classes'];
+            $r['average_score']     = $s['score'];
+            $r['list_index']        = $i;
+        }
+        unset($r);
+        usort($rows, array($this, 'compareRank'));
+        foreach ($rows as $i => &$r) $r['rank'] = $i + 1;
+        unset($r);
+        return $rows;
+    }
+
+    /** usort callback of the ranking rule (see rankedProductTrainerAccounts). */
+    public function compareRank(array $a, array $b)
+    {
+        foreach (array('is_default', 'is_starred') as $f) {
+            if ((int) $a[$f] !== (int) $b[$f]) return (int) $b[$f] - (int) $a[$f];
+        }
+        $sa = $a['average_score'] === null ? -1.0 : (float) $a['average_score'];
+        $sb = $b['average_score'] === null ? -1.0 : (float) $b['average_score'];
+        if ($sa !== $sb) return $sb > $sa ? 1 : -1;
+        if ((int) $a['classes_conducted'] !== (int) $b['classes_conducted']) {
+            return (int) $b['classes_conducted'] - (int) $a['classes_conducted'];
+        }
+        return (int) $a['list_index'] - (int) $b['list_index'];
+    }
+
+    /**
+     * Per trainer, for one course: classes conducted (the course's classes the trainer was on that
+     * have ended and had at least one learner marked present) and the average of every 1-5 star
+     * rating learners gave those classes (rounded to 2 decimals; null = no ratings yet).
+     *
+     * @return array user_id => array('classes' => int, 'score' => float|null)
+     */
+    public function trainerStats($productId, array $userIds)
+    {
+        $userIds = array_values(array_filter(array_map('intval', $userIds)));
+        $out = array();
+        foreach ($userIds as $uid) $out[$uid] = array('classes' => 0, 'score' => null);
+        if (!$userIds) return $out;
+
+        $res   = Mage::getSingleton('core/resource');
+        $read  = $res->getConnection('core_read');
+        $in    = implode(',', $userIds);
+        $today = Mage::getModel('core/date')->date('Y-m-d');
+        $runs  = $read->fetchPairs(
+            "SELECT cr.run_id, cr.trainer_user_id
+               FROM `" . $res->getTableName('course_runs') . "` cr
+              WHERE cr.product_id = ? AND cr.trainer_user_id IN ($in)
+                AND COALESCE(cr.course_end_date, cr.course_start_date) <= ?
+                AND EXISTS (SELECT 1 FROM `" . $res->getTableName('mmd_course_run_attendance') . "` a
+                             WHERE a.run_id = cr.run_id AND a.is_present = 1)",
+            array((int) $productId, $today)
+        );
+        if (!$runs) return $out;
+        foreach ($runs as $uid) $out[(int) $uid]['classes']++;
+
+        $runIn = implode(',', array_map('intval', array_keys($runs)));
+        foreach ($read->fetchAll(
+            "SELECT cr.trainer_user_id, AVG(v.value) AS score
+               FROM `" . $res->getTableName('mmd_feedback_review_run') . "` l
+               JOIN `" . $res->getTableName('course_runs') . "` cr ON cr.run_id = l.run_id
+               JOIN `" . $res->getTableName('rating_option_vote') . "` v ON v.review_id = l.review_id
+              WHERE l.run_id IN ($runIn) AND v.value BETWEEN 1 AND 5
+              GROUP BY cr.trainer_user_id"
+        ) as $row) {
+            $out[(int) $row['trainer_user_id']]['score'] = round((float) $row['score'], 2);
+        }
+        return $out;
     }
 
     /**

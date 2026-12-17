@@ -35,6 +35,8 @@ class MMD_RoleManager_Model_Cron_ClassFormation
 
         // Classes a storefront request (checkout, QR check-in) marked for Google Calendar.
         Mage::getSingleton('mmd_rolemanager/cron_googleCalendarSync')->drain();
+        // Classes a learner joined with no trainer yet: invite the next trainer (event trigger).
+        Mage::getModel('mmd_rolemanager/cron_trainerInvitation')->processDue();
 
         $last = (int) Mage::getStoreConfig(self::POINTER_PATH);
 

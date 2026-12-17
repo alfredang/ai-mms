@@ -1,10 +1,13 @@
 <?php
 /**
- * Auto-sweep cron — twice-weekly, sends trainer invitations for upcoming
- * classes that have enrolled learners but no trainer assigned yet.
- *
- * Mirrors AI-LMS-TMS auto-send-trainer-invitations endpoint logic.
- * Scheduled Mon & Thu at 10:00 SGT via config.xml crontab entry.
+ * Trainer Assignment for non-WSQ classes, as in ai-lms-tms (user rules 2026-12-17). Two triggers,
+ * both gated by mmd/trainer_invitation/auto_enabled (absent = OFF):
+ *  - Event: processDue(), called by the every-minute class formation worker, invites the next
+ *    trainer for each class a learner joined (MMD_RoleManager_Model_TrainerInvitationTrigger).
+ *  - Schedule: run(), Monday 10:00 (site time): invitations still unanswered after their Thursday
+ *    reminder expire and the next trainer is invited; then every class starting in the window
+ *    with learners and no trainer is invited. remind(), Thursday 10:00: reminder email and
+ *    WhatsApp for invitations still pending.
  *
  * Idempotent: skip-set in TrainerInvitationService prevents duplicate
  * sends to trainers who already have a pending/accepted invitation.
@@ -37,12 +40,61 @@ class MMD_RoleManager_Model_Cron_TrainerInvitation
         try {
             Mage::getConfig()->saveConfig(self::LOCK_CONFIG_PATH, 1, 'default', 0);
             Mage::getConfig()->reinit();
+            $r = Mage::getModel('mmd_rolemanager/trainerInvitationService')->expireUnanswered();
+            Mage::log(sprintf('Unanswered invitations expired:%d next trainer invited:%d', $r['expired'], $r['invited']), Zend_Log::INFO, self::LOG_FILE);
             $this->_sweep();
         } catch (Exception $e) {
             Mage::log('TrainerInvitation sweep error: ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
         } finally {
             Mage::getConfig()->saveConfig(self::LOCK_CONFIG_PATH, 0, 'default', 0);
             Mage::getConfig()->reinit();
+        }
+    }
+
+    /** Thursday 10:00: reminder email and WhatsApp to trainers who have not answered. */
+    public function remind()
+    {
+        if (!Mage::getStoreConfigFlag(self::ENABLED_CONFIG_PATH)) {
+            Mage::log('Trainer reminders skipped — automated invitations disabled.', Zend_Log::INFO, self::LOG_FILE);
+            return;
+        }
+        try {
+            $n = Mage::getModel('mmd_rolemanager/trainerInvitationService')->sendReminders();
+            Mage::log('Trainer reminders sent: ' . $n, Zend_Log::INFO, self::LOG_FILE);
+        } catch (Exception $e) {
+            Mage::log('Trainer reminders error: ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
+        }
+    }
+
+    /**
+     * Event trigger: invite the next trainer for each class marked by a learner joining
+     * (course_runs.trainer_invite_due). The mark is cleared first, so a failure is not retried
+     * every minute: the Monday run and the Send Invitation button are the fallback.
+     */
+    public function processDue()
+    {
+        try {
+            $res   = Mage::getSingleton('core/resource');
+            $write = $res->getConnection('core_write');
+            $runs  = $res->getTableName('course_runs');
+            $due   = $write->fetchCol("SELECT run_id FROM `$runs` WHERE trainer_invite_due = 1 LIMIT 50");
+            if (!$due) return;
+            $on  = Mage::getStoreConfigFlag(self::ENABLED_CONFIG_PATH);
+            $svc = Mage::getModel('mmd_rolemanager/trainerInvitationService');
+            foreach ($due as $runId) {
+                if (!$write->update($runs, array('trainer_invite_due' => 0),
+                    array('run_id = ?' => (int) $runId, 'trainer_invite_due = ?' => 1))) continue;
+                if (!$on) continue;
+                $why = $svc->notReadyReason((int) $runId);
+                if ($why !== '') {
+                    Mage::log('Event trigger run_id=' . $runId . ': not invited, ' . $why, Zend_Log::DEBUG, self::LOG_FILE);
+                    continue;
+                }
+                $r = $svc->sendNextInvitation((int) $runId);
+                Mage::log('Event trigger run_id=' . $runId . ': ' . $r['message'], Zend_Log::INFO, self::LOG_FILE);
+            }
+        } catch (Exception $e) {
+            Mage::log('Event trigger error: ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
         }
     }
 
@@ -91,6 +143,7 @@ class MMD_RoleManager_Model_Cron_TrainerInvitation
 
         foreach ($runs as $row) {
             try {
+                if ($svc->notReadyReason((int) $row['run_id']) !== '') { $skipped++; continue; }
                 $result = $svc->sendNextInvitation((int) $row['run_id']);
                 if ($result['success']) {
                     $sent++;

@@ -104,7 +104,13 @@ class MMD_RoleManager_Adminhtml_CoursesaveController extends Mage_Adminhtml_Cont
                 if ((int) $req->getParam('storefront_trainers_configured', 0) === 1) {
                     $storefrontIds = (string) $req->getParam('storefront_trainer_user_ids', '');
                 }
-                $this->_persistProductTrainerPool($courseId, $v, $storefrontIds);
+                // Ranking: the default trainer (one) and the starred trainers (Approved Trainers tab).
+                $rank = null;
+                if ((int) $req->getParam('trainer_rank_configured', 0) === 1) {
+                    $rank = array('default' => (int) $req->getParam('trainer_default_user_id', 0),
+                        'starred' => array_filter(array_map('intval', explode(',', (string) $req->getParam('trainer_starred_user_ids', '')))));
+                }
+                $this->_persistProductTrainerPool($courseId, $v, $storefrontIds, $rank);
             }
             // Strip legacy trainer names from the trainerprofile HTML when the × was clicked
             $legacyRemove = trim((string)$req->getParam('legacy_trainer_remove', ''));
@@ -1438,7 +1444,7 @@ class MMD_RoleManager_Adminhtml_CoursesaveController extends Mage_Adminhtml_Cont
      * Shared by saveTrainerAccountsAction (Assign Trainer modal) and
      * saveAction (Edit Course → Trainer Details tab).
      */
-    protected function _persistProductTrainerPool($productId, $rawUserIds, $rawStorefrontUserIds = null)
+    protected function _persistProductTrainerPool($productId, $rawUserIds, $rawStorefrontUserIds = null, $rank = null)
     {
         $productId = (int) $productId;
         if (!$productId) return array();
@@ -1452,12 +1458,27 @@ class MMD_RoleManager_Adminhtml_CoursesaveController extends Mage_Adminhtml_Cont
         // replaces the candidate pool. Edit Course passes an explicit list;
         // null means this save did not touch website visibility.
         $existingVisibility = array();
+        $existingRank = array();   // user_id => array(is_default, is_starred); $rank null keeps them
         foreach ($read->fetchAll(
-            "SELECT user_id, show_on_storefront FROM `$ptTbl` WHERE product_id = ?",
+            "SELECT user_id, show_on_storefront, is_default, is_starred FROM `$ptTbl` WHERE product_id = ?",
             array($productId)
         ) as $row) {
             $existingVisibility[(int) $row['user_id']] = $row['show_on_storefront'] === null
                 ? null : (int) $row['show_on_storefront'];
+            $existingRank[(int) $row['user_id']] = array((int) $row['is_default'], (int) $row['is_starred']);
+        }
+        if (is_array($rank)) {
+            // One default trainer; at most MAX_STARRED starred, the default not counted (as ai-lms-tms).
+            $existingRank = array();
+            $default = (int) $rank['default'];
+            if ($default > 0) $existingRank[$default] = array(1, 0);
+            $n = 0;
+            foreach ((array) $rank['starred'] as $uid) {
+                $uid = (int) $uid;
+                if ($uid <= 0 || $uid === $default || $n >= MMD_RoleManager_Helper_Trainer::MAX_STARRED) continue;
+                $existingRank[$uid] = array(0, 1);
+                $n++;
+            }
         }
 
         $requestedStorefront = null;
@@ -1508,6 +1529,8 @@ class MMD_RoleManager_Adminhtml_CoursesaveController extends Mage_Adminhtml_Cont
                 'user_id'    => $uid,
                 'sort_order' => $sort++,
                 'show_on_storefront' => $showOnStorefront,
+                'is_default' => isset($existingRank[$uid]) ? $existingRank[$uid][0] : 0,
+                'is_starred' => isset($existingRank[$uid]) ? $existingRank[$uid][1] : 0,
             ));
         }
 

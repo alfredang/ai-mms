@@ -1835,10 +1835,15 @@ if ($_editingMode) {
                     $_allTrainerEmails[$_uid] = $_acc['email'];
                     $_allTrainerTels[$_uid]   = isset($_acc['tel']) ? $_acc['tel'] : '';
                 }
-                foreach ($_trHelper->getProductTrainerAccounts($_selectedCourseId) as $_pa) {
+                $_trainerRank = array(); // user_id => default / starred / classes / score (Trainer Ranking Subflow)
+                $_pool = $_trHelper->getProductTrainerAccounts($_selectedCourseId);
+                $_poolStats = $_trHelper->trainerStats($_selectedCourseId, array_column($_pool, 'user_id'));
+                foreach ($_pool as $_pa) {
                     $_uid = (int) $_pa['user_id'];
                     $_assignedIds[] = $_uid;
                     if (isset($_allTrainers[$_uid])) $_trainerNames[] = $_allTrainers[$_uid];
+                    $_trainerRank[$_uid] = array('d' => (int) $_pa['is_default'], 's' => (int) $_pa['is_starred'],
+                        'c' => (int) $_poolStats[$_uid]['classes'], 'r' => $_poolStats[$_uid]['score']);
                 }
             } catch (Exception $e) {}
 
@@ -1869,6 +1874,7 @@ if ($_editingMode) {
                 'all_trainer_emails' => $_allTrainerEmails,
                 'all_trainer_tels' => $_allTrainerTels,
                 'assigned_ids'     => $_assignedIds,
+                'trainer_rank'     => isset($_trainerRank) ? $_trainerRank : array(),
                 'legacy_trainers'  => $_legacyTrainerNames,
                 'learning_outcomes' => $_editProd->getData('description') ?: '',
                 'brochure_url'      => $_brochureUrl,
@@ -4608,8 +4614,18 @@ $_dcfScopeLabel = '[' . strtoupper($_seoActiveCountry) . ' STORE]';
                 </div>
                 <input type="hidden" name="trainer_user_ids" id="trainer-ids" value="<?php echo htmlspecialchars(implode(',', $_editCourseData['assigned_ids'])) ?>" />
                 <input type="hidden" name="legacy_trainer_remove" id="legacy-trainer-remove" value="" />
+<?php
+    $_trDefault = 0; $_trStarred = array();
+    foreach ($_editCourseData['trainer_rank'] as $_ruid => $_rk) {
+        if ($_rk['d']) $_trDefault = (int) $_ruid;
+        if ($_rk['s']) $_trStarred[] = (int) $_ruid;
+    }
+?>
+                <input type="hidden" name="trainer_rank_configured" value="1" />
+                <input type="hidden" name="trainer_default_user_id" id="trainer-default-id" value="<?php echo (int) $_trDefault ?>" />
+                <input type="hidden" name="trainer_starred_user_ids" id="trainer-starred-ids" value="<?php echo htmlspecialchars(implode(',', $_trStarred)) ?>" />
                 <div class="tr-picker-wrap">
-                    <div style="color:var(--t5, #64748b);font-size:11px;margin:0 0 10px;">These are the course's <strong style="color:var(--t4, #94a3b8);">candidate</strong> trainers — they get invited (and confirmed on accept) per class. The order below is the invite precedence: <strong style="color:var(--t4, #94a3b8);">row 1 is the primary trainer</strong>. Drag a row, or use the arrows, to reorder.</div>
+                    <div style="color:var(--t5, #64748b);font-size:11px;margin:0 0 10px;">These are the course's <strong style="color:var(--t4, #94a3b8);">approved</strong> trainers, invited one at a time for each class (Agentic Workflows → Training → Ranking Subflow). <strong style="color:var(--t4, #94a3b8);">Invite order</strong>: the default trainer (one), then the starred trainers (up to <?php echo (int) MMD_RoleManager_Helper_Trainer::MAX_STARRED ?>), then the rest ranked by average review score and classes conducted. The list order breaks ties: drag a row, or use the arrows, to reorder.</div>
 
                     <!-- Assigned roster — numbered table, drag/arrow reorder, remove. -->
                     <table class="tr-assigned-table" id="trainer-assigned-table">
@@ -4619,6 +4635,11 @@ $_dcfScopeLabel = '[' . strtoupper($_seoActiveCountry) . ' STORE]';
                                 <th>Trainer</th>
                                 <th>Telephone</th>
                                 <th>Email</th>
+                                <th class="tr-col-rank" title="The course's default trainer, invited first">Default</th>
+                                <th class="tr-col-rank" title="Starred trainers are invited after the default trainer">Star</th>
+                                <th class="tr-col-rank" title="This course's classes the trainer taught that have ended">Classes</th>
+                                <th class="tr-col-rank" title="Average 1-5 rating learners gave those classes">Score</th>
+                                <th class="tr-col-rank" title="Order in which trainers are invited">Invite order</th>
                                 <th class="tr-col-act"></th>
                             </tr>
                         </thead>
@@ -4682,6 +4703,26 @@ $_dcfScopeLabel = '[' . strtoupper($_seoActiveCountry) . ' STORE]';
                     // (see _persistProductTrainerPool) — so reordering rows is
                     // just rewriting this string. Single source of truth.
                     function getIds() { return (hidden.value || '').split(',').filter(Boolean); }
+                    // Trainer Ranking Subflow: default (one), starred (max MAX_STAR), then score and classes.
+                    var RANK = <?php echo json_encode((object) $_editCourseData['trainer_rank']) ?>;
+                    var MAX_STAR = <?php echo (int) MMD_RoleManager_Helper_Trainer::MAX_STARRED ?>;
+                    var defEl = document.getElementById('trainer-default-id');
+                    var starEl = document.getElementById('trainer-starred-ids');
+                    function starIds() { return (starEl.value || '').split(',').filter(Boolean); }
+                    function inviteOrder(ids) {
+                        var def = defEl.value, stars = starIds();
+                        var rows = ids.map(function(id, i){
+                            var k = RANK[id] || {};
+                            return {id: id, d: id === def ? 1 : 0, s: stars.indexOf(id) !== -1 ? 1 : 0,
+                                    r: (k.r === null || k.r === undefined) ? -1 : +k.r, c: +(k.c || 0), i: i};
+                        });
+                        rows.sort(function(a, b){
+                            return (b.d - a.d) || (b.s - a.s) || (b.r - a.r) || (b.c - a.c) || (a.i - b.i);
+                        });
+                        var pos = {};
+                        rows.forEach(function(r, n){ pos[r.id] = n + 1; });
+                        return pos;
+                    }
                     function setIds(ids) {
                         hidden.value = ids.join(',');
                         rebuildTags();
@@ -4708,6 +4749,10 @@ $_dcfScopeLabel = '[' . strtoupper($_seoActiveCountry) . ' STORE]';
                         if (!body) return;
 
                         body.innerHTML = '';
+                        // A trainer taken off the list stops being the default or starred.
+                        if (defEl.value !== '0' && ids.indexOf(defEl.value) === -1) defEl.value = '0';
+                        starEl.value = starIds().filter(function(x){ return ids.indexOf(x) !== -1; }).join(',');
+                        var order = inviteOrder(ids), stars = starIds();
                         ids.forEach(function(id, idx){
                             var item = document.querySelector('#trainer-list .tr-picker-item[data-id="' + id + '"]');
                             if (!item) return;
@@ -4722,6 +4767,11 @@ $_dcfScopeLabel = '[' . strtoupper($_seoActiveCountry) . ' STORE]';
                                 '<td class="tr-cell-name">' + esc(nm) + '</td>' +
                                 '<td class="tr-cell-tel">' + esc(tel) + '</td>' +
                                 '<td class="tr-cell-email">' + esc(em) + '</td>' +
+                                '<td class="tr-col-rank"><button type="button" class="tr-rank-btn' + (defEl.value === id ? ' is-on' : '') + '" data-act="default" title="Make the default trainer" aria-pressed="' + (defEl.value === id) + '">' + (defEl.value === id ? '&#9679;' : '&#9675;') + '</button></td>' +
+                                '<td class="tr-col-rank"><button type="button" class="tr-rank-btn tr-rank-star' + (stars.indexOf(id) !== -1 ? ' is-on' : '') + '" data-act="star" title="Star this trainer" aria-pressed="' + (stars.indexOf(id) !== -1) + '">' + (stars.indexOf(id) !== -1 ? '&#9733;' : '&#9734;') + '</button></td>' +
+                                '<td class="tr-col-rank">' + (RANK[id] ? (+RANK[id].c) : '&ndash;') + '</td>' +
+                                '<td class="tr-col-rank">' + (RANK[id] && RANK[id].r !== null ? (+RANK[id].r).toFixed(2) : '&ndash;') + '</td>' +
+                                '<td class="tr-col-rank">' + order[id] + '</td>' +
                                 '<td class="tr-col-act">' +
                                   '<button type="button" class="tr-act" data-act="up" title="Move up" aria-label="Move up"' + (idx === 0 ? ' disabled' : '') + '>' + ICON_UP + '</button>' +
                                   '<button type="button" class="tr-act" data-act="down" title="Move down" aria-label="Move down"' + (idx === ids.length - 1 ? ' disabled' : '') + '>' + ICON_DOWN + '</button>' +
@@ -4738,6 +4788,27 @@ $_dcfScopeLabel = '[' . strtoupper($_seoActiveCountry) . ' STORE]';
 
                     // Arrow + delete (event-delegated, survives re-render).
                     document.getElementById('trainer-assigned-body').addEventListener('click', function(e){
+                        var rb = e.target.closest ? e.target.closest('.tr-rank-btn') : null;
+                        if (rb) {
+                            var rid = rb.closest('tr').getAttribute('data-id');
+                            var st = starIds();
+                            if (rb.getAttribute('data-act') === 'default') {
+                                defEl.value = defEl.value === rid ? '0' : rid;
+                                starEl.value = st.filter(function(x){ return x !== defEl.value; }).join(',');
+                            } else if (st.indexOf(rid) !== -1) {
+                                starEl.value = st.filter(function(x){ return x !== rid; }).join(',');
+                            } else if (rid === defEl.value) {
+                                return;   // the default trainer is already first
+                            } else if (st.length >= MAX_STAR) {
+                                alert('Up to ' + MAX_STAR + ' starred trainers. Remove a star first.');
+                                return;
+                            } else {
+                                st.push(rid);
+                                starEl.value = st.join(',');
+                            }
+                            rebuildTags();
+                            return;
+                        }
                         var btn = e.target.closest ? e.target.closest('.tr-act') : null;
                         if (!btn || btn.disabled) return;
                         var row = btn.closest('tr');
@@ -12484,6 +12555,7 @@ $_apiKeys = array(
     'wsq'      => array('label' => 'Course/Trainer Bot',  'style' => 'header', 'header' => 'X-API-Key', 'config' => 'courses/general/wsq_schedule_api_key', 'mask' => $_apiKeyMask('courses/general/wsq_schedule_api_key'), 'rotate' => 'System → Configuration → MMD → Provider Manager → WSQ Schedule API Key'),
     'trainer'  => array('label' => 'Trainer Reminders (alt)', 'style' => 'header', 'header' => 'X-API-Key', 'config' => 'courses/general/trainer_reminders_api_key', 'mask' => $_apiKeyMask('courses/general/trainer_reminders_api_key'), 'rotate' => 'Separate key from the bot key above, for audit / rotation independence — either is accepted.'),
     'airelay'  => array('label' => 'OpenAI Relay (MY/GH)', 'style' => 'header', 'header' => 'X-API-Key', 'config' => 'mmd_ai/relay/api_keys', 'mask' => $_apiKeyMask('mmd_ai/relay/api_keys')),
+    'tmsfeed'  => array('label' => 'TMS Registration Feed', 'style' => 'header', 'header' => 'X-API-Key', 'config' => 'mmd/tms_registration/feed_api_key', 'mask' => $_apiKeyMask('mmd/tms_registration/feed_api_key')),
     'sync'     => array('label' => 'Course/Class Sync',   'style' => 'header', 'header' => 'X-API-Key', 'config' => 'mmd/course_sync/api_key', 'mask' => $_apiKeyMask('mmd/course_sync/api_key')),
     'reindex'  => array('label' => 'Reindex',             'style' => 'query',  'param'  => 'token',     'config' => 'mmd_reindex/api/token',   'mask' => $_apiKeyMask('mmd_reindex/api/token')),
 );
@@ -12544,6 +12616,14 @@ $_apiCategories = array(
                 'notes' => array('Body: {"courses":[{"course_code","ssg_course_code","status","reason","support_from","support_to","has_future_run","checked_at"}]}. Non-TGS codes and unknown statuses are skipped.', 'Response: status_changes = courses whose status differs from the stored one; approver_notified = whether the email went out; visibility_changed is always 0 (kept for older clients); runs_needed = enabled courses SSG has no future run for.'),
                 'exampleRequest' => "curl -X POST -H \"X-API-Key: <key>\" -H \"Content-Type: application/json\" \\\n  -d '{\"courses\":[{\"course_code\":\"TGS-2026066894\",\"status\":\"no_public_run\"}]}' \\\n  \"__BASE_URL__/courses/api_availability\"",
                 'exampleResponse' => "{ \"success\": true, \"matched\": 1, \"visibility_changed\": 0, \"status_changes\": 1, \"approver_notified\": true, \"unmatched\": [], \"runs_needed\": [] }",
+            ),
+            array(
+                'method' => 'POST', 'path' => '/courses/api_tms_order_enrolled', 'authKey' => 'tmsfeed',
+                'title' => 'Order Enrolled (TMS → storefront)',
+                'description' => 'ai-lms-tms calls this once the learner of a funded (TGS-) order item is enrolled on TPGateway and on the class of the TMS Admin Calendar. Each reported item is recorded; when every live TGS- item of the order is reported, the order status becomes "Enrolled" (the order state is unchanged) with a note in the order history, and the learner is not emailed. Not reported yet: the order keeps Pending / Processing. A complete, cancelled, closed or held order is never changed. dryRun defaults to true.',
+                'notes' => array('Body: {"dryRun": false, "orders": [{"orderNumber", "orderItemIds": [int], "courseRunId"}]}, at most 100 orders.', 'Result per order: enrolled | already_enrolled | waiting (not every funded item reported yet) | unchanged (order not open) | not_found | invalid.', 'Same key as the TMS registration feed (mmd/tms_registration/feed_api_key).'),
+                'exampleRequest' => "curl -X POST -H \"X-API-Key: <key>\" -H \"Content-Type: application/json\" \\\n  -d '{\"dryRun\":false,\"orders\":[{\"orderNumber\":\"100042715\",\"orderItemIds\":[50720],\"courseRunId\":\"1386178\"}]}' \\\n  \"__BASE_URL__/courses/api_tms_order_enrolled\"",
+                'exampleResponse' => "{ \"success\": true, \"dryRun\": false, \"results\": [{ \"orderNumber\": \"100042715\", \"result\": \"enrolled\", \"detail\": \"\", \"reported\": 1, \"items\": 1 }] }",
             ),
             array(
                 'method' => 'GET', 'path' => '/courses/api_search', 'authKey' => 'wsq',
@@ -12620,6 +12700,21 @@ $_apiCategories = array(
                 ),
                 'exampleRequest' => "curl -H \"X-API-Key: <key>\" \\\n  \"__BASE_URL__/courses/api_reminders?target_date=2026-07-24\"",
                 'exampleResponse' => "{\n  \"data\": {\n    \"filter_date\": \"2026-07-24\", \"count\": 1,\n    \"note\": \"MMS does NOT send these reminders...\",\n    \"reminders\": [{\n      \"class_id\": \"SG004267\", \"course_code\": \"C138\", \"start_date\": \"2026-07-24\",\n      \"trainer\": { \"name\": \"Sanjiv Venkatram\", \"email\": \"...\", \"telephone\": \"+6591234567\", \"source\": \"mms-account\" },\n      \"formatted_message\": \"Dear Sanjiv Venkatram\\nThis is a gentle reminder...\"\n    }],\n    \"fallback_check\": { \"summary\": \"3 total classes on 2026-07-24; 1 confirmed; 2 need attention\", \"classes_needing_attention\": [ /* ... */ ] }\n  }\n}",
+            ),
+            array(
+                'method' => 'GET / POST', 'path' => '/courses/api_trainer_whatsapp', 'authKey' => 'trainer',
+                'title' => 'Trainer Invitation WhatsApp Feed',
+                'description' => 'The WhatsApp messages of the non-WSQ Trainer Assignment flow: an invitation (sent with the invitation email) and the Thursday reminder. MMS only queues them; the WhatsApp agent reads the queue, sends each message, and reports the result back.',
+                'queryParams' => array(
+                    array('name' => 'limit', 'type' => 'int', 'required' => false, 'description' => 'GET: 1 to 100 pending messages, oldest first. Default 20.'),
+                ),
+                'notes' => array(
+                    'GET returns the pending messages; POST {"results":[{"id":12,"status":"sent"},{"id":13,"status":"failed","error":"..."}]} marks them. A message not sent within 72 hours is dropped (the email still went).',
+                    'phone is digits with the country code and no + (SG 65, MY 60, GH 233), taken from the trainer\'s account; a trainer with no usable phone gets no WhatsApp message.',
+                    'Accepts the trainer-reminders key (or the WSQ schedule key). 503 when neither is set on the site, 401 on a wrong key.',
+                ),
+                'exampleRequest' => "curl -H \"X-API-Key: <key>\" \"__BASE_URL__/courses/api_trainer_whatsapp?limit=20\"\n\ncurl -X POST -H \"X-API-Key: <key>\" -H \"Content-Type: application/json\" \\\n  -d '{\"results\":[{\"id\":12,\"status\":\"sent\"}]}' \"__BASE_URL__/courses/api_trainer_whatsapp\"",
+                'exampleResponse' => "{\n  \"success\": true,\n  \"notifications\": [{\n    \"id\": 12, \"kind\": \"invitation\", \"phone\": \"6591234567\", \"trainer_name\": \"Sanjiv Venkatram\",\n    \"class_id\": \"C000042\", \"message\": \"Hi Sanjiv, you are invited to teach ... Please accept or decline from the email.\",\n    \"created_at\": \"2026-12-17T02:00:00Z\"\n  }]\n}\n\nPOST -> { \"success\": true, \"updated\": 1 }",
             ),
             array(
                 'method' => 'GET', 'path' => '/courses/api_trainers', 'authKey' => 'trainer',

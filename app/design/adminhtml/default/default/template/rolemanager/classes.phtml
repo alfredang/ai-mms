@@ -281,6 +281,7 @@ $assignBase = Mage::helper('adminhtml')->getUrl('adminhtml/dashboard', array('_q
             <option value="" <?php echo ($_bucket !== 'ongoing') ? 'selected' : '' ?>>All States</option>
             <option value="pending">Pending</option>
             <option value="confirmed" <?php echo ($_bucket === 'ongoing') ? 'selected' : '' ?>>Confirmed</option>
+            <option value="cancelled">Cancelled</option>
         </select>
     </div>
 
@@ -317,10 +318,12 @@ $assignBase = Mage::helper('adminhtml')->getUrl('adminhtml/dashboard', array('_q
             if ($trainerName === '' && isset($trainerMap[(int)$r['trainer_option_id']])) {
                 $trainerName = $trainerMap[(int)$r['trainer_option_id']];
             }
-            $state = ((int)$r['trainer_user_id'] > 0 || (int)$r['trainer_option_id'] > 0) ? 'confirmed' : 'pending';
+            $state = strtolower(Mage::helper('mmd_rolemanager')->classStatus(
+                (int)$r['trainer_user_id'] > 0 || (int)$r['trainer_option_id'] > 0, (int)$r['enrolled'], $r['course_start_date']));
             $stateColor = array(
                 'pending'   => array('bg'=>'rgba(245,158,11,.15)', 'color'=>'#f59e0b'),
                 'confirmed' => array('bg'=>'rgba(34,197,94,.15)',  'color'=>'#22c55e'),
+                'cancelled' => array('bg'=>'rgba(239,68,68,.15)',  'color'=>'#ef4444'),
             );
             $sc      = $stateColor[$state];
             $editUrl = $assignBase . '#class-' . $classId;

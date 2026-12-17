@@ -49,13 +49,10 @@ class MMD_RoleManager_Model_ClassCalendar
         foreach ($rows as $r) {
             $runId = (int) $r['run_id'];
             $link  = $handover->link($runId);
-            if ($link && !(int) $link['active']) {
-                $status = 'cancelled';
-            } else {
-                $linkTrainers = $link ? (array) ((json_decode((string) ($link['result_json'] ?? ''), true) ?: array())['trainer_user_ids'] ?? array()) : array();
-                $status = ((int) $r['trainer_user_id'] > 0 || (int) $r['trainer_option_id'] > 0 || array_filter($linkTrainers))
-                    ? 'confirmed' : 'pending';
-            }
+            $linkTrainers = $link ? (array) ((json_decode((string) ($link['result_json'] ?? ''), true) ?: array())['trainer_user_ids'] ?? array()) : array();
+            $status = strtolower(Mage::helper('mmd_rolemanager')->classStatus(
+                (int) $r['trainer_user_id'] > 0 || (int) $r['trainer_option_id'] > 0 || array_filter($linkTrainers),
+                (int) $r['enrolled'], $r['course_start_date'], $link && !(int) $link['active']));
             // Who sees what (user rule 2026-12-15): learner = Confirmed; trainer = Confirmed
             // and Cancelled; admin = those two, plus Pending for classes that have not started.
             if ($status === 'cancelled' && $mode === 'learner') continue;
