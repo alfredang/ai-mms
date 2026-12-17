@@ -59,7 +59,7 @@ class MMD_QuickBooks_Model_Invoice
         }
         foreach ($items as $item) {
             if (stripos((string) $item->getSku(), 'TGS-') === 0) {
-                return 'Funded (TGS-) courses are invoiced by the LMS-TMS.';
+                return 'Funded (TGS-) courses are invoiced by the LMS.';
             }
         }
         return '';

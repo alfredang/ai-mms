@@ -20,6 +20,9 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
     const LMS_ALERT_TO_PATH = MMD_Courses_Model_LmsOrderPush::ALERT_TO_PATH;
     const LMS_ALERT_CC_PATH = MMD_Courses_Model_LmsOrderPush::ALERT_CC_PATH;
     const INVITE_CC_PATH  = 'mmd/trainer_invitation/cc';
+    /** "No trainer left to invite" escalation: its own lists (user rule 2026-12-18; empty = the staff alert lists). */
+    const NO_TRAINER_TO_PATH = 'mmd/trainer_invitation/alert_to';
+    const NO_TRAINER_CC_PATH = 'mmd/trainer_invitation/alert_cc';
     const ALERT_TEMPLATE  = 'Agentic Workflow Stopped Alert';
     const ORDER_COPY_PATH = 'sales_email/order/copy_to';
 
@@ -33,6 +36,8 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
             'lms_alert_to' => self::LMS_ALERT_TO_PATH,
             'lms_alert_cc' => self::LMS_ALERT_CC_PATH,
             'invite_cc'    => self::INVITE_CC_PATH,
+            'notrainer_to' => self::NO_TRAINER_TO_PATH,
+            'notrainer_cc' => self::NO_TRAINER_CC_PATH,
         );
     }
 
@@ -41,13 +46,23 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
         switch ($field) {
             case 'order_copy':
                 return $this->__('Order confirmation: copy list (%s)', Mage::getStoreConfig('sales_email/order/copy_method') === 'copy' ? $this->__('separate copy') : $this->__('Bcc'));
-            case 'alert_to':     return $this->__('Staff alerts (workflow stopped, no trainer left): To');
-            case 'alert_cc':     return $this->__('Staff alerts (workflow stopped, no trainer left): Cc');
-            case 'lms_alert_to': return $this->__('Order did not reach the TMS: To');
-            case 'lms_alert_cc': return $this->__('Order did not reach the TMS: Cc');
+            case 'alert_to':     return $this->__('Staff alerts (workflow stopped): To');
+            case 'alert_cc':     return $this->__('Staff alerts (workflow stopped): Cc');
+            case 'notrainer_to': return $this->__('No trainer left to invite: To');
+            case 'notrainer_cc': return $this->__('No trainer left to invite: Cc');
+            case 'lms_alert_to': return $this->__('Order did not reach the LMS: To');
+            case 'lms_alert_cc': return $this->__('Order did not reach the LMS: Cc');
             case 'invite_cc':    return $this->__('Trainer invitation: Cc');
         }
         return $field;
+    }
+
+    /** To / Cc of the "no trainer left to invite" alert: its own lists, else the staff alert lists. */
+    public function noTrainerAddresses()
+    {
+        $to = $this->addresses(self::NO_TRAINER_TO_PATH);
+        if (!$to) return array($this->addresses(self::ALERT_TO_PATH), $this->addresses(self::ALERT_CC_PATH));
+        return array($to, $this->addresses(self::NO_TRAINER_CC_PATH));
     }
 
     public function isSg()
@@ -75,10 +90,10 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
             case 'wsq-registration':
                 return $this->lmsTriggerOn()
                     ? $this->_make('active', 'ok', $this->__('Runs the moment a WSQ order is placed or cancelled. It has no scheduled job.'), null)
-                    : $this->_make('inactive', 'off', $this->__('Sending WSQ orders to the TMS is off on this site (mmd/lms_order_trigger/enabled).'), null);
+                    : $this->_make('inactive', 'off', $this->__('Sending WSQ orders to the LMS is off on this site (mmd/lms_order_trigger/enabled).'), null);
             case 'trainer-invitation':
             case 'trainer-assignment-subflow':
-                return $this->_scheduled('mmd_rolemanager_trainer_invitation', $this->__('Trainer invitations (Monday 10:00) and reminders (Thursday 10:00)'),
+                return $this->_scheduled('mmd_rolemanager_trainer_invitation', $this->__('Trainer invitations (Monday 10:00); reminders after 3 days and expiry after 7 days (checked hourly)'),
                     $this->autoInviteOn() ? '' : $this->__('Automated Invitations is off: invitations go out only when staff click Send Invitation (switch: Class Management → All Classes).'));
             case 'trainer-ranking-subflow':
                 return $this->_make('active', 'ok', $this->__('Worked out each time an invitation goes out. It has no job of its own.'), null);
@@ -205,6 +220,12 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                 'note' => $this->addresses(self::ALERT_TO_PATH) ? '' : $this->__('No To address yet: no alert is sent until one is saved below'),
                 'configure' => $this->__('To and Cc: the form below'));
         };
+        list($ntTo, $ntCc) = $this->noTrainerAddresses();
+        $noTrainerAlert = array('name' => $this->__('No trainer left to invite (escalation)'), 'kind' => 'alert', 'lane' => '',
+            'when' => $this->__('When every approved trainer of the course has been invited for a class and none accepted; once until a trainer is invited again'),
+            'to' => $ntTo, 'cc' => $ntCc,
+            'note' => $ntTo ? '' : $this->__('No To address yet: no alert is sent until one is saved below'),
+            'configure' => $this->__('To and Cc: the form below'));
         switch ($guideId) {
             case 'registration':
                 $copy    = $this->cleanAddresses(Mage::getStoreConfig('sales_email/order/copy_to'));
@@ -220,15 +241,15 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
 
             case 'wsq-registration':
                 return array(
-                    array('name' => $this->__('Order did not reach the TMS (escalation)'), 'kind' => 'alert', 'lane' => 'WSQ',
-                        'when' => $this->__('Right after a funded order is placed or cancelled, when the TMS has not confirmed it holds the order (checked again %s seconds later)', MMD_Courses_Model_LmsOrderPush::RECHECK_SECS),
+                    array('name' => $this->__('Order did not reach the LMS (escalation)'), 'kind' => 'alert', 'lane' => 'WSQ',
+                        'when' => $this->__('Right after a funded order is placed or cancelled, when the LMS has not confirmed it holds the order (checked again %s seconds later)', MMD_Courses_Model_LmsOrderPush::RECHECK_SECS),
                         'to' => $this->addresses(self::LMS_ALERT_TO_PATH), 'cc' => $this->addresses(self::LMS_ALERT_CC_PATH),
                         'note' => $this->addresses(self::LMS_ALERT_TO_PATH) ? '' : $this->__('No To address yet: no alert is sent until one is saved below'),
                         'configure' => $this->__('To and Cc: the form below')),
                     array('name' => $this->__('Enrolment forms, enrolment result and Needs attention alerts'), 'kind' => 'email', 'lane' => 'WSQ',
-                        'when' => $this->__('Sent by the TMS during its enrolment, not by this website'),
-                        'to' => $this->__('Set in the TMS'), 'cc' => $this->__('Set in the TMS'), 'note' => '',
-                        'configure' => $this->__('TMS → Training Provider → Templates → Order Enrolment Emails')),
+                        'when' => $this->__('Sent by the LMS during its enrolment, not by this website'),
+                        'to' => $this->__('Set in the LMS'), 'cc' => $this->__('Set in the LMS'), 'note' => '',
+                        'configure' => $this->__('LMS → Training Provider → Templates → Order Enrolment Emails')),
                 );
 
             case 'nonwsq-registration':
@@ -249,17 +270,16 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                         'configure' => $this->__('Cc list: the form below. Switch: Class Management → All Classes → Automated Invitations'),
                         'templates' => $this->templateLinks(array(constant($svc . '::TPL_INVITE')))),
                     array('name' => $this->__('Invitation reminder (email and WhatsApp)'), 'kind' => 'email', 'lane' => 'Non-WSQ',
-                        'when' => $this->__('Thursday 10:00, once, when the trainer has not answered'),
+                        'when' => $this->__('3 days after the invitation, once, when the trainer has not answered'),
                         'to' => $this->__('The invited trainer'), 'cc' => $cc,
-                        'note' => $this->__('Unanswered on the next Monday: the invitation expires and the next trainer is invited'),
+                        'note' => $this->__('Unanswered 7 days after the invitation: it expires and the next trainer is invited'),
                         'configure' => $this->__('Same wording as the invitation, subject "Reminder: …"')),
                     array('name' => $this->__('Thank-you for accepting or declining'), 'kind' => 'email', 'lane' => 'Non-WSQ',
                         'when' => $this->__('When the trainer accepts or declines'),
                         'to' => $this->__('The trainer'), 'cc' => $cc, 'note' => '',
                         'configure' => $this->__('Cc list: the form below'),
                         'templates' => $this->templateLinks(array(constant($svc . '::TPL_ACCEPT'), constant($svc . '::TPL_DECLINE')))),
-                    $staffAlert($this->__('No trainer left to invite (escalation)'),
-                        $this->__('When every approved trainer of the course has been invited for a class and none accepted; once until a trainer is invited again')),
+                    $noTrainerAlert,
                 );
 
             case 'pre-class-info':
@@ -270,10 +290,14 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                         'configure' => $this->__('Email Templates'),
                         'templates' => $this->templateLinks(array(MMD_RoleManager_Model_ClassLearnerMail::TEMPLATE_FINAL))),
                     array('name' => $this->__('Welcome to LMS'), 'kind' => 'email', 'lane' => 'Non-WSQ',
-                        'when' => $this->__('10:00, 3 days before a confirmed class'),
+                        'when' => $this->__('10:00, 3 days before a confirmed class; a class confirmed later gets it within a minute, until 09:00 on the class day'),
                         'to' => $this->__('The learners (Bcc)'), 'cc' => $this->__('The template\'s CC field'), 'note' => '',
                         'configure' => $this->__('Email Templates'),
                         'templates' => $this->templateLinks(array(MMD_RoleManager_Model_ClassLearnerMail::TEMPLATE_WELCOME))),
+                    array('name' => $this->__('Trainer copy of both emails'), 'kind' => 'email', 'lane' => 'Non-WSQ',
+                        'when' => $this->__('With each of the two emails above'),
+                        'to' => $this->__('The class\'s trainer (an email of their own)'), 'cc' => '', 'note' => $this->__('Adds the Trainer checklist: take attendance every session and run the class survey before the class ends'),
+                        'configure' => $this->__('Same templates; the checklist is added by the system')),
                 );
 
             case 'lesson-delivery':

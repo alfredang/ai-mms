@@ -22,6 +22,9 @@ class MMD_RoleManager_Model_TrainerInvitationService
     const TABLE_RUNS        = 'course_runs';
     const TABLE_TRAINERS    = 'courses_trainers';
     const LOG_FILE          = 'trainer-invitations.log';
+    /** Reminder after 3 days without an answer; the invitation expires after 7 (user rule 2026-12-18). */
+    const REMIND_AFTER_DAYS = 3;
+    const EXPIRE_AFTER_DAYS = 7;
     const COMPANY_SHORT_NAME = 'Tertiary Infotech';
 
     /** @var Varien_Db_Adapter_Interface */
@@ -57,7 +60,7 @@ class MMD_RoleManager_Model_TrainerInvitationService
                 return array('success' => false, 'message' => 'Class run not found.');
             }
             if (Mage::helper('mmd_rolemanager/handover')->isManaged($runId)) {
-                return array('success' => false, 'message' => 'TMS owns invitations and trainer assignments for this class.');
+                return array('success' => false, 'message' => 'The LMS owns invitations and trainer assignments for this class.');
             }
             if (!empty($run['invitation_paused'])) {
                 return array('success' => false, 'message' => 'Invitations are paused for this class.');
@@ -132,7 +135,7 @@ class MMD_RoleManager_Model_TrainerInvitationService
             return array('success' => false, 'message' => 'Invalid or expired invitation link.', 'html' => 'invalid');
         }
         if (Mage::helper('mmd_rolemanager/handover')->isManaged($inv['run_id'])) {
-            return array('success' => false, 'message' => 'Manage this assignment in TMS.', 'html' => 'inactive');
+            return array('success' => false, 'message' => 'Manage this assignment in the LMS.', 'html' => 'inactive');
         }
         if ($inv['status'] === 'accepted') {
             return array('success' => true, 'message' => 'You have already accepted this invitation.', 'html' => 'already_accepted');
@@ -141,9 +144,10 @@ class MMD_RoleManager_Model_TrainerInvitationService
             return array('success' => false, 'message' => 'This invitation is no longer active.', 'html' => 'inactive');
         }
 
-        // Check if the run has replies blocked (admin manually confirmed a trainer externally).
+        // The class already has a trainer (e.g. assigned by hand in All Classes): the link no longer
+        // takes the class. Replaces the manual Block Reply switch (removed 2026-12-18).
         $run = $this->_loadRun((int)$inv['run_id']);
-        if ($run && !empty($run['invitation_replies_blocked'])) {
+        if ($run && ((int) $run['trainer_user_id'] > 0 || (int) $run['trainer_option_id'] > 0)) {
             $this->_write->update(
                 $this->_resource->getTableName(self::TABLE_INVITATIONS),
                 array('status' => 'blocked', 'responded_at' => now()),
@@ -187,6 +191,13 @@ class MMD_RoleManager_Model_TrainerInvitationService
                 array('run_id = ?' => (int)$inv['run_id'])
             );
         }
+        // The confirmed trainer gets the Trainer role on their account (user rule 2026-12-18), and
+        // the class points at that account so it shows in their LMS and they co-host the Meet.
+        $uid = $this->_ensureTrainerAccount($inv);
+        if ($uid) {
+            $this->_write->update($this->_resource->getTableName(self::TABLE_RUNS), array('trainer_user_id' => $uid),
+                array('run_id = ?' => (int) $inv['run_id'], '(trainer_user_id IS NULL OR trainer_user_id = 0)'));
+        }
         // Trainer confirmed, so the class is Confirmed: the event's Trainer line and the Meet
         // co-host follow now (no cron), and the class shows its trainer on the Admin Calendar.
         Mage::dispatchEvent('mmd_class_changed', array('run_id' => (int) $inv['run_id'], 'details' => true));
@@ -198,6 +209,54 @@ class MMD_RoleManager_Model_TrainerInvitationService
 
         $this->_sendConfirmationEmail($inv, 'accept');
         return array('success' => true, 'message' => 'Invitation accepted.', 'html' => 'accepted');
+    }
+
+    /**
+     * The confirmed trainer's dashboard account, with the Trainer role (user rule 2026-12-18): the
+     * invitation's account, else the account with the trainer's email, else a new active account
+     * (username = email; they sign in at /lmslogin with an emailed one-time code). An inactive
+     * account is switched on, and a learner-only account gets Trainer as its main role.
+     * Never throws: a failure is logged and the accept still stands. Returns the user id or 0.
+     */
+    protected function _ensureTrainerAccount(array $inv)
+    {
+        try {
+            $email = strtolower(trim((string) $inv['trainer_email']));
+            $au    = $this->_resource->getTableName('admin_user');
+            $map   = $this->_resource->getTableName('mmd_user_role_map');
+            $uid   = (int) $inv['trainer_user_id'];
+            if (!$uid && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                $uid = (int) $this->_read->fetchOne("SELECT user_id FROM `$au` WHERE LOWER(email) = ? ORDER BY is_active DESC, user_id LIMIT 1", array($email));
+            }
+            if (!$uid) {
+                if (!filter_var($email, FILTER_VALIDATE_EMAIL)) return 0;
+                $name  = trim((string) $inv['trainer_name']) ?: $email;
+                $parts = preg_split('/\s+/', $name, 2);
+                $user  = Mage::getModel('admin/user')->setData(array(
+                    'username' => $email, 'email' => $email, 'is_active' => 1,
+                    'firstname' => $parts[0], 'lastname' => isset($parts[1]) ? $parts[1] : '-',
+                    'password' => Mage::helper('core')->getRandomString(24),
+                ));
+                $user->save();
+                $uid = (int) $user->getId();
+                Mage::log(sprintf('Trainer account %d created for "%s" <%s> on accepting run_id=%d', $uid, $name, $email, $inv['run_id']), Zend_Log::INFO, self::LOG_FILE);
+            }
+            $roles = $this->_read->fetchCol("SELECT role_code FROM `$map` WHERE user_id = ?", array($uid));
+            if (!in_array('trainer', $roles, true)) {
+                $onlyLearner = !array_diff($roles, array('learner'));
+                if ($onlyLearner) $this->_write->update($map, array('is_primary' => 0), array('user_id = ?' => $uid));
+                $this->_write->insertOnDuplicate($map, array('user_id' => $uid, 'role_code' => 'trainer',
+                    'is_primary' => $onlyLearner ? 1 : 0, 'created_at' => now()), array('is_primary'));
+                Mage::log(sprintf('Trainer role given to account %d <%s> on accepting run_id=%d', $uid, $email, $inv['run_id']), Zend_Log::INFO, self::LOG_FILE);
+            }
+            // admin_user.created is ON UPDATE CURRENT_TIMESTAMP: keep it.
+            $this->_write->update($au, array('is_active' => 1, 'created' => new Zend_Db_Expr('created')),
+                array('user_id = ?' => $uid, 'is_active = 0'));
+            return $uid;
+        } catch (Exception $e) {
+            Mage::log('Trainer account/role on accept failed for run_id=' . $inv['run_id'] . ': ' . $e->getMessage(), Zend_Log::WARN, self::LOG_FILE);
+            return 0;
+        }
     }
 
     /**
@@ -216,7 +275,7 @@ class MMD_RoleManager_Model_TrainerInvitationService
             return array('success' => false, 'message' => 'Invalid or expired invitation link.', 'html' => 'invalid');
         }
         if (Mage::helper('mmd_rolemanager/handover')->isManaged($inv['run_id'])) {
-            return array('success'=>false,'message'=>'Manage this assignment in TMS.','html'=>'inactive');
+            return array('success'=>false,'message'=>'Manage this assignment in the LMS.','html'=>'inactive');
         }
         if ($inv['status'] === 'declined') {
             return array('success' => true, 'message' => 'You have already declined this invitation.', 'html' => 'already_declined');
@@ -260,7 +319,7 @@ class MMD_RoleManager_Model_TrainerInvitationService
         $run = $this->_loadRun($runId);
         if (!$run) return 'class not found';
         if (!preg_match('/^C\d/i', (string) $run['course_sku'])) return 'not a non-WSQ (C code) class';
-        if (Mage::helper('mmd_rolemanager/handover')->isManaged($runId)) return 'run by the TMS';
+        if (Mage::helper('mmd_rolemanager/handover')->isManaged($runId)) return 'run by the LMS';
         $end = (string) ($run['course_end_date'] ?: $run['course_start_date']);
         if ($end !== '' && substr($end, 0, 10) < Mage::getModel('core/date')->date('Y-m-d')) return 'class has ended';
         if (!empty($run['invitation_paused'])) return 'invitations paused';
@@ -274,18 +333,18 @@ class MMD_RoleManager_Model_TrainerInvitationService
     }
 
     /**
-     * Thursday 10:00: one reminder, by email and WhatsApp, for each invitation still pending that
-     * was sent before today, for a class that has not started (as ai-lms-tms
-     * auto-remind-trainer-invitations). The email is the invitation again, same Accept and Decline
-     * links, with "Reminder:" before the subject. Returns the number of reminders sent.
+     * Hourly: one reminder, by email and WhatsApp, for each invitation still pending
+     * REMIND_AFTER_DAYS (3) days after it was sent, for a class that has not started (user rule
+     * 2026-12-18). The email is the invitation again, same Accept and Decline links, with
+     * "Reminder:" before the subject. Returns the number of reminders sent.
      */
     public function sendReminders()
     {
         $this->_init();
         $date  = Mage::getModel('core/date');
         $today = $date->date('Y-m-d');
-        // sent_at is stored in UTC; "before today" means before today's midnight on this site.
-        $cut   = $date->gmtDate('Y-m-d H:i:s', $today . ' 00:00:00');
+        // sent_at is stored in UTC.
+        $cut   = gmdate('Y-m-d H:i:s', time() - self::REMIND_AFTER_DAYS * 86400);
         $rows  = $this->_read->fetchAll(
             'SELECT i.* FROM ' . $this->_resource->getTableName(self::TABLE_INVITATIONS) . ' i
                JOIN ' . $this->_resource->getTableName(self::TABLE_RUNS) . " cr ON cr.run_id = i.run_id
@@ -315,23 +374,23 @@ class MMD_RoleManager_Model_TrainerInvitationService
     }
 
     /**
-     * Monday 10:00: an invitation still pending after its Thursday reminder expires, and the next
-     * trainer of that class is invited at once, whatever the class date. Returns
-     * array('expired' => n, 'invited' => n).
+     * Hourly: an invitation still pending EXPIRE_AFTER_DAYS (7) days after it was sent expires,
+     * and the next trainer of that class is invited at once, whatever the class date (user rule
+     * 2026-12-18). Returns array('expired' => n, 'invited' => n).
      */
     public function expireUnanswered()
     {
         $this->_init();
         $rows = $this->_read->fetchAll('SELECT id, run_id, trainer_name FROM '
             . $this->_resource->getTableName(self::TABLE_INVITATIONS)
-            . " WHERE status = 'pending' AND reminded_at IS NOT NULL");
+            . " WHERE status = 'pending' AND sent_at < ?", array(gmdate('Y-m-d H:i:s', time() - self::EXPIRE_AFTER_DAYS * 86400)));
         $expired = 0; $invited = 0;
         foreach ($rows as $inv) {
             $n = $this->_write->update($this->_resource->getTableName(self::TABLE_INVITATIONS),
                 array('status' => 'expired'), array('id = ?' => (int) $inv['id'], 'status = ?' => 'pending'));
             if (!$n) continue;
             $expired++;
-            Mage::log(sprintf('Invitation of "%s" for run_id=%d expired: no reply after the reminder', $inv['trainer_name'], $inv['run_id']), Zend_Log::INFO, self::LOG_FILE);
+            Mage::log(sprintf('Invitation of "%s" for run_id=%d expired: no reply in ' . self::EXPIRE_AFTER_DAYS . ' days', $inv['trainer_name'], $inv['run_id']), Zend_Log::INFO, self::LOG_FILE);
             if ($this->notReadyReason((int) $inv['run_id']) === '') {
                 $r = $this->sendNextInvitation((int) $inv['run_id']);
                 if (!empty($r['success'])) $invited++;
@@ -362,7 +421,7 @@ class MMD_RoleManager_Model_TrainerInvitationService
         $links = Mage::helper('mmd_rolemanager/handover');
         foreach ($this->_read->fetchCol($sql, $bind) as $other) {
             $link = $links->link((int) $other);
-            if (!$link || (int) $link['active']) return true;   // a cancelled TMS class is no clash
+            if (!$link || (int) $link['active']) return true;   // a cancelled LMS class is no clash
         }
         return false;
     }
@@ -379,7 +438,7 @@ class MMD_RoleManager_Model_TrainerInvitationService
             array('run_id = ?' => (int) $run['run_id'], 'trainer_invite_exhausted_at IS NULL'));
         if (!$claimed) return;
         $status = Mage::helper('mmd_workflowguides/status');
-        $to = $status->addresses(MMD_WorkflowGuides_Helper_Status::ALERT_TO_PATH);
+        list($to, $ccList) = $status->noTrainerAddresses();
         // Local copies of the database hold the live Gmail account: only the live site sends.
         if (!$to || !Mage::getModel('mmd_rolemanager/classLearnerMail')->isProductionSite()) {
             Mage::log('run_id=' . $run['run_id'] . ': no trainer left to invite; staff alert not sent (no list, or not the live site)', Zend_Log::WARN, self::LOG_FILE);
@@ -394,7 +453,7 @@ class MMD_RoleManager_Model_TrainerInvitationService
             . '), and nobody has accepted.</p>'
             . '<p style="margin:0 0 12px;">Add trainers to the course (Edit Course → Approved Trainers) and click Send Invitation for the class, or assign a trainer by hand in Class Management → All Classes.</p>');
         try {
-            $cc = array_values(array_diff($status->addresses(MMD_WorkflowGuides_Helper_Status::ALERT_CC_PATH), $to));
+            $cc = array_values(array_diff($ccList, $to));
             Mage::helper('mmd_email/gmail')->send(implode(',', $to), $subject, $body, '', $cc);
         } catch (Exception $ex) {
             Mage::log('Exhausted-list alert failed for run_id=' . $run['run_id'] . ': ' . $ex->getMessage(), Zend_Log::WARN, self::LOG_FILE);
@@ -596,7 +655,7 @@ class MMD_RoleManager_Model_TrainerInvitationService
     protected function _dispatchInvitation(array $run, array $trainer)
     {
         if (Mage::helper('mmd_rolemanager/handover')->isManaged($run['run_id'])) {
-            return array('success'=>false,'message'=>'TMS owns invitations for this class.');
+            return array('success'=>false,'message'=>'The LMS owns invitations for this class.');
         }
         $token   = $this->_generateToken();
         $baseUrl = Mage::getBaseUrl(Mage_Core_Model_Store::URL_TYPE_WEB);
@@ -612,8 +671,8 @@ class MMD_RoleManager_Model_TrainerInvitationService
             $days = (int) floor((strtotime($run['course_end_date']) - strtotime($run['course_start_date'])) / 86400) + 1;
             $duration = $days . ' day' . ($days === 1 ? '' : 's');
         }
-        // Respond-by = now + 2 days, LMS format DD-MM-YYYY, 23:59 PM.
-        $confirmBy = date('d-m-Y', strtotime('+2 days')) . ', 23:59 PM';
+        // Respond-by = when the invitation expires: sent + EXPIRE_AFTER_DAYS, site time.
+        $confirmBy = Mage::getModel('core/date')->date('d-m-Y, h:i A', time() + self::EXPIRE_AFTER_DAYS * 86400);
 
         // Subject mirrors LMS: "<Short Name> LMS - Trainer Invitation for <Title> (<RunId>)".
         $runId   = $run['class_id'] ?: $run['course_sku'];

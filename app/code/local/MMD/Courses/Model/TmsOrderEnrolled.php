@@ -111,7 +111,7 @@ class MMD_Courses_Model_TmsOrderEnrolled
         }
         $was = $order->getStatus();
         $order->addStatusHistoryComment(
-            'Enrolled in the TMS (ai-lms-tms): enrolled on TPGateway and on the class of the TMS Admin Calendar'
+            'Enrolled in the LMS (ai-lms-tms): enrolled on TPGateway and on the class of the LMS Admin Calendar'
             . ($runId !== '' ? ' (course run ' . $runId . ')' : '') . '.',
             self::STATUS
         )->setIsCustomerNotified(false);

@@ -7,7 +7,7 @@ class MMD_Courses_Api_Tms_ImportController extends Mage_Core_Controller_Front_Ac
         if (!$this->getRequest()->isPost()) return $this->_json(405, array('success' => false, 'error' => 'POST required.'));
         $key = trim((string) Mage::getStoreConfig('mmd/tms_handover/api_key'));
         if (!Mage::getStoreConfigFlag('mmd/tms_handover/enabled') || $key === '') {
-            return $this->_json(503, array('success' => false, 'error' => 'TMS handover is disabled or unconfigured.'));
+            return $this->_json(503, array('success' => false, 'error' => 'LMS handover is disabled or unconfigured.'));
         }
         if (!hash_equals($key, (string) $this->getRequest()->getHeader('X-API-Key'))) return $this->_json(401, array('success' => false, 'error' => 'Invalid integration credential.'));
         $body = $this->getRequest()->getRawBody();

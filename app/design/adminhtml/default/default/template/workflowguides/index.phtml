@@ -279,7 +279,7 @@ $_wfgCategoryIcon = function ($emoji) {
                             </ol>
                             <?php if (!empty($_wfgSub['escalations'])): ?>
                             <span class="wfg-sub-escs">
-                                <?php foreach ($_wfgSub['escalations'] as $n => $_e): ?><span class="wfg-sub-esc"><span class="wfg-esc-no">E<?php echo $n + 1 ?></span><?php echo $this->escapeHtml($_e) ?></span><?php endforeach; ?>
+                                <?php foreach ($_wfgSub['escalations'] as $n => $_e): ?><span class="wfg-sub-esc"><span class="wfg-esc-no">E<?php echo $n + 1 ?></span><span class="wfg-sub-esc-diamond"><span class="wfg-sub-esc-inner"><span class="wfg-sub-esc-text"><?php echo $this->escapeHtml($_e) ?></span></span></span></span><?php endforeach; ?>
                             </span>
                             <?php endif; ?>
                             <a class="wfg-sub-open" href="<?php echo $_wfgUrl(array('guide' => $_wfgSub['guide'])) ?>"><?php echo $this->__('Open the subflow') ?> &rarr;</a>
@@ -290,7 +290,7 @@ $_wfgCategoryIcon = function ($emoji) {
                 <div class="wfg-row wfg-row-head">
                     <p class="wfg-col-head"><?php echo $this->escapeHtml($flow['heading']) ?></p>
                     <span></span>
-                    <p class="wfg-col-head wfg-col-head-esc"><?php echo $this->escapeHtml($_wfgEsc ? $this->__('Escalation to the admin (%s escalation points)', count($_wfgEsc)) : $this->__('No escalation point in this flow')) ?></p>
+                    <p class="wfg-col-head wfg-col-head-esc"><?php echo $this->escapeHtml($_wfgEsc ? (count($_wfgEsc) === 1 ? $this->__('Escalation to the admin (1 escalation point)') : $this->__('Escalation to the admin (%s escalation points)', count($_wfgEsc))) : $this->__('No escalation point in this flow')) ?></p>
                 </div>
                 <?php endif; ?>
                 <?php foreach ($flow['nodes'] as $i => $node):

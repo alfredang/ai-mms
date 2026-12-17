@@ -4,10 +4,10 @@
  * both gated by mmd/trainer_invitation/auto_enabled (absent = OFF):
  *  - Event: processDue(), called by the every-minute class formation worker, invites the next
  *    trainer for each class a learner joined (MMD_RoleManager_Model_TrainerInvitationTrigger).
- *  - Schedule: run(), Monday 10:00 (site time): invitations still unanswered after their Thursday
- *    reminder expire and the next trainer is invited; then every class starting in the window
- *    with learners and no trainer is invited. remind(), Thursday 10:00: reminder email and
- *    WhatsApp for invitations still pending.
+ *  - Schedule: run(), Monday 10:00 (site time): every class starting in the window with learners
+ *    and no trainer is invited. remind(), hourly (user rule 2026-12-18): reminder email and
+ *    WhatsApp 3 days after an unanswered invitation; at 7 days the invitation expires and the
+ *    next trainer is invited.
  *
  * Idempotent: skip-set in TrainerInvitationService prevents duplicate
  * sends to trainers who already have a pending/accepted invitation.
@@ -51,7 +51,7 @@ class MMD_RoleManager_Model_Cron_TrainerInvitation
         }
     }
 
-    /** Thursday 10:00: reminder email and WhatsApp to trainers who have not answered. */
+    /** Hourly: reminders at 3 days, then expiry and the next trainer at 7 days. */
     public function remind()
     {
         if (!Mage::getStoreConfigFlag(self::ENABLED_CONFIG_PATH)) {
@@ -60,7 +60,9 @@ class MMD_RoleManager_Model_Cron_TrainerInvitation
         }
         try {
             $n = Mage::getModel('mmd_rolemanager/trainerInvitationService')->sendReminders();
-            Mage::log('Trainer reminders sent: ' . $n, Zend_Log::INFO, self::LOG_FILE);
+            if ($n) Mage::log('Trainer reminders sent: ' . $n, Zend_Log::INFO, self::LOG_FILE);
+            $r = Mage::getModel('mmd_rolemanager/trainerInvitationService')->expireUnanswered();
+            if ($r['expired']) Mage::log(sprintf('Unanswered invitations expired:%d next trainer invited:%d', $r['expired'], $r['invited']), Zend_Log::INFO, self::LOG_FILE);
         } catch (Exception $e) {
             Mage::log('Trainer reminders error: ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
         }

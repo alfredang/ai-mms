@@ -142,7 +142,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             array(
                 array('kind' => 'start', 'who' => 'This system', 'title' => 'The class ends', 'lines' => array(
                     'Attendance is marked (Take Attendance workflow)',
-                    'Non-WSQ (C code) classes only: WSQ, CASL and IBF certificates come from the TMS',
+                    'Non-WSQ (C code) classes only: WSQ, CASL and IBF certificates come from the LMS',
                 )),
                 array('kind' => 'timer', 'who' => 'This system', 'title' => 'Every day at 18:30', 'lines' => array(
                     'Classes that ended in the last 7 days, with someone present and not yet issued',
@@ -210,14 +210,14 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 'lines' => $nonWsqLines,
                 'opens' => 'nonwsq-registration',
             ));
-            $nodes[] = array('kind' => 'subflow', 'who' => 'TMS', 'title' => 'WSQ Registration Subflow', 'opens' => 'wsq-registration', 'lines' => array(
-                'The order goes to the TMS (ai-lms-tms) the moment it is placed',
-                'The TMS enrols the learner on TPGateway and on its Admin Calendar, then reports back',
+            $nodes[] = array('kind' => 'subflow', 'who' => 'LMS', 'title' => 'WSQ Registration Subflow', 'opens' => 'wsq-registration', 'lines' => array(
+                'The order goes to the LMS (ai-lms-tms) the moment it is placed',
+                'The LMS enrols the learner on TPGateway and on its Admin Calendar, then reports back',
             ));
             $nodes[] = array('kind' => 'end', 'who' => 'This system', 'title' => 'Order status: Enrolled', 'lines' => array(
-                'WSQ, CASL and IBF classes are run from the TMS',
+                'WSQ, CASL and IBF classes are run from the LMS',
             ));
-            $flowSummary = 'Website order → WSQ (TGS-) course? Yes: WSQ Registration Subflow (the TMS enrols the learner; order status Enrolled). No: Non-WSQ Registration Subflow (class, trainer, Google Calendar and Meet, Pre Class Info).';
+            $flowSummary = 'Website order → WSQ (TGS-) course? Yes: WSQ Registration Subflow (the LMS enrols the learner; order status Enrolled). No: Non-WSQ Registration Subflow (class, trainer, Google Calendar and Meet, Pre Class Info).';
         } else {
             $nodes[] = array('kind' => 'subflow', 'who' => 'This system', 'title' => 'Non-WSQ Registration Subflow', 'opens' => 'nonwsq-registration', 'lines' => $nonWsqLines);
             $nodes[] = array('kind' => 'end', 'who' => 'Learner', 'title' => 'Learner ready for the class', 'lines' => array(
@@ -249,42 +249,42 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         $status = Mage::helper('mmd_workflowguides/status');
         $on     = $status->lmsTriggerOn();
         $guide  = $this->_guide('wsq-registration', 'WSQ Registration',
-            'A WSQ, CASL or IBF (TGS-) order: sent to the TMS at once, enrolled there, and marked Enrolled here.',
+            'A WSQ, CASL or IBF (TGS-) order: sent to the LMS at once, enrolled there, and marked Enrolled here.',
             'Automatic flow',
-            'WSQ (TGS-) order → sent to the TMS at once → TMS has the order? (escalation email when not) → the TMS enrols the learner → enrolled in ai-lms-tms? Yes: order status Enrolled; No: it stays Pending or Processing.',
+            'WSQ (TGS-) order → sent to the LMS at once → LMS has the order? (escalation email when not) → the LMS enrols the learner → enrolled in ai-lms-tms? Yes: order status Enrolled; No: it stays Pending or Processing.',
             'The escalation is an email to the lists below, from the live site only.',
             array(
                 array('kind' => 'start', 'who' => 'Learner', 'title' => 'A WSQ (TGS-) course is ordered', 'lines' => array(
                     'From Web Registration: WSQ, CASL and IBF courses',
                 )),
-                array('kind' => 'process', 'who' => 'This system', 'title' => 'Send the order to the TMS (ai-lms-tms)', 'lines' => $on
+                array('kind' => 'process', 'who' => 'This system', 'title' => 'Send the order to the LMS (ai-lms-tms)', 'lines' => $on
                     ? array(
                         'The moment the order is placed (or cancelled), with all its details: learner, course, class dates, sponsorship and company',
                         'No schedule: each new order also brings in any order an earlier send missed',
                     )
                     : array(
-                        'Off on this site: funded orders are not sent to the TMS (mmd/lms_order_trigger/enabled)',
+                        'Off on this site: funded orders are not sent to the LMS (mmd/lms_order_trigger/enabled)',
                     )),
-                array('kind' => 'decision', 'who' => 'This system', 'title' => 'TMS has the order?', 'escalate' => $this->_emailEsc(
-                    'The order did not reach the TMS',
-                    'Open the order in the TMS (Order Enrolment); if it is not there, resend it: php scripts/maintenance/lms-order-push.php <order number>.',
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'LMS has the order?', 'escalate' => $this->_emailEsc(
+                    'The order did not reach the LMS',
+                    'Open the order in the LMS (Order Enrolment); if it is not there, resend it: php scripts/maintenance/lms-order-push.php <order number>.',
                     $status->addresses(MMD_WorkflowGuides_Helper_Status::LMS_ALERT_TO_PATH),
                     $status->addresses(MMD_WorkflowGuides_Helper_Status::LMS_ALERT_CC_PATH)
                 )),
-                array('kind' => 'process', 'who' => 'TMS', 'title' => 'The TMS enrols the learner', 'lines' => array(
-                    'Enrolled on TPGateway and added to the class on the TMS Admin Calendar',
-                    'Its steps and emails are in the TMS: Agentic Workflows → Website Course Registration',
+                array('kind' => 'process', 'who' => 'LMS', 'title' => 'The LMS enrols the learner', 'lines' => array(
+                    'Enrolled on TPGateway and added to the class on the LMS Admin Calendar',
+                    'Its steps and emails are in the LMS: Agentic Workflows → Website Course Registration',
                 )),
-                array('kind' => 'decision', 'who' => 'TMS', 'title' => 'Enrolled in ai-lms-tms?', 'next' => 'Yes', 'side' => array(
+                array('kind' => 'decision', 'who' => 'LMS', 'title' => 'Enrolled in ai-lms-tms?', 'next' => 'Yes', 'side' => array(
                     'label' => 'No',
                     'title' => 'The order stays Pending or Processing',
                     'lines' => array(
-                        'Nothing changes on this website until the TMS reports the enrolment',
-                        'An order the TMS cannot enrol waits at Needs attention in the TMS, and the TMS emails staff',
+                        'Nothing changes on this website until the LMS reports the enrolment',
+                        'An order the LMS cannot enrol waits at Needs attention in the LMS, and the LMS emails staff',
                     ),
                 )),
                 array('kind' => 'end', 'who' => 'This system', 'title' => 'Order status: Enrolled', 'lines' => array(
-                    'The TMS sends the trigger back: POST /courses/api_tms_order_enrolled',
+                    'The LMS sends the trigger back: POST /courses/api_tms_order_enrolled',
                     'Once every WSQ course on the order is enrolled, the status becomes Enrolled, with a note in the order history; the learner is not emailed',
                     'A completed, cancelled or held order is never changed',
                 )),
@@ -375,15 +375,20 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
     {
         $mail = Mage::getModel('mmd_rolemanager/classLearnerMail');
         $on   = $mail->isEnabled();
+        $site = $mail->site();
+        $app  = $site && $site['app'] ? $site['app'] : null;
+        $stores = $app ? array_keys(array_filter(array('App Store' => $app['ios'], 'Google Play' => $app['android']))) : array();
+        $login = $site ? preg_replace('#^https?://#', '', $site['url']) . '/learnerlogin' : '<site>/learnerlogin';
+        $checklist = 'Trainer: the same email in one of their own, with a Trainer checklist: take attendance every session (E-Attendance, Take Attendance QR) and run the class survey before the class ends (Course Feedback QR)';
         $guide = $this->_guide('pre-class-info', 'Pre Class Info',
             'The emails before a Confirmed non-WSQ class: Final Class Confirmation 7 days ahead and Welcome to LMS 3 days ahead.',
             'Automatic flow',
-            'Every day at 10:00 → class Confirmed (learner and trainer)? → 7 days before: Final Class Confirmation → 3 days before: Welcome to LMS → late learners caught up → Delivery Subflow.',
+            'Every day at 10:00 → class Confirmed (learner and trainer)? → 7 days before: Final Class Confirmation → 3 days before: Welcome to LMS → late catch-up within a minute (latest 09:00 on class day) → Delivery Subflow.',
             'This subflow has no escalation: a class that is not Confirmed gets its emails at the first daily run after it is Confirmed.',
             array(
                 array('kind' => 'timer', 'who' => 'This system', 'title' => 'Every day at 10:00', 'lines' => array(
                     'Non-WSQ (C code) classes starting in the next ' . MMD_RoleManager_Model_ClassLearnerMail::FINAL_DAYS . ' days (job Class Learner Emails, store time)',
-                    $on ? 'WSQ, CASL and IBF (TGS-) classes get theirs from the TMS' : 'Switched OFF on this site: no email is sent (mmd/class_learner_mail/enabled)',
+                    $on ? 'WSQ, CASL and IBF (TGS-) classes get theirs from the LMS' : 'Switched OFF on this site: no email is sent (mmd/class_learner_mail/enabled)',
                 )),
                 array('kind' => 'decision', 'who' => 'This system', 'title' => 'Class Confirmed? (learner and trainer)', 'next' => 'Yes', 'side' => array(
                     'label' => 'No',
@@ -396,15 +401,17 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 )),
                 array('kind' => 'process', 'who' => 'Learner', 'title' => '✉ ' . MMD_RoleManager_Model_ClassLearnerMail::FINAL_DAYS . ' days before: Final Class Confirmation', 'lines' => array(
                     'One email per class from the site\'s Gmail: To the site\'s class-mail address, Cc the template\'s CC list, every learner in Bcc',
-                    'The class\'s trainer gets the same email in one of their own',
+                    $checklist,
                 )),
                 array('kind' => 'process', 'who' => 'Learner', 'title' => '✉ ' . MMD_RoleManager_Model_ClassLearnerMail::WELCOME_DAYS . ' days before: Welcome to LMS', 'lines' => array(
-                    'How to sign in to the LMS with a one-time password and open the course materials; the learner app where the site has one',
-                    'Same To, Cc and Bcc; the trainer gets a copy of their own',
+                    'Sign in at ' . $login . ' with a one-time password (OTP) and download the course materials (each site links to its own domain: .com.sg, .com.my, .com.gh)',
+                    $stores ? 'App download: ' . $app['name'] . ' on ' . implode(' and ', $stores) . ' (SG, MY and GH each have their own app)' : 'No learner app on this site yet',
+                    'Same To, Cc and Bcc; ' . lcfirst($checklist),
                 )),
-                array('kind' => 'process', 'who' => 'This system', 'title' => 'Late learners caught up', 'lines' => array(
-                    'Each learner gets each email once per class start date',
-                    'A learner who registers later, or a class confirmed late, gets it at the next run in a new email Bcc\'d to them only',
+                array('kind' => 'process', 'who' => 'This system', 'title' => 'Late catch-up, within a minute', 'lines' => array(
+                    'A trainer who accepts or is assigned at the last minute, or a learner added late: the class is marked and, within a minute, the learners and the trainer get the emails they have not had yet (Welcome to LMS, and Final Class Confirmation if missed)',
+                    'Works up to the morning of the class: the latest is 09:00 on the first day of the class',
+                    'Each person gets each email once per class start date; a late learner gets it in a new email Bcc\'d to them only',
                 )),
                 array('kind' => 'end', 'who' => 'Learner', 'title' => 'Learners ready for the class', 'lines' => array(
                     'Next: Delivery Subflow',
@@ -475,7 +482,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
      * Training → Trainer Assignment Agentic Flow (non-WSQ classes, as ai-lms-tms, user rules
      * 2026-12-17; drawn like ai-lms-tms TrainerAssignmentFlowChart 'main', 2026-12-18).
      * Code: RoleManager/Model/TrainerInvitationTrigger.php (event),
-     * Model/Cron/TrainerInvitation.php (Monday run, Thursday remind, processDue),
+     * Model/Cron/TrainerInvitation.php (Monday run, hourly remind and expiry, processDue),
      * Model/TrainerInvitationService.php, Helper/Data.php::classStatus, GoogleCalendarSync.php.
      */
     protected function _trainerAssignmentGuide()
@@ -498,10 +505,12 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 )),
                 array('kind' => 'process', 'who' => 'Google', 'title' => 'Trainer set up on the class', 'lines' => array(
                     'The trainer is saved on the class and shows on the Admin Calendar and the Trainer Calendar',
+                    'Their account gets the Trainer role at once (an account is made when they have none), so the class shows in their LMS',
                     'Google: an event for every class day with one Meet link (saved to the class page); the trainer is a guest and co-hosts the Meet; Google sends nobody an email',
                 )),
                 array('kind' => 'end', 'who' => 'Trainer', 'title' => 'Trainer confirmed', 'opens' => 'pre-class-info', 'lines' => array(
                     'The trainer gets a thank-you email; next: Pre Class Info, then the trainer teaches the class (Delivery Subflow)',
+                    'Confirmed at the last minute (inside 7 days, even the day before): within a minute the learners and the trainer get the class emails they missed, Welcome to LMS included; the latest is 09:00 on the class day',
                 )),
             ),
             'Trainer Assignment Agentic Flow'
@@ -513,7 +522,6 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 $on ? 'Invited at once (within a minute): no waiting for Monday' : $off,
             )),
             array('badge' => 'Schedule trigger', 'kind' => 'timer', 'who' => 'Scheduler', 'title' => 'Every Monday, 10 AM', 'lines' => array(
-                'First, an invitation still unanswered after its Thursday reminder expires',
                 'Then checks the classes starting in the next ' . $days . ' days (mmd/trainer_invitation/window_days)',
                 $on ? 'Every class with learners and no confirmed trainer runs the subflow' : $off,
             )),
@@ -527,12 +535,12 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 'Ready to invite? (C course code, a learner, no trainer, no invitation out)',
                 'Invite the next approved trainer in ranked order (email and WhatsApp)',
                 'Declined: the next trainer at once',
-                'No answer: a reminder on Thursday 10:00; on Monday 10:00 the invitation expires and the next trainer is invited',
-                'Accepted: trainer on the class, the Admin Calendar and the Google Meet',
+                'No answer: a reminder after 3 days; after 7 days the invitation expires and the next trainer is invited',
+                'Accepted: Trainer role on their account, trainer on the class, the Admin Calendar and Google Meet co-host',
             ),
             'escalations' => $this->_escalationDecisions($this->_assignmentSubflowGuide()),
         );
-        $guide['flow']['recipients_form'] = array('invite_cc', 'alert_to', 'alert_cc');
+        $guide['flow']['recipients_form'] = array('invite_cc', 'notrainer_to', 'notrainer_cc');
         return $guide;
     }
 
@@ -552,11 +560,12 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
     protected function _assignmentSubflowGuide()
     {
         $status = Mage::helper('mmd_workflowguides/status');
+        $noTrainer = $status->noTrainerAddresses();
         $cc     = $status->addresses(MMD_WorkflowGuides_Helper_Status::INVITE_CC_PATH);
         $guide  = $this->_guide('trainer-assignment-subflow', 'Assignment Subflow',
             'One class: invite the approved trainers one at a time, in rank order, until one accepts.',
             'Automatic flow',
-            'Ready to invite? → next trainer of the ranked list → anyone left? → invitation by email and WhatsApp → answered within a week (reminder Thursday, expiry Monday)? → accepted? → trainer assigned to the class.',
+            'Ready to invite? → next trainer of the ranked list → anyone left? → invitation by email and WhatsApp → answered within a week (reminder after 3 days, expiry after 7)? → accepted? → trainer assigned to the class.',
             'Each escalation is an email to the lists below, or a message on screen.',
             array(
                 array('kind' => 'decision', 'who' => 'This system', 'title' => 'Ready to invite?', 'next' => 'Yes', 'side' => array(
@@ -564,7 +573,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                     'title' => 'Nothing is sent',
                     'lines' => array(
                         'Only a non-WSQ (C code) class that has not ended, with learners and no trainer',
-                        'Not when invitations are paused (Pause Invite), the TMS runs the class, or an invitation is already out',
+                        'Not when invitations are paused (Pause Invite), the LMS runs the class, or an invitation is already out',
                     ),
                 )),
                 array('kind' => 'process', 'who' => 'This system', 'title' => 'Pick the next approved trainer', 'lines' => array(
@@ -574,8 +583,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 array('kind' => 'decision', 'who' => 'This system', 'title' => 'Anyone left to invite?', 'escalate' => $this->_emailEsc(
                     'No trainer left to invite',
                     'Add trainers to the course (Edit Course → Approved Trainers) and click Send Invitation for the class, or assign a trainer by hand (Class Management → All Classes).',
-                    $status->addresses(MMD_WorkflowGuides_Helper_Status::ALERT_TO_PATH),
-                    $status->addresses(MMD_WorkflowGuides_Helper_Status::ALERT_CC_PATH))),
+                    $noTrainer[0], $noTrainer[1])),
                 array('kind' => 'process', 'who' => 'Trainer', 'title' => '✉ Invitation by email and WhatsApp', 'lines' => array(
                     'Email to the trainer, Cc: ' . ($cc ? implode(', ', $cc) : 'nobody yet (form below)') . '; the trainer accepts or declines from the email',
                     'WhatsApp: a short message pointing to the email, sent by the WhatsApp agent to the phone on the trainer\'s account',
@@ -584,8 +592,8 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                     'label' => 'No',
                     'title' => 'Reminder, then the next trainer',
                     'lines' => array(
-                        'Thursday 10:00: one reminder by email and WhatsApp',
-                        'Monday 10:00 after the reminder: the invitation expires and the next trainer is invited (back to Pick the next approved trainer)',
+                        '3 days after the invitation: one reminder by email and WhatsApp',
+                        '7 days after the invitation: it expires and the next trainer is invited (back to Pick the next approved trainer)',
                     ),
                 )),
                 array('kind' => 'decision', 'who' => 'Trainer', 'title' => 'Accepted?', 'next' => 'Yes', 'side' => array(
@@ -593,17 +601,16 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                     'title' => 'Declined: the next trainer is invited at once',
                     'lines' => array('The trainer gets a thank-you email (same Cc)'),
                 )),
-                array('kind' => 'decision', 'who' => 'This system', 'title' => 'Class still open to replies?', 'escalate' => $this->_screenEsc(
-                    'Replies are blocked, or another trainer has already taken the class',
-                    'The trainer is told "Another trainer has already been assigned". Switch Block Reply off (All Classes) if this trainer should take it.',
-                    'Shown to the trainer on the reply page')),
                 array('kind' => 'end', 'who' => 'Trainer', 'title' => 'Trainer assigned to the class', 'lines' => array(
-                    'Back to Trainer Assignment: the class is Confirmed',
+                    'The class is Confirmed at once: the trainer is on the Admin Calendar and on every Google Calendar class-day event, and co-hosts the Google Meet',
+                    'The trainer\'s account gets the Trainer role (made if they have none)',
+                    'Late (inside 7 days, even the day before): learners and trainer get the missed class emails, Welcome to LMS included, within a minute; latest 09:00 on the class day',
+                    'Back to Trainer Assignment',
                 )),
             ),
             'Trainer Assignment Subflow'
         );
-        $guide['flow']['recipients_form'] = array('invite_cc', 'alert_to', 'alert_cc');
+        $guide['flow']['recipients_form'] = array('invite_cc', 'notrainer_to', 'notrainer_cc');
         return $guide;
     }
 

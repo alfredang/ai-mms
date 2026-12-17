@@ -197,7 +197,7 @@ $apiKeyMasked = $apiKey !== '' ? substr($apiKey, 0, 6) . str_repeat('•', 12) .
             <span class="api-pill scope-public">Public · API-key gated</span>
         </header>
 
-        <p>Read-only endpoint listing every WSQ course (<code>TGS-</code> course code prefix) enabled in the Singapore store, with its scheduled class dates. Consumed by the external TMS to keep its course catalog in sync.</p>
+        <p>Read-only endpoint listing every WSQ course (<code>TGS-</code> course code prefix) enabled in the Singapore store, with its scheduled class dates. Consumed by the external LMS to keep its course catalog in sync.</p>
 
         <h3>Endpoint</h3>
         <pre class="url-block">GET <?php echo $this->htmlEscape($prodBaseUrl); ?>/courses/api_schedule</pre>
@@ -261,7 +261,7 @@ $apiKeyMasked = $apiKey !== '' ? substr($apiKey, 0, 6) . str_repeat('•', 12) .
         <table class="api-table">
             <thead><tr><th>Field</th><th>Type</th><th>Notes</th></tr></thead>
             <tbody>
-                <tr><td><code>course_code</code></td><td>string</td><td><strong>The course code and the official SkillsFuture course reference.</strong> Always <code>TGS-</code> prefix. Stable primary key — TMS should join on this.</td></tr>
+                <tr><td><code>course_code</code></td><td>string</td><td><strong>The course code and the official SkillsFuture course reference.</strong> Always <code>TGS-</code> prefix. Stable primary key — LMS should join on this.</td></tr>
                 <tr><td><code>course_title</code></td><td>string</td><td>Course name as shown in the SG storefront.</td></tr>
                 <tr><td><code>schedules</code></td><td>array</td><td>May be empty (course exists but has no scheduled dates).</td></tr>
             </tbody>
@@ -307,13 +307,13 @@ $apiKeyMasked = $apiKey !== '' ? substr($apiKey, 0, 6) . str_repeat('•', 12) .
         <ul>
             <li>Server sends <code>Cache-Control: no-store</code>. Each call recomputes from the live DB.</li>
             <li>Payload is ~440 KB for the current catalog (299 courses, ~4,800 schedule rows). Poll every 5–15 minutes.</li>
-            <li>No webhook in v1 — TMS polls. The payload changes only when admin staff edit course schedules.</li>
+            <li>No webhook in v1 — LMS polls. The payload changes only when admin staff edit course schedules.</li>
         </ul>
 
         <h3>Stability &amp; versioning</h3>
         <ul>
             <li><code>course_code</code> is the join key. It is permanent; never reused for a different course.</li>
-            <li>Field names are stable. Future additive fields (e.g. <code>trainer_name</code>, <code>course_mode</code>) will be added without breaking existing consumers — <strong>TMS must ignore unknown fields</strong>.</li>
+            <li>Field names are stable. Future additive fields (e.g. <code>trainer_name</code>, <code>course_mode</code>) will be added without breaking existing consumers — <strong>LMS must ignore unknown fields</strong>.</li>
             <li>Incompatible changes would land at <code>/courses/api_schedule/v2</code>; v1 stays for a deprecation window.</li>
         </ul>
 
@@ -340,7 +340,7 @@ $apiKeyMasked = $apiKey !== '' ? substr($apiKey, 0, 6) . str_repeat('•', 12) .
 }</pre>
 
         <div class="warn">
-            <strong>Rotation:</strong> when rotating the API key, update the TMS configuration before rotating here — otherwise the TMS will start receiving 401s. There is no grace period and no key history.
+            <strong>Rotation:</strong> when rotating the API key, update the LMS configuration before rotating here — otherwise the LMS will start receiving 401s. There is no grace period and no key history.
         </div>
     </section>
 

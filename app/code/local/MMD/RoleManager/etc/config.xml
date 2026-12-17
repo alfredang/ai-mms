@@ -239,16 +239,16 @@
                 <schedule><cron_expr>0 10 * * *</cron_expr></schedule>
                 <run><model>mmd_rolemanager/classLearnerMail::cron</model></run>
             </mmd_rolemanager_class_learner_mail>
-            <!-- Trainer invitation, Monday 10:00 (site time): unanswered invitations expire after
-                 their Thursday reminder and the next trainer is invited; then classes starting in
-                 the window with learners and no trainer are invited. -->
+            <!-- Trainer invitation, Monday 10:00 (site time): classes starting in the window with
+                 learners and no trainer are invited (expiry runs hourly, below). -->
             <mmd_rolemanager_trainer_invitation>
                 <schedule><cron_expr>0 10 * * 1</cron_expr></schedule>
                 <run><model>mmd_rolemanager/cron_trainerInvitation::run</model></run>
             </mmd_rolemanager_trainer_invitation>
-            <!-- Thursday 10:00: reminder email + WhatsApp to trainers who have not answered. -->
+            <!-- Hourly (user rule 2026-12-18): reminder email + WhatsApp 3 days after an unanswered
+                 invitation; at 7 days it expires and the next trainer is invited. -->
             <mmd_rolemanager_trainer_invitation_reminder>
-                <schedule><cron_expr>0 10 * * 4</cron_expr></schedule>
+                <schedule><cron_expr>15 * * * *</cron_expr></schedule>
                 <run><model>mmd_rolemanager/cron_trainerInvitation::remind</model></run>
             </mmd_rolemanager_trainer_invitation_reminder>
             <!-- Daily trainer import from LMS — fail-safe gated by

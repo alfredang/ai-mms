@@ -291,7 +291,7 @@ class MMD_MobileApi_Helper_ClassPage extends Mage_Core_Helper_Abstract
     {
         $link = Mage::helper('mmd_rolemanager/handover')->link((int) $runId);
         if ($link) {
-            return $this->_tmsFeedbackSummary((string) $link['source_run_key']); // collected on the TMS
+            return $this->_tmsFeedbackSummary((string) $link['source_run_key']); // collected on the LMS
         }
         $fb        = Mage::helper('mmd_feedbackform');
         $responses = $fb->responsesForRun((int) $runId);

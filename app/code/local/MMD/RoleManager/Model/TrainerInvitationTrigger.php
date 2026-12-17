@@ -23,5 +23,18 @@ class MMD_RoleManager_Model_TrainerInvitationTrigger
         } catch (Exception $e) {
             Mage::log('run ' . $runId . ' invite trigger ERROR ' . $e->getMessage(), Zend_Log::ERR, 'trainer-invitations.log');
         }
+        // Late class emails (user rule 2026-12-18): a class in the 7-day email window that changed
+        // (trainer accepted or assigned late, learner added) is marked; the worker sends at once.
+        try {
+            $res   = Mage::getSingleton('core/resource');
+            $today = Mage::getModel('core/date')->date('Y-m-d');
+            $res->getConnection('core_write')->update($res->getTableName('course_runs'),
+                array('class_mail_due' => 1),
+                array('run_id = ?' => $runId,
+                      'course_start_date >= ?' => $today,
+                      'course_start_date <= ?' => date('Y-m-d', strtotime($today . ' +' . MMD_RoleManager_Model_ClassLearnerMail::FINAL_DAYS . ' days'))));
+        } catch (Exception $e) {
+            Mage::log('run ' . $runId . ' class mail trigger ERROR ' . $e->getMessage(), Zend_Log::ERR, MMD_RoleManager_Model_ClassLearnerMail::LOG_FILE);
+        }
     }
 }

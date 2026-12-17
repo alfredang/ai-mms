@@ -37,6 +37,8 @@ class MMD_RoleManager_Model_Cron_ClassFormation
         Mage::getSingleton('mmd_rolemanager/cron_googleCalendarSync')->drain();
         // Classes a learner joined with no trainer yet: invite the next trainer (event trigger).
         Mage::getModel('mmd_rolemanager/cron_trainerInvitation')->processDue();
+        // Classes confirmed or changed late: their class emails now, not at the next 10:00 run.
+        Mage::getModel('mmd_rolemanager/classLearnerMail')->processDue();
 
         $last = (int) Mage::getStoreConfig(self::POINTER_PATH);
 

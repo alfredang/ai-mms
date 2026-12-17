@@ -335,7 +335,6 @@ $assignBase = Mage::helper('adminhtml')->getUrl('adminhtml/dashboard', array('_q
                     ? $productAccountMap[(int)$r['product_id']]
                     : (isset($productTrainerMap[(int)$r['product_id']]) ? $productTrainerMap[(int)$r['product_id']] : array());
                 $isPaused   = !empty($r['invitation_paused']);
-                $isBlocked  = !empty($r['invitation_replies_blocked']);
             ?>
             <tr class="rm-row"
                 data-run-id="<?php echo (int)$r['run_id'] ?>"
@@ -421,13 +420,6 @@ $assignBase = Mage::helper('adminhtml')->getUrl('adminhtml/dashboard', array('_q
                                     data-value="<?php echo $isPaused ? '1' : '0' ?>"
                                     style="padding:5px 12px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid <?php echo $isPaused ? 'rgba(245,158,11,.4)' : '#334155' ?>;background:<?php echo $isPaused ? 'rgba(245,158,11,.15)' : 'transparent' ?>;color:<?php echo $isPaused ? '#f59e0b' : '#64748b' ?>;">
                                 <?php echo $isPaused ? 'Unpause Invite' : 'Pause Invite' ?>
-                            </button>
-                            <button id="cls-block-btn-<?php echo (int)$r['run_id'] ?>"
-                                    type="button"
-                                    onclick="clsToggleFlag(<?php echo (int)$r['run_id'] ?>, 'invitation_replies_blocked', this)"
-                                    data-value="<?php echo $isBlocked ? '1' : '0' ?>"
-                                    style="padding:5px 12px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid <?php echo $isBlocked ? 'rgba(239,68,68,.4)' : '#334155' ?>;background:<?php echo $isBlocked ? 'rgba(239,68,68,.15)' : 'transparent' ?>;color:<?php echo $isBlocked ? '#f87171' : '#64748b' ?>;">
-                                <?php echo $isBlocked ? 'Unblock Reply' : 'Block Reply' ?>
                             </button>
                         </div>
                     </div>
@@ -652,17 +644,10 @@ function clsToggleFlag(runId, flag, btn) {
             btn.disabled = false;
             if (!d.success) return;
             btn.setAttribute('data-value', val);
-            if (flag === 'invitation_paused') {
-                btn.textContent      = val ? 'Unpause Invite' : 'Pause Invite';
-                btn.style.background = val ? 'rgba(245,158,11,.15)' : 'transparent';
-                btn.style.color      = val ? '#f59e0b' : '#64748b';
-                btn.style.borderColor = val ? 'rgba(245,158,11,.4)' : '#334155';
-            } else {
-                btn.textContent      = val ? 'Unblock Reply' : 'Block Reply';
-                btn.style.background = val ? 'rgba(239,68,68,.15)' : 'transparent';
-                btn.style.color      = val ? '#f87171' : '#64748b';
-                btn.style.borderColor = val ? 'rgba(239,68,68,.4)' : '#334155';
-            }
+            btn.textContent      = val ? 'Unpause Invite' : 'Pause Invite';
+            btn.style.background = val ? 'rgba(245,158,11,.15)' : 'transparent';
+            btn.style.color      = val ? '#f59e0b' : '#64748b';
+            btn.style.borderColor = val ? 'rgba(245,158,11,.4)' : '#334155';
         })
         .catch(function() { btn.disabled = false; });
 }

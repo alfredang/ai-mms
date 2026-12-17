@@ -225,7 +225,7 @@ class MMD_QuickBooks_Model_Client
     {
         $conn = $this->_h()->lmsConnection();
         if (!$conn) {
-            throw new Mage_Core_Exception('The LMS-TMS address (https) or API key is not set on this site.');
+            throw new Mage_Core_Exception('The LMS address (https) or API key is not set on this site.');
         }
         list($code, $raw) = $this->_http('POST', $conn['url'] . '/api/quickbooks/proxy', array(
             'Content-Type: application/json',
@@ -240,7 +240,7 @@ class MMD_QuickBooks_Model_Client
             if (is_array($data) && isset($data['details'])) {
                 $why .= ': ' . $this->_fault(is_string($data['details']) ? $data['details'] : json_encode($data['details']));
             }
-            throw new Mage_Core_Exception('QuickBooks (through LMS-TMS): ' . $why);
+            throw new Mage_Core_Exception('QuickBooks (through the LMS): ' . $why);
         }
         return isset($data['data']) && is_array($data['data']) ? $data['data'] : array();
     }

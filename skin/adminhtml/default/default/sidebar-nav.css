@@ -5770,7 +5770,8 @@ body.adminhtml-workflowguides-index .wfg-chip-staff {
     color: var(--blue, #60a5fa) !important;
     background: color-mix(in srgb, var(--blue, #60a5fa) 14%, transparent) !important;
 }
-body.adminhtml-workflowguides-index .wfg-chip-tms {
+body.adminhtml-workflowguides-index .wfg-chip-tms,
+body.adminhtml-workflowguides-index .wfg-chip-lms {
     color: var(--violet, #c084fc) !important;
     background: color-mix(in srgb, var(--violet, #c084fc) 14%, transparent) !important;
 }
@@ -6235,18 +6236,36 @@ body.adminhtml-workflowguides-index .wfg-sub-escs {
     gap: 6px;
     margin: 8px 0 0;
 }
+/* An escalation checkpoint in the subflow box: its E number, then a small decision diamond (red). */
 body.adminhtml-workflowguides-index .wfg-sub-esc {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 2px 8px 2px 2px;
-    border-radius: 6px;
-    font: 700 11px/1.5 'Inter', sans-serif;
-    color: var(--red, #ef4444);
-    background: color-mix(in srgb, var(--red, #ef4444) 12%, transparent);
+    gap: 8px;
 }
 body.adminhtml-workflowguides-index .wfg-sub-esc .wfg-esc-no {
     margin-right: 0;
+}
+body.adminhtml-workflowguides-index .wfg-sub-esc-diamond {
+    display: flex;
+    width: 184px;
+    height: 84px;
+    padding: 2px 4px;
+    background: var(--red, #ef4444);
+    clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+body.adminhtml-workflowguides-index .wfg-sub-esc-inner {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+    background: color-mix(in srgb, var(--red, #ef4444) 12%, var(--d2, #111827));
+}
+body.adminhtml-workflowguides-index .wfg-sub-esc-text {
+    max-width: 100px;
+    text-align: center;
+    font: 700 11px/1.25 'Inter', sans-serif;
+    color: var(--red, #ef4444);
 }
 body.adminhtml-workflowguides-index .wfg-sub-open {
     display: inline-block;
@@ -6260,10 +6279,10 @@ body.adminhtml-workflowguides-index .wfg-sub-open:hover {
 }
 :root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-trig-badge,
 :root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-sub-open { color: var(--blue2, #1d4ed8) !important; }
-:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-sub-esc {
-    color: var(--red2, #991b1b);
-    background: color-mix(in srgb, var(--red, #ef4444) 7%, transparent);
+:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-sub-esc-inner {
+    background: color-mix(in srgb, var(--red, #ef4444) 7%, var(--d2, #ffffff));
 }
+:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-sub-esc-text { color: var(--red2, #991b1b); }
 @media (max-width: 900px) {
     body.adminhtml-workflowguides-index .wfg-trig-grid { grid-template-columns: minmax(0, 1fr); }
     body.adminhtml-workflowguides-index .wfg-trig-merge { display: none; }

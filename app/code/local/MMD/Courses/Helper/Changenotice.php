@@ -68,7 +68,7 @@ class MMD_Courses_Helper_Changenotice extends Mage_Core_Helper_Abstract
                 . '</tr>';
         }
         return '<div style="font-family:Arial,Helvetica,sans-serif;color:#1f2937;font-size:14px;line-height:1.5;">'
-            . '<p>The nightly TMS sync received a different SSG status for the course(s) below.</p>'
+            . '<p>The nightly LMS sync received a different SSG status for the course(s) below.</p>'
             . '<p><b>Nothing was changed on the website.</b> Every course is still enabled and visible. '
             . 'The sync cannot edit, hide or disable a course.</p>'
             . '<table style="border-collapse:collapse;">'

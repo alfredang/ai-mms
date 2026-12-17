@@ -3670,11 +3670,11 @@ class MMD_RoleManager_Adminhtml_CoursesaveController extends Mage_Adminhtml_Cont
      * Returns JSON { success, message, trainer_name?, trainer_email? }
      */
     /**
-     * Toggle invitation_paused or invitation_replies_blocked on a course run.
+     * Toggle invitation_paused on a course run (Block Reply was removed 2026-12-18).
      *
      * POST params:
      *   run_id   (int, required)
-     *   flag     (string: invitation_paused | invitation_replies_blocked)
+     *   flag     (string: invitation_paused)
      *   value    (0 | 1)
      *
      * Returns JSON { success, message, value }
@@ -3695,7 +3695,7 @@ class MMD_RoleManager_Adminhtml_CoursesaveController extends Mage_Adminhtml_Cont
             if (!$runId) {
                 throw new Exception('run_id is required');
             }
-            $allowed = array('invitation_paused', 'invitation_replies_blocked');
+            $allowed = array('invitation_paused');
             if (!in_array($flag, $allowed, true)) {
                 throw new Exception('Invalid flag');
             }

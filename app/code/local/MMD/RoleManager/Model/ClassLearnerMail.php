@@ -38,6 +38,8 @@ class MMD_RoleManager_Model_ClassLearnerMail
 {
     const LOG_FILE      = 'class-learner-mail.log';
     const FINAL_DAYS    = 7;
+    /** Late catch-up: the last moment to send on the class's first day (user rule 2026-12-18). */
+    const LATE_CUTOFF   = '09:00:00';
     const WELCOME_DAYS  = 3;
     const MAX_ATTEMPTS  = 3;
     const DEFAULT_CC    = 'danny@tertiaryinfotech.com';
@@ -58,6 +60,33 @@ class MMD_RoleManager_Model_ClassLearnerMail
             $this->run(false);
         } catch (Exception $e) {
             Mage::log('run error: ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
+        }
+    }
+
+    /**
+     * Late catch-up (user rule 2026-12-18): classes marked by mmd_class_changed
+     * (course_runs.class_mail_due: a trainer accepted or was assigned at the last minute, a
+     * learner was added) get the emails they have not had yet within a minute, to learners and
+     * trainer; the latest is 09:00 site time on the class's first day (LATE_CUTOFF). Called by the every-minute class
+     * worker. The mark is cleared first, so a failure is not retried every minute (the daily
+     * 10:00 run is the fallback). The ledger keeps each email to once per person.
+     */
+    public function processDue()
+    {
+        try {
+            $res   = Mage::getSingleton('core/resource');
+            $write = $res->getConnection('core_write');
+            $runs  = $res->getTableName('course_runs');
+            $due   = $write->fetchCol("SELECT run_id FROM `$runs` WHERE class_mail_due = 1 LIMIT 20");
+            foreach ($due as $runId) {
+                if (!$write->update($runs, array('class_mail_due' => 0),
+                    array('run_id = ?' => (int) $runId, 'class_mail_due = ?' => 1))) continue;
+                if (!$this->isEnabled() || !$this->isProductionSite()) continue;
+                $lines = $this->run(false, array('run_id' => (int) $runId, 'late' => true));
+                Mage::log('late catch-up run_id=' . $runId . ': ' . implode(' | ', array_slice($lines, 1)), Zend_Log::INFO, self::LOG_FILE);
+            }
+        } catch (Exception $e) {
+            Mage::log('late catch-up error: ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
         }
     }
 
@@ -129,9 +158,9 @@ class MMD_RoleManager_Model_ClassLearnerMail
             return $this->_note('skipped: learner mail is sent only from ' . $this->site()['url'] . ' (use --dry-run or --preview-to here)');
         }
         $today = !empty($opts['today']) ? (string) $opts['today'] : Mage::getModel('core/date')->date('Y-m-d');
-        $runs  = $this->candidateRuns($today, (int) ($opts['run_id'] ?? 0));
+        $runs  = $this->candidateRuns($today, (int) ($opts['run_id'] ?? 0), !empty($opts['late']));
         $this->_note(sprintf('today %s: %d C-class(es) start %s to %s', $today, count($runs),
-            $this->_addDays($today, 1), $this->_addDays($today, self::FINAL_DAYS)));
+            empty($opts['late']) ? $this->_addDays($today, 1) : $today, $this->_addDays($today, self::FINAL_DAYS)));
 
         $readOnly = $dryRun || $preview !== '';
 
@@ -193,21 +222,27 @@ class MMD_RoleManager_Model_ClassLearnerMail
         return $this->_report;
     }
 
-    /** C-prefix classes of this site starting tomorrow to 7 days ahead (the course's current SKU). */
-    public function candidateRuns($today, $runId = 0)
+    /**
+     * C-prefix classes of this site starting tomorrow to 7 days ahead (the course's current SKU).
+     * $late (the catch-up): also a class starting today, until 09:00 site time (LATE_CUTOFF).
+     */
+    public function candidateRuns($today, $runId = 0, $late = false)
     {
         $res = Mage::getSingleton('core/resource');
         $db  = $res->getConnection('core_read');
         $sql = 'SELECT cr.*, UPPER(TRIM(p.sku)) AS course_code FROM ' . $res->getTableName('course_runs') . ' cr'
             . ' JOIN ' . $res->getTableName('catalog/product') . ' p ON p.entity_id = cr.product_id'
             . ' WHERE cr.course_start_date BETWEEN ? AND ?';
-        $bind = array($this->_addDays($today, 1), $this->_addDays($today, self::FINAL_DAYS));
+        $bind = array($late ? $today : $this->_addDays($today, 1), $this->_addDays($today, self::FINAL_DAYS));
         if ($runId) {
             $sql .= ' AND cr.run_id = ?';
             $bind[] = $runId;
         }
         $rows = $db->fetchAll($sql . ' ORDER BY cr.course_start_date, cr.run_id', $bind);
-        return array_values(array_filter($rows, function ($r) {
+        // A class starting today (catch-up only): until LATE_CUTOFF (09:00 site time) that day.
+        $tooLate = Mage::getModel('core/date')->date('H:i:s') >= self::LATE_CUTOFF;
+        return array_values(array_filter($rows, function ($r) use ($today, $tooLate) {
+            if ($r['course_start_date'] === $today && $tooLate) return false;
             return (bool) preg_match('/^C[0-9]/', $r['course_code']);
         }));
     }
@@ -422,7 +457,7 @@ class MMD_RoleManager_Model_ClassLearnerMail
         }
         $readOnly = $dryRun || $preview !== '';
         $this->_assignTrainerAccount($run, $email, $readOnly);
-        $html = $this->_forTrainer($mail['html'], trim((string) $t['name']));
+        $html = $this->_forTrainer($mail['html'], trim((string) $t['name']), (string) $run['class_id']);
         if ($preview !== '') {
             $this->_send($preview, '[PREVIEW trainer] ' . $mail['subject'], $html, array(), array());
             $this->_note(sprintf('%s %s: trainer preview sent to %s', $run['class_id'], $purpose, $preview));
@@ -449,14 +484,51 @@ class MMD_RoleManager_Model_ClassLearnerMail
         }
     }
 
-    /** The learner email, greeting the trainer by name, with a note that their learners received it. */
-    protected function _forTrainer($html, $name)
+    /**
+     * The learner email, greeting the trainer by name, with a note that their learners received it
+     * and the trainer's class-day checklist: take attendance every session, run the class survey
+     * before the class ends (user rule 2026-12-18). Public for the preview script.
+     */
+    public function _forTrainer($html, $name, $classId = '')
     {
         $e    = function ($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); };
         $note = '<p style="margin:0 0 14px;padding:10px 12px;background:#eff6ff;border-left:3px solid #2563eb;font-size:14px;">'
-            . 'You are the trainer for this class. This is the email your learners received.</p>';
+            . 'You are the trainer for this class. This is the email your learners received. Your checklist for the class is below.</p>';
         $out = preg_replace('/Dear Learner,<\/p>/', 'Dear ' . $e($name !== '' ? $name : 'Trainer') . ',</p>' . $note, (string) $html, 1, $n);
-        return $n ? $out : $note . $html;
+        $out = $n ? $out : $note . $html;
+        $box = $this->_trainerChecklist($classId);
+        // Before the sign-off block (the "Still having trouble?" / regards cell), else at the end.
+        $at = strpos($out, '<tr><td style="padding:22px 28px 26px;');
+        return $at !== false ? substr($out, 0, $at) . '<tr><td style="padding:6px 28px 0;">' . $box . '</td></tr>' . substr($out, $at) : $out . $box;
+    }
+
+    /** Email-safe "Trainer checklist" box: attendance every session, class survey before the end. */
+    protected function _trainerChecklist($classId)
+    {
+        $e    = function ($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); };
+        $site = $this->site();
+        $url  = $site ? $site['url'] . '/lmslogin' : '';
+        $cls  = $classId !== '' ? ' <strong>' . $e($classId) . '</strong>' : '';
+        $step = function ($no, $title, $text) use ($e) {
+            return '<tr><td width="34" valign="top" style="padding:0 12px 14px 0;">'
+                . '<div style="width:28px;height:28px;line-height:28px;border-radius:14px;background:#0B4F9C;color:#FFFFFF;font-size:14px;font-weight:bold;text-align:center;">' . $no . '</div></td>'
+                . '<td valign="top" style="padding:0 0 14px;font-size:14px;line-height:21px;color:#1F2937;">'
+                . '<div style="font-weight:bold;font-size:15px;color:#0B4F9C;margin:3px 0 2px;">' . $title . '</div>' . $text . '</td></tr>';
+        };
+        $html = '<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="margin:22px 0 0;background:#EEF6FF;border:1px solid #BFD7F5;border-radius:8px;">'
+            . '<tr><td style="padding:16px 18px 4px;">'
+            . '<p style="margin:0 0 12px;font-size:12px;font-weight:bold;letter-spacing:.5px;color:#0B4F9C;text-transform:uppercase;">Trainer checklist for class day</p>'
+            . '<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">'
+            . $step(1, '&#9989; Take attendance, every session',
+                'Sign in to the LMS, open class' . $cls . ' and go to <strong>E-Attendance</strong>. Show the <strong>Take Attendance QR</strong> at the start of the morning and the afternoon session; learners scan it and check in. Attendance decides who receives a certificate.')
+            . $step(2, '&#128221; Class survey, before the class ends',
+                'On the last day, show the <strong>Course Feedback QR</strong> from the class page and give learners a few minutes to complete the class survey before they leave.')
+            . '</table>';
+        if ($url !== '') {
+            $html .= '<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 16px;"><tr><td align="center" bgcolor="#0B4F9C" style="border-radius:6px;">'
+                . '<a href="' . $e($url) . '" style="display:inline-block;padding:10px 22px;font-size:14px;font-weight:bold;color:#FFFFFF;text-decoration:none;border-radius:6px;">Open your class in the LMS</a></td></tr></table>';
+        }
+        return $html . '</td></tr></table>';
     }
 
     /**

@@ -7841,7 +7841,7 @@ if ($_lcdRunId > 0 && in_array($activeRole, array('trainer', 'learner'), true)) 
     <?php $_handoverSessions = Mage::helper('mmd_rolemanager/handover')->sessions($_lcdRunId); ?>
     <?php if ($_handoverSessions): ?>
     <div class="lcd-section">
-        <div class="lcd-section-title">Class Sessions (from TMS)</div>
+        <div class="lcd-section-title">Class Sessions (from LMS)</div>
         <?php foreach ($_handoverSessions as $_handoverSession): ?>
         <p><?php echo $this->escapeHtml($_handoverSession['date'] . ' ' . $_handoverSession['start_time'] . ' - ' . $_handoverSession['end_time'] . ' ' . $_handoverSession['venue']); ?>
         <?php if (!empty($_handoverSession['virtual_link'])): ?>
@@ -7902,7 +7902,7 @@ if ($_lcdRunId > 0 && in_array($activeRole, array('trainer', 'learner'), true)) 
         <div class="lcd-qr-content">
             <?php if ($_fbUrl === ''): ?>
             <div style="color:var(--t5, #64748b);font-size:13px;font-style:italic;padding:14px 0;"><?php echo $_fbManaged
-                ? 'The TMS feedback form has not been mapped for this class yet.'
+                ? 'The LMS feedback form has not been mapped for this class yet.'
                 : 'No scheduled class run yet — the feedback QR appears once this class has a run.' ?></div>
             <?php else: ?>
             <div style="margin-top:16px;background:var(--d3, #1e293b);border:1px solid var(--b1, #334155);border-radius:12px;overflow:hidden;width:100%;box-sizing:border-box;">
@@ -10841,7 +10841,7 @@ $_csv = function ($path, $default = '') use ($_cs) {
                     <div class="cs-card-title">QuickBooks Online API</div>
                     <p style="margin:8px 0 12px;font-size:12px;color:var(--t4, #94a3b8);line-height:1.6">
                         Creates the tax invoice of a non-WSQ registration from the order page (Create QuickBooks Invoice).
-                        Funded (TGS-) courses are invoiced by the LMS-TMS. This site needs its own QuickBooks sign-in:
+                        Funded (TGS-) courses are invoiced by the LMS. This site needs its own QuickBooks sign-in:
                         save the Client ID and Client Secret, then press Connect to QuickBooks. Do not paste the refresh
                         token another system uses; QuickBooks replaces it daily and the other system would lose access.
                         On the Intuit app, register this redirect URI:
@@ -10857,10 +10857,10 @@ $_csv = function ($path, $default = '') use ($_cs) {
                     </div>
                     <div class="cs-field" data-path="mmd_quickbooks/api/mode" style="margin-bottom:8px">
                         <label>Connection</label>
-                        <div class="cs-val"><?php echo $_qbMode === 'lms' ? 'Through LMS-TMS' : 'Direct (this site\'s own sign-in)' ?></div>
+                        <div class="cs-val"><?php echo $_qbMode === 'lms' ? 'Through the LMS' : 'Direct (this site\'s own sign-in)' ?></div>
                         <select>
                             <option value="direct"<?php echo $_qbMode === 'direct' ? ' selected' : '' ?>>Direct (this site's own sign-in)</option>
-                            <option value="lms"<?php echo $_qbMode === 'lms' ? ' selected' : '' ?>>Through LMS-TMS</option>
+                            <option value="lms"<?php echo $_qbMode === 'lms' ? ' selected' : '' ?>>Through the LMS</option>
                         </select>
                     </div>
                     <div class="cs-field" data-path="mmd_quickbooks/api/client_id" style="margin-bottom:8px">
@@ -10932,7 +10932,7 @@ $_csv = function ($path, $default = '') use ($_cs) {
                             onSuccess: function (t) {
                                 var r = {}; try { r = JSON.parse(t.responseText); } catch (e) {}
                                 out.textContent = r.success
-                                    ? 'Connected to ' + (r.company || 'QuickBooks') + (r.mode === 'lms' ? ' (through LMS-TMS).' : '.')
+                                    ? 'Connected to ' + (r.company || 'QuickBooks') + (r.mode === 'lms' ? ' (through the LMS).' : '.')
                                     : 'Not connected: ' + (r.message || 'no answer');
                             },
                             onFailure: function () { out.textContent = 'Not connected: the request failed.'; }
@@ -12555,7 +12555,7 @@ $_apiKeys = array(
     'wsq'      => array('label' => 'Course/Trainer Bot',  'style' => 'header', 'header' => 'X-API-Key', 'config' => 'courses/general/wsq_schedule_api_key', 'mask' => $_apiKeyMask('courses/general/wsq_schedule_api_key'), 'rotate' => 'System → Configuration → MMD → Provider Manager → WSQ Schedule API Key'),
     'trainer'  => array('label' => 'Trainer Reminders (alt)', 'style' => 'header', 'header' => 'X-API-Key', 'config' => 'courses/general/trainer_reminders_api_key', 'mask' => $_apiKeyMask('courses/general/trainer_reminders_api_key'), 'rotate' => 'Separate key from the bot key above, for audit / rotation independence — either is accepted.'),
     'airelay'  => array('label' => 'OpenAI Relay (MY/GH)', 'style' => 'header', 'header' => 'X-API-Key', 'config' => 'mmd_ai/relay/api_keys', 'mask' => $_apiKeyMask('mmd_ai/relay/api_keys')),
-    'tmsfeed'  => array('label' => 'TMS Registration Feed', 'style' => 'header', 'header' => 'X-API-Key', 'config' => 'mmd/tms_registration/feed_api_key', 'mask' => $_apiKeyMask('mmd/tms_registration/feed_api_key')),
+    'tmsfeed'  => array('label' => 'LMS Registration Feed', 'style' => 'header', 'header' => 'X-API-Key', 'config' => 'mmd/tms_registration/feed_api_key', 'mask' => $_apiKeyMask('mmd/tms_registration/feed_api_key')),
     'sync'     => array('label' => 'Course/Class Sync',   'style' => 'header', 'header' => 'X-API-Key', 'config' => 'mmd/course_sync/api_key', 'mask' => $_apiKeyMask('mmd/course_sync/api_key')),
     'reindex'  => array('label' => 'Reindex',             'style' => 'query',  'param'  => 'token',     'config' => 'mmd_reindex/api/token',   'mask' => $_apiKeyMask('mmd_reindex/api/token')),
 );
@@ -12611,17 +12611,17 @@ $_apiCategories = array(
             ),
             array(
                 'method' => 'POST', 'path' => '/courses/api_availability', 'authKey' => 'wsq',
-                'title' => 'Course Availability Sync (TMS → storefront)',
-                'description' => 'The TMS pushes the SSG availability status of each TGS- course (active, renewal_processing, expired, no_public_run, rejected, no_support, unknown). The status is stored for information only. This endpoint has no write to the catalogue: it cannot edit, hide or disable a course (hard rule 2026-11-20). When a course status changes, the approver (config courses/availability/approver_email, default angch@tertiaryinfotech.com) gets one email listing the changes; any change to a course is then made by a person.',
+                'title' => 'Course Availability Sync (LMS → storefront)',
+                'description' => 'The LMS pushes the SSG availability status of each TGS- course (active, renewal_processing, expired, no_public_run, rejected, no_support, unknown). The status is stored for information only. This endpoint has no write to the catalogue: it cannot edit, hide or disable a course (hard rule 2026-11-20). When a course status changes, the approver (config courses/availability/approver_email, default angch@tertiaryinfotech.com) gets one email listing the changes; any change to a course is then made by a person.',
                 'notes' => array('Body: {"courses":[{"course_code","ssg_course_code","status","reason","support_from","support_to","has_future_run","checked_at"}]}. Non-TGS codes and unknown statuses are skipped.', 'Response: status_changes = courses whose status differs from the stored one; approver_notified = whether the email went out; visibility_changed is always 0 (kept for older clients); runs_needed = enabled courses SSG has no future run for.'),
                 'exampleRequest' => "curl -X POST -H \"X-API-Key: <key>\" -H \"Content-Type: application/json\" \\\n  -d '{\"courses\":[{\"course_code\":\"TGS-2026066894\",\"status\":\"no_public_run\"}]}' \\\n  \"__BASE_URL__/courses/api_availability\"",
                 'exampleResponse' => "{ \"success\": true, \"matched\": 1, \"visibility_changed\": 0, \"status_changes\": 1, \"approver_notified\": true, \"unmatched\": [], \"runs_needed\": [] }",
             ),
             array(
                 'method' => 'POST', 'path' => '/courses/api_tms_order_enrolled', 'authKey' => 'tmsfeed',
-                'title' => 'Order Enrolled (TMS → storefront)',
-                'description' => 'ai-lms-tms calls this once the learner of a funded (TGS-) order item is enrolled on TPGateway and on the class of the TMS Admin Calendar. Each reported item is recorded; when every live TGS- item of the order is reported, the order status becomes "Enrolled" (the order state is unchanged) with a note in the order history, and the learner is not emailed. Not reported yet: the order keeps Pending / Processing. A complete, cancelled, closed or held order is never changed. dryRun defaults to true.',
-                'notes' => array('Body: {"dryRun": false, "orders": [{"orderNumber", "orderItemIds": [int], "courseRunId"}]}, at most 100 orders.', 'Result per order: enrolled | already_enrolled | waiting (not every funded item reported yet) | unchanged (order not open) | not_found | invalid.', 'Same key as the TMS registration feed (mmd/tms_registration/feed_api_key).'),
+                'title' => 'Order Enrolled (LMS → storefront)',
+                'description' => 'ai-lms-tms calls this once the learner of a funded (TGS-) order item is enrolled on TPGateway and on the class of the LMS Admin Calendar. Each reported item is recorded; when every live TGS- item of the order is reported, the order status becomes "Enrolled" (the order state is unchanged) with a note in the order history, and the learner is not emailed. Not reported yet: the order keeps Pending / Processing. A complete, cancelled, closed or held order is never changed. dryRun defaults to true.',
+                'notes' => array('Body: {"dryRun": false, "orders": [{"orderNumber", "orderItemIds": [int], "courseRunId"}]}, at most 100 orders.', 'Result per order: enrolled | already_enrolled | waiting (not every funded item reported yet) | unchanged (order not open) | not_found | invalid.', 'Same key as the LMS registration feed (mmd/tms_registration/feed_api_key).'),
                 'exampleRequest' => "curl -X POST -H \"X-API-Key: <key>\" -H \"Content-Type: application/json\" \\\n  -d '{\"dryRun\":false,\"orders\":[{\"orderNumber\":\"100042715\",\"orderItemIds\":[50720],\"courseRunId\":\"1386178\"}]}' \\\n  \"__BASE_URL__/courses/api_tms_order_enrolled\"",
                 'exampleResponse' => "{ \"success\": true, \"dryRun\": false, \"results\": [{ \"orderNumber\": \"100042715\", \"result\": \"enrolled\", \"detail\": \"\", \"reported\": 1, \"items\": 1 }] }",
             ),
@@ -12695,7 +12695,7 @@ $_apiCategories = array(
                 'notes' => array(
                     'READ ONLY — MMS never sends anything. The decision to actually deliver a reminder is entirely on the consumer side (see the note field in every response).',
                     'When the primary reminders[] is empty (or low), fallback_check.classes_needing_attention[] lists every class on that date with a per-class action_needed diagnostic — use this to distinguish "genuinely no classes" from "classes exist but nothing is confirmed yet."',
-                    'Falls back to LMS-TMS (AI-LMS-TMS\'s /api/external/course-runs) for classes MMS has no trainer for, or doesn\'t track at all — see MMD_Courses_Model_LmsTmsCourseRun. This fallback has known LMS-side data-drift caveats; read that model\'s class doc before trusting an lms-tms-fallback trainer blindly.',
+                    'Falls back to the LMS (ai-lms-tms\'s /api/external/course-runs) for classes MMS has no trainer for, or doesn\'t track at all — see MMD_Courses_Model_LmsTmsCourseRun. This fallback has known LMS-side data-drift caveats; read that model\'s class doc before trusting an lms-tms-fallback trainer blindly.',
                     'HARD RULE: every phone in the response is normalised to E.164 SG format (+65########) — a 2026-06-08 incident sent reminders to wrong WhatsApp recipients when raw 8-digit numbers were used.',
                 ),
                 'exampleRequest' => "curl -H \"X-API-Key: <key>\" \\\n  \"__BASE_URL__/courses/api_reminders?target_date=2026-07-24\"",
@@ -12704,7 +12704,7 @@ $_apiCategories = array(
             array(
                 'method' => 'GET / POST', 'path' => '/courses/api_trainer_whatsapp', 'authKey' => 'trainer',
                 'title' => 'Trainer Invitation WhatsApp Feed',
-                'description' => 'The WhatsApp messages of the non-WSQ Trainer Assignment flow: an invitation (sent with the invitation email) and the Thursday reminder. MMS only queues them; the WhatsApp agent reads the queue, sends each message, and reports the result back.',
+                'description' => 'The WhatsApp messages of the non-WSQ Trainer Assignment flow: an invitation (sent with the invitation email) and the reminder 3 days later if unanswered. MMS only queues them; the WhatsApp agent reads the queue, sends each message, and reports the result back.',
                 'queryParams' => array(
                     array('name' => 'limit', 'type' => 'int', 'required' => false, 'description' => 'GET: 1 to 100 pending messages, oldest first. Default 20.'),
                 ),

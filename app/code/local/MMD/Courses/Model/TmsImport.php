@@ -31,15 +31,15 @@ class MMD_Courses_Model_TmsImport
         $productId = (int) $products[0]['entity_id'];
         MMD_Courses_Model_TmsContract::courseCode($products[0]['sku']);
         $calendarOwner = Mage::getModel('mmd_rolemanager/calendarRunSync');
-        if ($calendarOwner->enabledForCode($data['course_code'])) throw new InvalidArgumentException('Class synchronization is now owned by MMS Google Calendar; TMS snapshot was not applied.');
+        if ($calendarOwner->enabledForCode($data['course_code'])) throw new InvalidArgumentException('Class synchronization is now owned by MMS Google Calendar; LMS snapshot was not applied.');
         $owned = $w->fetchOne('SELECT l.run_id FROM ' . $this->table('mmd_tms_run_link') . ' l WHERE l.provider_id=? AND l.source_run_key=?', array($provider,$data['source_run_key']));
-        if ($owned && $calendarOwner->link($owned)) throw new InvalidArgumentException('Class synchronization is owned by MMS Google Calendar; TMS snapshot was not applied.');
+        if ($owned && $calendarOwner->link($owned)) throw new InvalidArgumentException('Class synchronization is owned by MMS Google Calendar; LMS snapshot was not applied.');
         if ($data['schema_version'] === 2) return array($data,$provider,$website,$productId);
         $store = Mage::app()->getWebsite($website)->getDefaultStore();
         $storeId = $store ? (int) $store->getId() : 0;
         $productTitle = trim((string) Mage::getModel('catalog/product')->setStoreId($storeId)->load($productId)->getName());
         if ($data['schema_version'] !== 2 && ($productTitle === '' || $this->normalizeCourseTitle($productTitle) !== $this->normalizeCourseTitle($data['course_title']))) {
-            throw new InvalidArgumentException('Course code ' . $data['course_code'] . ' maps to a different MMS course title. Correct the TMS/MMS course catalogue before handover.');
+            throw new InvalidArgumentException('Course code ' . $data['course_code'] . ' maps to a different MMS course title. Correct the LMS/MMS course catalogue before handover.');
         }
         return array($data,$provider,$website,$productId);
     }
@@ -99,7 +99,7 @@ class MMD_Courses_Model_TmsImport
                 }
             }
             $runId = $link ? (int) $link['run_id'] : $this->resolveRun($data,$productId);
-            if (Mage::getModel('mmd_rolemanager/calendarRunSync')->link($runId)) throw new InvalidArgumentException('MMS Google Calendar owns this class; TMS snapshot was not applied.');
+            if (Mage::getModel('mmd_rolemanager/calendarRunSync')->link($runId)) throw new InvalidArgumentException('MMS Google Calendar owns this class; LMS snapshot was not applied.');
             $run = $w->fetchRow('SELECT * FROM ' . $this->table('course_runs') . ' WHERE run_id=? FOR UPDATE',array($runId));
             if (!$run || (int) $run['product_id'] !== $productId) throw new InvalidArgumentException('MMS class/product mapping conflicts.');
             $oldSessions = $link ? json_decode($link['sessions_json'],true) : array();
@@ -143,7 +143,7 @@ class MMD_Courses_Model_TmsImport
             $this->courseware($productId,$data['courseware']??array());
             $resources = $w->fetchRow('SELECT * FROM ' . $this->table('course_courseware') . ' WHERE product_id=?',array($productId));
             if (!$resources || empty($resources['learner_guide_url']) || empty($resources['trainer_slides_url'])) $warnings[]='Required learner guide/trainer slides need verification.';
-            if (empty($data['feedback_url'])) $warnings[]='Mapped TMS feedback form is missing; native MMS feedback is suppressed.';
+            if (empty($data['feedback_url'])) $warnings[]='Mapped LMS feedback form is missing; native MMS feedback is suppressed.';
             // Permission tests require the actual roles; never infer access from a URL string.
             if (!Mage::getStoreConfigFlag('mmd/tms_handover/access_verified')) $warnings[]='Pilot login/courseware access verification is pending.';
             $participantUrls = array();
@@ -205,7 +205,7 @@ class MMD_Courses_Model_TmsImport
             if($claimed)throw new InvalidArgumentException('Existing MMS run is owned by another source mapping.');
             $days=Mage::helper('mmd_attendance')->classDaysForRun($rows[0]);
             $sourceDays=array_values(array_unique(array_column($data['sessions'],'date')));
-            if(count($sourceDays)>1 && $days && $days!==$sourceDays)throw new InvalidArgumentException('Existing order session dates conflict with the TMS schedule.');
+            if(count($sourceDays)>1 && $days && $days!==$sourceDays)throw new InvalidArgumentException('Existing order session dates conflict with the LMS schedule.');
             $this->assertAdoptableRoster($data,(int)$rows[0]['run_id']);
             return (int)$rows[0]['run_id'];
         }
@@ -224,7 +224,7 @@ class MMD_Courses_Model_TmsImport
         foreach($data['event_occurrences'] as $event) {
             if($event===$existing || strpos($event,$existing.'_')===0)return;
         }
-        throw new InvalidArgumentException('Existing MMS class is linked to a different Calendar event. Resolve the duplicate in TMS before handover.');
+        throw new InvalidArgumentException('Existing MMS class is linked to a different Calendar event. Resolve the duplicate in the LMS before handover.');
     }
 
     protected function assertAdoptableRoster(array $data,$runId)
@@ -236,7 +236,7 @@ class MMD_Courses_Model_TmsImport
         }
         $existing=$this->_write->fetchCol('SELECT LOWER(TRIM(learner_email)) FROM ' . $this->table('course_run_enrolments') . ' WHERE run_id=?',array($runId));
         foreach($existing as $email)if($email==='' || !isset($sourceEmails[$email])) {
-            throw new InvalidArgumentException('Existing MMS class has learner memberships outside the TMS roster. Reconcile them before handover.');
+            throw new InvalidArgumentException('Existing MMS class has learner memberships outside the LMS roster. Reconcile them before handover.');
         }
     }
 
@@ -301,7 +301,7 @@ class MMD_Courses_Model_TmsImport
         $old=$w->fetchAll("SELECT * FROM `$members` WHERE link_id=? AND role_code='learner' AND (active=1 OR independent_membership=1)",array($linkId));
         $active=array(); $activeEmails=array(); $counts=array('learners_added'=>0,'learners_updated'=>0,'learners_removed'=>0);
         foreach($data['cancelled']?array():$data['learners'] as $learner) {
-            if(($learner['active']??true)===false){$warnings[]='An inactive TMS learner was excluded from active class access.';continue;}
+            if(($learner['active']??true)===false){$warnings[]='An inactive LMS learner was excluded from active class access.';continue;}
             $this->account($learner,'learner',$provider,$website);
             $existing=$w->fetchRow("SELECT * FROM `$members` WHERE link_id=? AND source_id=? AND role_code='learner'",array($linkId,$learner['source_id']));
             $priorEmailMember=$existing?:$w->fetchRow("SELECT * FROM `$members` WHERE link_id=? AND email=? AND role_code='learner' ORDER BY active DESC,id DESC LIMIT 1",array($linkId,$learner['email']));
@@ -321,7 +321,7 @@ class MMD_Courses_Model_TmsImport
                 // Person gained a stable TMS user ID; the active enrolment survives the source-ID upgrade.
             } elseif((int)$member['import_owned'] && !(int)$member['independent_membership']) {
                 $w->delete($table,array('run_id = ?'=>$runId,'learner_email = ?'=>$member['email'])); $counts['learners_removed']++;
-            } else { $warnings[]='Independent MMS membership retained after TMS removal; operations review is required.'; }
+            } else { $warnings[]='Independent MMS membership retained after LMS removal; operations review is required.'; }
             $w->update($members,array('active'=>0),array('id = ?'=>$member['id']));
         }
         return $counts;

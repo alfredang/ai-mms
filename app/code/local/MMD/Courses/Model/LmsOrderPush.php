@@ -142,7 +142,7 @@ class MMD_Courses_Model_LmsOrderPush
         if ($held !== null) $missing = array_values(array_diff($missing, $held));
         if (!$missing) return "SENT $what (confirmed on the second look): " . $call['detail'];
 
-        $reason = $call['detail'] . ($held === null ? '; the second look also failed' : '; still not in the TMS ' . self::RECHECK_SECS . 's later');
+        $reason = $call['detail'] . ($held === null ? '; the second look also failed' : '; still not in the LMS ' . self::RECHECK_SECS . 's later');
         $alert = $this->escalate($incrementId, $missing, $reason, $order, $receipts);
         return "NOT RECEIVED $what, missing " . implode(',', $missing) . ": $reason. Alert: $alert";
     }
@@ -178,8 +178,8 @@ class MMD_Courses_Model_LmsOrderPush
                 . (is_array($json) && !empty($json['error']) ? ': ' . mb_substr((string) $json['error'], 0, 200) : ''));
         }
         $detail = 'received ' . (int) ($json['received'] ?? 0) . ', new ' . (int) ($json['created'] ?? 0);
-        if (isset($json['enabled']) && !$json['enabled']) $detail .= ', the TMS order enrolment flow is OFF';
-        if (!empty($json['busy'])) $detail .= ', the TMS flow was busy with another run';
+        if (isset($json['enabled']) && !$json['enabled']) $detail .= ', the LMS order enrolment flow is OFF';
+        if (!empty($json['busy'])) $detail .= ', the LMS flow was busy with another run';
         $saved = isset($json['savedItemIds']) && is_array($json['savedItemIds']) ? array_map('intval', $json['savedItemIds']) : null;
         return array('saved' => $saved, 'detail' => $detail);
     }
@@ -278,13 +278,13 @@ class MMD_Courses_Model_LmsOrderPush
         }
         $orderUrl = $order && $order->getId()
             ? Mage::helper('adminhtml')->getUrl('adminhtml/sales_order/view', array('order_id' => $order->getId(), '_nosid' => true)) : '';
-        $subject = 'Escalation: website order ' . $incrementId . ' did not reach the TMS';
-        $html = '<p>Please check: website order <b>' . $h($incrementId) . '</b> for a funded course was sent to the TMS, '
-            . 'but the TMS has not confirmed it received the order, so its SWDA or company form has not gone out.</p>'
+        $subject = 'Escalation: website order ' . $incrementId . ' did not reach the LMS';
+        $html = '<p>Please check: website order <b>' . $h($incrementId) . '</b> for a funded course was sent to the LMS, '
+            . 'but the LMS has not confirmed it received the order, so its SWDA or company form has not gone out.</p>'
             . '<p><b>Reason:</b> ' . $h($reason) . '</p>'
             . ($rows !== '' ? '<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse">'
                 . '<tr><th>Order item</th><th>Course</th><th>Class dates</th><th>Learner</th><th>Sponsorship</th></tr>' . $rows . '</table>' : '')
-            . '<p><b>What to do:</b> open TMS → Training Provider → Templates → Order Enrolment Emails and check the order is listed '
+            . '<p><b>What to do:</b> open LMS → Training Provider → Templates → Order Enrolment Emails and check the order is listed '
             . 'and the flow is switched on. If it is not there, it comes in with the next website order, or post it again from the '
             . 'storefront server: <code>php scripts/maintenance/lms-order-push.php ' . $h($incrementId) . '</code>.</p>'
             . ($orderUrl !== '' ? '<p>Order on the storefront: <a href="' . $h($orderUrl) . '">' . $h($incrementId) . '</a></p>' : '');
