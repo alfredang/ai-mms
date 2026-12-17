@@ -63,7 +63,7 @@ class MMD_WorkflowGuides_Model_FlowAlert
             'workflow' => 'Registration',
             'reason'   => $status['detail'],
             'last_run' => $status['last_run'] !== '' ? $status['last_run'] : 'none on record',
-            'link'     => Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('guide' => 'registration', '_nosecret' => true)),
+            'link'     => Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('guide' => 'nonwsq-registration', '_nosecret' => true)),
             'site'     => (string) Mage::getStoreConfig('general/store_information/name'),
         );
         return array(

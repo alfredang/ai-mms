@@ -26,29 +26,37 @@
  * service account the Gmail sender uses (mmd_email/google/sa_key). No SA key =
  * no-op, so a site without credentials is skipped.
  *
- * 1. Event. A class with no gcal_event_id, not cancelled and with at least one
- *    registered learner whose order is not cancelled, gets one event. To never
- *    duplicate, an event already on that day whose title names the course or
- *    the class id is linked instead of creating a second one (that look-up is
- *    the only read). The event carries the title with the class id, venue or
- *    link, description and a daily recurrence for consecutive days.
- * 2. Meet link. An event for a class with no link gets a Google Meet link,
- *    saved to course_runs.virtual_link so the class page and emails show it.
- * 3. Learners. Every registered learner of a class that has not ended is a
- *    guest of its event. A new registration is added to the existing event;
- *    guests are only ever added, never removed. course_runs.gcal_guests_hash
- *    remembers the roster already written, so an unchanged class costs no API call.
- *    Google never emails a learner: every write uses sendUpdates=none, so nobody
+ * As ai-lms-tms (user request 2026-12-18, Non-WSQ Registration Subflow):
+ *
+ * 1. Events, once the class is Confirmed. A class with no gcal_event_id, not
+ *    cancelled, with at least one registered learner whose order is not cancelled
+ *    AND a confirmed trainer (the class page's Confirmed rule) gets its events; a
+ *    Pending class gets none. One event for every class day, never a recurring
+ *    series: day 1 is course_runs.gcal_event_id, the other days are in
+ *    mmd_class_gcal_day (migration 2014). To never duplicate, an event already on
+ *    the start day whose title names the course or the class id is linked as day 1
+ *    instead of creating one (that look-up is the only read). A class that still
+ *    has a recurring series (written before 2026-12-18) is turned into day events
+ *    the next time it is written.
+ * 2. Meet link. Day 1 of a class with no link gets a Google Meet link, whatever the
+ *    class type (classroom too), saved to course_runs.virtual_link so the class
+ *    page (Virtual Class Link) and emails show it. Every other day's event carries
+ *    the same Meet (day 1's conferenceData is copied onto it).
+ * 3. Guests. Every registered learner and the class's trainer are guests of every
+ *    day's event. A new registration is added to the existing events; guests are
+ *    only ever added, never removed. course_runs.gcal_guests_hash remembers the
+ *    guests and days already written, so an unchanged class costs no API call.
+ *    Google never emails anyone: every write uses sendUpdates=none, so nobody
  *    is notified of being added or of a later change to the event (user rule
- *    2026-12-14). The trainer is not a guest (no trainer calendar invite).
- * 4. Class edited (details = true, and always from the manual button): the
- *    event's title, time, dates, venue / link and description are rewritten
- *    from the class. A removed class has its event deleted (removeEvent).
+ *    2026-12-14). Learners never see each other on the guest list.
+ * 4. Class edited (details = true, and always from the manual button): every
+ *    event's title, time, venue / link and description are rewritten from the
+ *    class; a day the class no longer has loses its event, a new day gets one.
+ *    A removed class has its events deleted (removeClassEvents).
  *
  * 5. Co-host (user rule 2026-12-15). The class's trainer is made co-host of the
  *    class's Google Meet room through the Meet REST API (spaces.members, role
- *    COHOST; the site mailbox stays the owner). The trainer is still not a guest
- *    of the event. It needs the scope MEET_SCOPE delegated to the service account
+ *    COHOST; the site mailbox stays the owner). It needs the scope MEET_SCOPE delegated to the service account
  *    in the Google Workspace Admin console (Security > API controls > Domain-wide
  *    delegation) and the Google Meet REST API enabled on its Cloud project; until
  *    then every class reports "co-host not set: ..." and nothing else is affected.
@@ -146,6 +154,23 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
             Mage::log('event ' . $eventId . ' deleted with its class', Zend_Log::INFO, self::LOG_FILE);
         } catch (Exception $e) {
             Mage::log('event ' . $eventId . ' delete ERROR ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
+        }
+    }
+
+    /** Delete every event of a class that has been removed (day 1 and the other days). Never throws. */
+    public function removeClassEvents($runId, $eventId)
+    {
+        $this->removeEvent($eventId);
+        try {
+            $res   = Mage::getSingleton('core/resource');
+            $write = $res->getConnection('core_write');
+            $table = $res->getTableName('mmd_class_gcal_day');
+            foreach ($write->fetchCol("SELECT event_id FROM `$table` WHERE run_id = ?", array((int) $runId)) as $id) {
+                $this->removeEvent($id);
+            }
+            $write->delete($table, array('run_id = ?' => (int) $runId));
+        } catch (Exception $e) {
+            Mage::log('run ' . (int) $runId . ' day events delete ERROR ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
         }
     }
 
@@ -265,6 +290,10 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
         if (!$this->_roster($r)) {
             return null; // no registered learner yet, no event
         }
+        if (!Mage::helper('mmd_mobileapi/classDrive')->isConfirmed($r)) {
+            // Pending: the events are made once a trainer accepts (that fires mmd_class_changed).
+            return $r['class_id'] . ': waiting for a confirmed trainer, no event yet';
+        }
         $res   = Mage::getSingleton('core/resource');
         $write = $res->getConnection('core_write');
         $read  = $res->getConnection('core_read');
@@ -277,8 +306,9 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
         if (!$event) {
             $action = 'created';
             if ($dryRun) {
+                $more = count($this->_classDays($r)) - 1;
                 return $r['class_id'] . ' ' . $r['course_start_date'] . ' "' . $title . '": WOULD CREATE'
-                    . ($link === '' ? ' + Meet link' : '');
+                    . ($link === '' ? ' + Meet link' : '') . ($more ? ' + ' . $more . ' more day event(s) with the same Meet' : '');
             }
             $event = $this->_createEvent($r, $title, $virtual, $link);
         }
@@ -358,7 +388,7 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
             if (isset($ev['status']) && $ev['status'] === 'cancelled') continue;
             $have = $norm(isset($ev['summary']) ? $ev['summary'] : '');
             if (($want !== '' && strpos($have, $want) !== false) || ($cid !== '' && strpos($have, $cid) !== false)) {
-                // A recurring-series instance → adopt the series itself.
+                // A recurring-series instance → adopt the series itself (_syncGuests turns it into day events).
                 if (!empty($ev['recurringEventId'])) {
                     $ev['id'] = $ev['recurringEventId'];
                 }
@@ -371,8 +401,8 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
     protected function _createEvent(array $r, $title, $virtual, $link)
     {
         $ev = $this->_eventBody($r, $title, $virtual, $link);
-        // Created with no guests: the learners are added by _syncGuests. The trainer is never a guest
-        // (user rule 2026-12-14): the class emails (ClassLearnerMail) carry the class details instead.
+        // Day 1, created with no guests: the learners and the trainer are added by _syncGuests,
+        // which also makes the other days' events.
         $qs = array('sendUpdates' => 'none');
         if ($link === '') {
             $ev['conferenceData'] = $this->_meetRequest($r);
@@ -381,13 +411,50 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
         return $this->_api('POST', '/calendars/' . rawurlencode($this->_calendarId) . '/events?' . http_build_query($qs), $ev);
     }
 
-    /** The event as the class describes it: title, place, description, time, recurrence. */
-    protected function _eventBody(array $r, $title, $virtual, $link)
+    /**
+     * The class days: the order option's own day list when the days are not consecutive
+     * ("18/19/25/26 Jul"), else every day from start to end (only the start day when the
+     * class has fewer sessions than days and no list).
+     */
+    protected function _classDays(array $r)
     {
         $start = (string) $r['course_start_date'];
         $end   = $r['course_end_date'] ? (string) $r['course_end_date'] : $start;
-        $span  = (int) round((strtotime($end) - strtotime($start)) / 86400) + 1;
+        $span  = min(60, (int) round((strtotime($end) - strtotime($start)) / 86400) + 1);
         $n     = (int) $r['num_sessions'];
+        try {
+            $days = array_values(array_unique(array_filter((array) Mage::helper('mmd_attendance')->classDaysForRun($r))));
+            sort($days);
+        } catch (Exception $e) {
+            $days = array();
+        }
+        if (count($days) >= 2 && $days[0] === $start) {
+            return $days;
+        }
+        if ($span > 1 && (!$n || $n === $span)) {
+            $days = array();
+            for ($i = 0; $i < $span; $i++) {
+                $days[] = date('Y-m-d', strtotime($start . ' +' . $i . ' day'));
+            }
+            return $days;
+        }
+        return array($start);
+    }
+
+    /**
+     * One day's event as the class describes it: title, place, description, time. Never a
+     * recurrence: a class of several days has one event per day (user request 2026-12-18).
+     *
+     * @param string|null $date the class day (default: the start date)
+     */
+    protected function _eventBody(array $r, $title, $virtual, $link, $date = null)
+    {
+        $start = (string) $r['course_start_date'];
+        $end   = $r['course_end_date'] ? (string) $r['course_end_date'] : $start;
+        $days  = $this->_classDays($r);
+        $date  = $date ?: $start;
+        $dayNo = array_search($date, $days, true);
+        $dayNo = $dayNo === false ? 1 : $dayNo + 1;
 
         $venue = trim(implode(' ', array_filter(array(
             $r['venue_block'], $r['venue_street'], $r['venue_building'],
@@ -407,18 +474,6 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
                 $venue = '';
             }
         }
-        // The class days: the order option's own day list when the days are not
-        // consecutive ("18/19/25/26 Jul"), else the start-to-end span.
-        $days = array();
-        try {
-            $days = array_values(array_unique(array_filter((array) Mage::helper('mmd_attendance')->classDaysForRun($r))));
-            sort($days);
-        } catch (Exception $e) {
-            $days = array();
-        }
-        if (count($days) < 2 || $days[0] !== $start) {
-            $days = array();
-        }
         $trainer = Mage::helper('mmd_rolemanager/trainer')->resolveRunTrainer($r);
         $trainerName = $trainer ? trim((string) $trainer['name']) : '';
         $lms = Mage::getBaseUrl(Mage_Core_Model_Store::URL_TYPE_WEB) . 'lmslogin';
@@ -429,7 +484,8 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
             'Course Title: ' . $title,
             'Course Code: ' . $r['course_sku'],
             'Class ID (Course Run ID): ' . $r['class_id'],
-            'Dates: ' . ($days ? implode(', ', $days) : $start . ($span > 1 ? ' to ' . $end : '')),
+            'Dates: ' . (count($days) > 1 && end($days) === $end && count($days) === (int) round((strtotime($end) - strtotime($start)) / 86400) + 1
+                ? $start . ' to ' . $end : implode(', ', $days)),
         );
         if ($r['course_start_time'] && $r['course_end_time']) {
             $desc[] = 'Time: ' . substr($r['course_start_time'], 0, 5) . ' to ' . substr($r['course_end_time'], 0, 5);
@@ -443,30 +499,19 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
         $desc[] = 'LMS: ' . $lms;
 
         $ev = array(
-            'summary'     => ($virtual ? '[VIRTUAL] ' : '') . $title . ' (' . $r['class_id'] . ')',
+            'summary'     => ($virtual ? '[VIRTUAL] ' : '') . $title . ' (' . $r['class_id'] . ')'
+                . (count($days) > 1 ? ' Day ' . $dayNo . ' of ' . count($days) : ''),
             'location'    => $virtual ? ($link !== '' ? $link : 'Virtual Class') : $venue,
             'description' => implode("\n", $desc),
             'guestsCanSeeOtherGuests' => false,
             'guestsCanInviteOthers'   => false,
         );
         if ($r['course_start_time'] && $r['course_end_time']) {
-            $ev['start'] = array('dateTime' => $start . 'T' . substr($r['course_start_time'], 0, 8), 'timeZone' => $this->_tz);
-            $ev['end']   = array('dateTime' => $start . 'T' . substr($r['course_end_time'], 0, 8), 'timeZone' => $this->_tz);
+            $ev['start'] = array('dateTime' => $date . 'T' . substr($r['course_start_time'], 0, 8), 'timeZone' => $this->_tz);
+            $ev['end']   = array('dateTime' => $date . 'T' . substr($r['course_end_time'], 0, 8), 'timeZone' => $this->_tz);
         } else {
-            $ev['start'] = array('date' => $start);
-            $ev['end']   = array('date' => date('Y-m-d', strtotime($start . ' +1 day')));
-        }
-        // ONE event (so one Meet link) that repeats on every class day: a daily series for
-        // consecutive days, the listed days otherwise.
-        if ($days && count($days) !== $span) {
-            $timed = isset($ev['start']['dateTime']);
-            $more  = array();
-            foreach (array_slice($days, 1) as $d) {
-                $more[] = str_replace('-', '', $d) . ($timed ? 'T' . str_replace(':', '', substr($r['course_start_time'], 0, 8)) : '');
-            }
-            $ev['recurrence'] = array(($timed ? 'RDATE;TZID=' . $this->_tz . ':' : 'RDATE;VALUE=DATE:') . implode(',', $more));
-        } elseif ($span > 1 && (!$n || $n === $span || $days)) {
-            $ev['recurrence'] = array('RRULE:FREQ=DAILY;COUNT=' . $span);
+            $ev['start'] = array('date' => $date);
+            $ev['end']   = array('date' => date('Y-m-d', strtotime($date . ' +1 day')));
         }
         return $ev;
     }
@@ -512,28 +557,46 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
         return $out;
     }
 
+    /** The event's guests: the learners on the roster and the class's trainer (user request 2026-12-18). */
+    protected function _guests(array $r)
+    {
+        $guests  = $this->_roster($r);
+        $trainer = Mage::helper('mmd_rolemanager/trainer')->resolveRunTrainer($r);
+        $email   = $trainer ? strtolower(trim((string) $trainer['email'])) : '';
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) && $guests
+            && $email !== strtolower(trim((string) Mage::getStoreConfig('mmd_email/google/user')))) {
+            $guests[] = $email;
+        }
+        $guests = array_values(array_unique($guests));
+        sort($guests);
+        return $guests;
+    }
+
     /**
-     * Add the class's registered learners to its event. Guests already on the
-     * event (whoever added them) stay; nobody is removed.
+     * Add the class's learners and trainer to the events of every class day, making the
+     * events of days that have none (with day 1's Meet). Guests already on an event
+     * (whoever added them) stay; nobody is removed.
      *
-     * With $details the event's title, time, venue and description are rewritten too.
+     * With $details every event's title, time, venue and description are rewritten too,
+     * and a day the class no longer has loses its event.
      *
      * @return string|null|false a log line, null when nothing changed, false when the
-     *                           event no longer exists on Google (the class was unlinked)
+     *                           day-1 event no longer exists on Google (the class was unlinked)
      */
     protected function _syncGuests(array $r, $dryRun, $details = false)
     {
         if ($this->_cancelled($r)) {
             return null;
         }
-        $roster = $this->_roster($r);
-        sort($roster);
-        $hash = sha1(implode("\n", $roster));
-        if (!$details && (!$roster || $hash === (string) $r['gcal_guests_hash'])) {
+        $guests = $this->_guests($r);
+        $days   = $this->_classDays($r);
+        $hash   = sha1(implode("\n", $guests) . '|' . implode(',', $days));
+        if (!$details && (!$guests || $hash === (string) $r['gcal_guests_hash'])) {
             return null;
         }
-        $path  = '/calendars/' . rawurlencode($this->_calendarId) . '/events/' . rawurlencode($r['gcal_event_id']);
-        $event = $this->_api('GET', $path);
+        $cal   = '/calendars/' . rawurlencode($this->_calendarId) . '/events/';
+        $path  = $cal . rawurlencode($r['gcal_event_id']);
+        $event = $this->_api('GET', $path); // day 1: a 404 stays an error, as before
         if (isset($event['status']) && $event['status'] === 'cancelled') {
             // The class is the source: unlink, so the next pass links or creates its event again.
             if (!$dryRun) {
@@ -543,36 +606,108 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
             }
             return false;
         }
-        list($guests, $add) = $this->_mergeRoster($event, $roster);
-        $line = $r['class_id'] . ' ' . $r['course_start_date'] . ': ' . count($add) . ' learner(s) '
-            . ($dryRun ? 'WOULD BE added' : 'added') . ' to the event (' . count($roster) . ' registered)'
+        // A recurring series written before 2026-12-18 becomes the day-1 event plus one event per other day.
+        $series = !empty($event['recurrence']);
+        if ($series) {
+            $details = true;
+        }
+        $res   = Mage::getSingleton('core/resource');
+        $write = $res->getConnection('core_write');
+        $table = $res->getTableName('mmd_class_gcal_day');
+        $known = $write->fetchPairs("SELECT event_date, event_id FROM `$table` WHERE run_id = ?", array((int) $r['run_id']));
+        $other = array_slice($days, 1);
+        $make  = array_values(array_diff($other, array_keys($known)));
+        $drop  = array_diff_key($known, array_flip($other));
+        $line  = $r['class_id'] . ' ' . $r['course_start_date'] . ': ' . count($guests) . ' guest(s) (learners and trainer) '
+            . ($dryRun ? 'WOULD BE on' : 'on') . ' ' . count($days) . ' day event(s)'
+            . ($make ? ', ' . count($make) . ' day event(s) ' . ($dryRun ? 'WOULD BE ' : '') . 'made' : '')
+            . ($details && $drop ? ', ' . count($drop) . ' old day event(s) ' . ($dryRun ? 'WOULD BE ' : '') . 'removed' : '')
+            . ($series ? ', recurring series turned into day events' : '')
             . ($details ? ', event details rewritten from the class' : '');
         if ($dryRun) {
             return $line;
         }
-        // Learners of one class are strangers to each other: never show them the guest list.
+        list($title, $virtual, $link) = $this->_facts($r);
+
+        // Day 1. Learners of one class are strangers to each other: never show them the guest list.
         $patch = array('guestsCanSeeOtherGuests' => false, 'guestsCanInviteOthers' => false);
+        list($merged, $add) = $this->_mergeRoster($event, $guests);
         if ($add) {
-            $patch['attendees'] = $guests;
+            $patch['attendees'] = $merged;
         }
         if ($details) {
-            list($title, $virtual, $link) = $this->_facts($r);
-            $patch += $this->_eventBody($r, $title, $virtual, $link);
-            if (!isset($patch['recurrence'])) {
-                $patch['recurrence'] = array(); // a class cut to one day drops its series
-            }
+            $patch += $this->_eventBody($r, $title, $virtual, $link, $days[0]);
+            $patch['recurrence'] = array();
         }
         if ($add || $details) {
-            // sendUpdates=none: Google never emails a learner about being added or about a change.
-            $this->_patchEvent($path, $event, $patch);
+            // sendUpdates=none: Google never emails anyone about being added or about a change.
+            $event = $this->_patchEvent($path, $event, $patch);
         }
-        if (!empty($event['recurrence']) || !empty($patch['recurrence'])) {
-            $this->_syncOccurrenceGuests($path, $roster, $r);
+
+        // The other days: one event each, carrying day 1's Meet (the fields ai-lms-tms classMeetOf copies).
+        $meet = array();
+        $conf = isset($event['conferenceData']) ? $event['conferenceData'] : array();
+        if (!empty($conf['conferenceId']) && !empty($conf['entryPoints'])
+            && isset($conf['conferenceSolution']['key']['type']) && $conf['conferenceSolution']['key']['type'] === 'hangoutsMeet') {
+            $meet = array_intersect_key($event['conferenceData'], array_flip(array('conferenceId', 'conferenceSolution', 'entryPoints')));
         }
-        $res = Mage::getSingleton('core/resource');
-        $res->getConnection('core_write')->update($res->getTableName('course_runs'),
+        foreach ($other as $day) {
+            $dayEvent = isset($known[$day]) ? $this->_getEvent($cal . rawurlencode($known[$day])) : null;
+            if ($dayEvent && (isset($dayEvent['status']) && $dayEvent['status'] === 'cancelled')) {
+                $dayEvent = null;
+            }
+            if (!$dayEvent) {
+                $body = $this->_eventBody($r, $title, $virtual, $link, $day);
+                $body['attendees'] = array_map(function ($e) { return array('email' => $e); }, $guests);
+                $qs = array('sendUpdates' => 'none');
+                if ($meet) {
+                    $body['conferenceData'] = $meet;
+                    $qs['conferenceDataVersion'] = 1;
+                }
+                $made = $this->_api('POST', '/calendars/' . rawurlencode($this->_calendarId) . '/events?' . http_build_query($qs), $body);
+                $write->insertOnDuplicate($table, array('run_id' => (int) $r['run_id'], 'event_date' => $day,
+                    'event_id' => (string) $made['id']), array('event_id'));
+                continue;
+            }
+            $patch = array('guestsCanSeeOtherGuests' => false, 'guestsCanInviteOthers' => false);
+            list($merged, $add) = $this->_mergeRoster($dayEvent, $guests);
+            if ($add) {
+                $patch['attendees'] = $merged;
+            }
+            if ($details) {
+                $patch += $this->_eventBody($r, $title, $virtual, $link, $day);
+                if ($meet && empty($dayEvent['conferenceData']['conferenceId'])) {
+                    $patch['conferenceData'] = $meet;
+                }
+            }
+            if ($add || $details) {
+                $dayPath = $cal . rawurlencode($known[$day]) . (isset($patch['conferenceData']) ? '?conferenceDataVersion=1' : '');
+                $this->_patchEvent($dayPath, $dayEvent, $patch);
+            }
+        }
+        // A day the class no longer has (new dates): its event goes. Only on a class edit.
+        if ($details) {
+            foreach ($drop as $day => $id) {
+                $this->removeEvent($id);
+                $write->delete($table, array('run_id = ?' => (int) $r['run_id'], 'event_date = ?' => $day));
+            }
+        }
+        $write->update($res->getTableName('course_runs'),
             array('gcal_guests_hash' => $hash), array('run_id = ?' => (int) $r['run_id']));
         return $line;
+    }
+
+    /** A day event (other than day 1), or null when Google no longer has it (404 / 410): it is made again. */
+    protected function _getEvent($path)
+    {
+        try {
+            return $this->_api('GET', $path);
+        } catch (Exception $e) {
+            if (preg_match('/ HTTP (404|410):/', $e->getMessage())) {
+                return null;
+            }
+            throw $e;
+        }
     }
 
     protected function _mergeRoster(array $event, array $roster)
@@ -595,41 +730,12 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
         return array($guests, $added);
     }
 
-    protected function _syncOccurrenceGuests($seriesPath, array $roster, array $run)
-    {
-        $timezone = new DateTimeZone($this->_tz);
-        $first = new DateTimeImmutable($run['course_start_date'], $timezone);
-        $last = new DateTimeImmutable($run['course_end_date'] ?: $run['course_start_date'], $timezone);
-        $query = array('maxResults' => 250, 'timeMin' => $first->format(DateTime::RFC3339),
-            'timeMax' => $last->modify('+1 day')->format(DateTime::RFC3339));
-        $pageToken = '';
-        do {
-            $page = $this->_api('GET', $seriesPath . '/instances?' . http_build_query($query
-                + ($pageToken === '' ? array() : array('pageToken' => $pageToken))));
-            foreach ($page['items'] ?? array() as $occurrence) {
-                if (($occurrence['status'] ?? '') === 'cancelled' || empty($occurrence['id'])) {
-                    continue;
-                }
-                list($guests, $added) = $this->_mergeRoster($occurrence, $roster);
-                if ($added) {
-                    $path = '/calendars/' . rawurlencode($this->_calendarId) . '/events/' . rawurlencode($occurrence['id']);
-                    $updated = $this->_patchEvent($path, $occurrence, array('attendees' => $guests));
-                    list(, $unverified) = $this->_mergeRoster($updated, $roster);
-                    if ($unverified) {
-                        throw new Exception('Calendar occurrence guest update requires verification');
-                    }
-                }
-            }
-            $pageToken = (string) ($page['nextPageToken'] ?? '');
-        } while ($pageToken !== '');
-    }
-
     protected function _patchEvent($path, array $event, array $body)
     {
         if (empty($event['etag'])) {
             throw new Exception('Calendar event version is missing');
         }
-        return $this->_api('PATCH', $path . '?sendUpdates=none', $body, $event['etag']);
+        return $this->_api('PATCH', $path . (strpos($path, '?') === false ? '?' : '&') . 'sendUpdates=none', $body, $event['etag']);
     }
 
     /**

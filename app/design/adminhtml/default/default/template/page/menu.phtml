@@ -269,7 +269,7 @@
             <?php foreach ($wfgCategoriesTp as $wfgCat): ?>
                 <a class="wfg-nav-category-label" href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('category' => $wfgCat['id'])) ?>"><?php echo $this->escapeHtml($wfgCat['label']) ?></a>
                 <?php foreach ($wfgCat['guides'] as $wfgGuide): ?>
-                    <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('guide' => $wfgGuide['id'])) ?>" class="tools-sub-item<?php echo ($wfgActiveTp === $wfgGuide['id']) ? ' active' : '' ?>" title="<?php echo $this->escapeHtml(!empty($wfgGuide['page_title']) ? $wfgGuide['page_title'] : $wfgGuide['title']) ?>\"><span><?php echo $this->escapeHtml($wfgGuide['title']) ?></span></a>
+                    <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('guide' => $wfgGuide['id'])) ?>" class="tools-sub-item<?php echo ($wfgActiveTp === $wfgGuide['id']) ? ' active' : '' ?>" title="<?php echo $this->escapeHtml(!empty($wfgGuide['page_title']) ? $wfgGuide['page_title'] : $wfgGuide['title']) ?>"><span><?php echo $this->escapeHtml($wfgGuide['title']) ?></span></a>
                 <?php endforeach; ?>
             <?php endforeach; ?>
         </div>
@@ -319,7 +319,7 @@
             <?php foreach ($wfgCategoriesAdmin as $wfgCat): ?>
                 <a class="wfg-nav-category-label" href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('category' => $wfgCat['id'])) ?>"><?php echo $this->escapeHtml($wfgCat['label']) ?></a>
                 <?php foreach ($wfgCat['guides'] as $wfgGuide): ?>
-                    <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('guide' => $wfgGuide['id'])) ?>" class="tools-sub-item<?php echo ($wfgActiveAdmin === $wfgGuide['id']) ? ' active' : '' ?>" title="<?php echo $this->escapeHtml(!empty($wfgGuide['page_title']) ? $wfgGuide['page_title'] : $wfgGuide['title']) ?>\"><span><?php echo $this->escapeHtml($wfgGuide['title']) ?></span></a>
+                    <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('guide' => $wfgGuide['id'])) ?>" class="tools-sub-item<?php echo ($wfgActiveAdmin === $wfgGuide['id']) ? ' active' : '' ?>" title="<?php echo $this->escapeHtml(!empty($wfgGuide['page_title']) ? $wfgGuide['page_title'] : $wfgGuide['title']) ?>"><span><?php echo $this->escapeHtml($wfgGuide['title']) ?></span></a>
                 <?php endforeach; ?>
             <?php endforeach; ?>
         </div>
@@ -533,7 +533,7 @@
             <?php foreach ($wfgCategoriesTrainer as $wfgCat): ?>
                 <a class="wfg-nav-category-label" href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('category' => $wfgCat['id'])) ?>"><?php echo $this->escapeHtml($wfgCat['label']) ?></a>
                 <?php foreach ($wfgCat['guides'] as $wfgGuide): ?>
-                    <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('guide' => $wfgGuide['id'])) ?>" class="tools-sub-item<?php echo ($wfgActiveTrainer === $wfgGuide['id']) ? ' active' : '' ?>" title="<?php echo $this->escapeHtml(!empty($wfgGuide['page_title']) ? $wfgGuide['page_title'] : $wfgGuide['title']) ?>\"><span><?php echo $this->escapeHtml($wfgGuide['title']) ?></span></a>
+                    <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('guide' => $wfgGuide['id'])) ?>" class="tools-sub-item<?php echo ($wfgActiveTrainer === $wfgGuide['id']) ? ' active' : '' ?>" title="<?php echo $this->escapeHtml(!empty($wfgGuide['page_title']) ? $wfgGuide['page_title'] : $wfgGuide['title']) ?>"><span><?php echo $this->escapeHtml($wfgGuide['title']) ?></span></a>
                 <?php endforeach; ?>
             <?php endforeach; ?>
         </div>
@@ -931,7 +931,7 @@
             <?php foreach ($wfgCategoriesDev as $wfgCat): ?>
                 <a class="wfg-nav-category-label" href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('category' => $wfgCat['id'])) ?>"><?php echo $this->escapeHtml($wfgCat['label']) ?></a>
                 <?php foreach ($wfgCat['guides'] as $wfgGuide): ?>
-                    <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('guide' => $wfgGuide['id'])) ?>" class="tools-sub-item<?php echo ($wfgActiveDev === $wfgGuide['id']) ? ' active' : '' ?>" title="<?php echo $this->escapeHtml(!empty($wfgGuide['page_title']) ? $wfgGuide['page_title'] : $wfgGuide['title']) ?>\"><span><?php echo $this->escapeHtml($wfgGuide['title']) ?></span></a>
+                    <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('guide' => $wfgGuide['id'])) ?>" class="tools-sub-item<?php echo ($wfgActiveDev === $wfgGuide['id']) ? ' active' : '' ?>" title="<?php echo $this->escapeHtml(!empty($wfgGuide['page_title']) ? $wfgGuide['page_title'] : $wfgGuide['title']) ?>"><span><?php echo $this->escapeHtml($wfgGuide['title']) ?></span></a>
                 <?php endforeach; ?>
             <?php endforeach; ?>
         </div>

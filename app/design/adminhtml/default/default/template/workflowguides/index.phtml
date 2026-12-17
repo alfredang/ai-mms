@@ -11,7 +11,7 @@
  */
 $roleCode = Mage::helper('mmd_rolemanager')->getActiveRoleCode();
 $categories = Mage::helper('mmd_workflowguides')->getGuidesForRole($roleCode);
-// Old links (?guide=assign-trainer, wsq-registration, …) open the workflow that replaced them.
+// Old links (?guide=assign-trainer, create-class, …) open the workflow that replaced them.
 $requestedGuideId = Mage::helper('mmd_workflowguides')->resolveGuideId((string) $this->getRequest()->getParam('guide'));
 $requestedCategoryId = (string) $this->getRequest()->getParam('category');
 
@@ -108,7 +108,15 @@ $_wfgCategoryIcon = function ($emoji) {
             }
             return $h . '</ul>';
         };
-        $kindIcon = array('timer' => '⏱ ', 'end' => '✓ ', 'start' => '▶ ');
+        $kindIcon = array('timer' => '⏱ ', 'end' => '✓ ', 'start' => '▶ ', 'subflow' => '⧉ ');
+        // A node or side box with 'opens' links to the workflow it hands over to (a subflow).
+        $_wfgOpens = function (array $item) use ($_wfgUrl) {
+            if (empty($item['opens'])) {
+                return '';
+            }
+            $label = (isset($item['kind']) && $item['kind'] === 'end') ? $this->__('Open it') : $this->__('Open the subflow');
+            return '<a class="wfg-sub-open" href="' . $_wfgUrl(array('guide' => $item['opens'])) . '">' . $this->escapeHtml($label) . ' &rarr;</a>';
+        };
         // Two triggers side by side feeding one subflow card (Trainer Assignment, as ai-lms-tms):
         // steps 0..n-1 are the triggers, step n the subflow card, then 'nodes' from n+1.
         $_wfgTrig = !empty($flow['triggers']) ? $flow['triggers'] : array();
@@ -282,7 +290,7 @@ $_wfgCategoryIcon = function ($emoji) {
                 <div class="wfg-row wfg-row-head">
                     <p class="wfg-col-head"><?php echo $this->escapeHtml($flow['heading']) ?></p>
                     <span></span>
-                    <p class="wfg-col-head wfg-col-head-esc"><?php echo $this->escapeHtml($this->__('Escalation to the admin (%s escalation points)', count($_wfgEsc))) ?></p>
+                    <p class="wfg-col-head wfg-col-head-esc"><?php echo $this->escapeHtml($_wfgEsc ? $this->__('Escalation to the admin (%s escalation points)', count($_wfgEsc)) : $this->__('No escalation point in this flow')) ?></p>
                 </div>
                 <?php endif; ?>
                 <?php foreach ($flow['nodes'] as $i => $node):
@@ -311,6 +319,7 @@ $_wfgCategoryIcon = function ($emoji) {
                                         <span class="wfg-chip wfg-chip-<?php echo strtolower(preg_replace('/[^a-z]+/i', '-', $node['who'])) ?>"><?php echo $this->escapeHtml($node['who']) ?></span>
                                     </span>
                                     <?php if (!empty($node['lines'])) echo $_wfgLines($node['lines']); ?>
+                                    <?php echo $_wfgOpens($node) ?>
                                 </span>
                             <?php endif; ?>
                         </div>
@@ -336,6 +345,7 @@ $_wfgCategoryIcon = function ($emoji) {
                             <div class="wfg-side">
                                 <p class="wfg-side-title"><?php echo $this->escapeHtml($side['label'] . ' → ' . $side['title']) ?></p>
                                 <?php echo $_wfgLines($side['lines']) ?>
+                                <?php echo $_wfgOpens($side) ?>
                                 <?php if (!empty($side['escalate'])): $_wfgEscNo++; ?>
                                     <p class="wfg-esc-title"><span class="wfg-esc-no">E<?php echo $_wfgEscNo ?></span><?php echo $this->escapeHtml($side['escalate']['title']) ?></p>
                                     <p class="wfg-esc-action"><?php echo $this->escapeHtml($side['escalate']['action']) ?></p>

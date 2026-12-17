@@ -437,8 +437,8 @@ class MMD_AgentApi_Model_Schedule extends MMD_AgentApi_Model_Abstract
         if ($removed) { $this->_touchProduct($p['product_id']); }
         $eventId = (string) $write->fetchOne('SELECT gcal_event_id FROM ' . $table . ' WHERE run_id = ?', array($p['run_id']));
         $write->delete($table, array('run_id = ?' => $p['run_id']));
-        // The class is gone: so is its Google Calendar event (one way, MMS to Google).
-        Mage::getSingleton('mmd_rolemanager/cron_googleCalendarSync')->removeEvent($eventId);
+        // The class is gone: so are its Google Calendar events, one per class day (one way, MMS to Google).
+        Mage::getSingleton('mmd_rolemanager/cron_googleCalendarSync')->removeClassEvents($p['run_id'], $eventId);
 
         return array('target' => $p['class_id'], 'reindexed' => array($removed ? 'option_value' : 'run_only'),
             'after' => array('removed_class_id' => $p['class_id']));

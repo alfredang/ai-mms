@@ -35,11 +35,11 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
      *                  last matched to the code), 'heading' (left column head), 'alerts_note'
      *                  (Email Alerts tab), 'recipients_form' (email lists editable there, keys of
      *                  MMD_WorkflowGuides_Helper_Status::recipientFields()) and 'nodes': one column,
-     *                  each node ['kind' => start|timer|process|decision|end, 'who' => chip,
-     *                  'title', 'lines']. A decision may carry 'escalate' (its "No" branch: an
+     *                  each node ['kind' => start|timer|process|subflow|decision|end, 'who' => chip,
+     *                  'title', 'lines', optional 'opens' => the id of the workflow it links to]. A decision may carry 'escalate' (its "No" branch: an
      *                  escalation point, see _emailEsc / _screenEsc), 'auto' (what runs by itself
      *                  first: 'title', 'lines', 'then'), or 'side' (a normal branch: 'label',
-     *                  'title', 'lines', optional 'escalate'); 'next' is the label of the line
+     *                  'title', 'lines', optional 'escalate' and 'opens'); 'next' is the label of the line
      *                  down to the next node (default "Yes", or "No" when there is a side).
      */
     public function getGuidesForRole($roleCode)
@@ -55,8 +55,14 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         // Certificate). Old ?guide= links resolve through resolveGuideId().
         // User request 2026-12-18: no All Workflows, Create a Class or Update a Course workflow;
         // Training in the ai-lms-tms Class Delivery order: Trainer Assignment, its two subflows,
-        // Pre Class Info, Delivery (attendance included), Certificate.
+        // Pre Class Info, Delivery (attendance included), Certificate. Registration split into a WSQ
+        // and a Non-WSQ Registration Subflow; MY and GH follow the non-WSQ one only.
         $registration = $this->_registrationGuide();
+        $nonWsq       = $this->_nonWsqRegistrationGuide();
+        // The WSQ Registration Subflow is Singapore's only: MY and GH sell non-WSQ courses only.
+        $adminGuides  = Mage::helper('mmd_workflowguides/status')->isSg()
+            ? array($registration, $this->_wsqRegistrationGuide(), $nonWsq)
+            : array($registration, $nonWsq);
         $preClass     = $this->_preClassGuide();
         $delivery     = $this->_deliveryGuide();
         $assignment   = $this->_trainerAssignmentGuide();
@@ -71,11 +77,11 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
 
         return array(
             'admin' => array(
-                $admin + array('guides' => array($registration)),
+                $admin + array('guides' => $adminGuides),
                 $training + array('guides' => array($assignment, $subflow, $ranking, $preClass, $delivery, $certificate)),
             ),
             'training_provider' => array(
-                $admin + array('guides' => array($registration)),
+                $admin + array('guides' => $adminGuides),
                 $training + array('guides' => array($assignment, $subflow, $ranking, $preClass, $delivery, $certificate)),
             ),
             'trainer' => array(
@@ -88,8 +94,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
     public function resolveGuideId($id)
     {
         $aliases = array(
-            'wsq-registration' => 'registration',
-            'create-class'     => 'registration',
+            'create-class'     => 'nonwsq-registration',
             'assign-trainer'   => 'trainer-invitation',
             'take-attendance'  => 'lesson-delivery',
             'feedback'         => 'lesson-delivery',
@@ -109,7 +114,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             'page_title' => $pageTitle !== '' ? $pageTitle : $title . ' Agentic Workflow',
             'summary' => $summary,
             'flow' => array(
-                'updated' => '17 Dec 2026',
+                'updated' => '18 Dec 2026',
                 'heading' => $heading,
                 'summary' => $flowSummary,
                 'alerts_note' => $alertsNote,
@@ -178,106 +183,186 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
     }
 
     /**
-     * Admin → Website Course Registration Agentic Flow: what happens after a learner registers on the
-     * website. On Singapore a WSQ (TGS-) order goes to ai-lms-tms, which enrols the learner and
-     * reports back, and the order status becomes Enrolled (user rules 2026-12-17); a non-WSQ (C)
-     * order forms the class here. MY and GH sell non-WSQ courses only. Change this chart with the
-     * code it describes: Courses/Model/LmsOrderPush.php, Courses/Model/TmsOrderEnrolled.php,
-     * RoleManager/Model/Cron/ClassFormation.php, CourseRunEnrolmentService.php, GoogleCalendarSync.php
-     * and WorkflowGuides/Model/FlowAlert.php.
+     * Admin → Website Course Registration Agentic Flow (user request 2026-12-18): a short flow that
+     * hands each order to its subflow. Singapore: WSQ (TGS-) course? Yes → WSQ Registration Subflow,
+     * No → Non-WSQ Registration Subflow. Malaysia and Ghana sell non-WSQ courses only, so every
+     * order follows the Non-WSQ Registration Subflow.
      */
     protected function _registrationGuide()
     {
-        $status  = Mage::helper('mmd_workflowguides/status');
-        $isSg    = $status->isSg();
-        $stopped = $this->_emailEsc(
-            'The Registration workflow stopped',
-            'The class job failed, or has not finished a run in 15 minutes: check that the scheduler (cron) runs on this server, then read the job\'s message in Cron Jobs.',
-            $status->addresses(MMD_WorkflowGuides_Helper_Status::ALERT_TO_PATH),
-            $status->addresses(MMD_WorkflowGuides_Helper_Status::ALERT_CC_PATH)
-        );
+        $isSg  = Mage::helper('mmd_workflowguides/status')->isSg();
         $nodes = array(
             array('kind' => 'start', 'who' => 'Learner', 'title' => 'Learner registers on the website', 'lines' => array(
                 'The learner picks the course date and time and completes checkout',
                 'The order is the registration; the learner gets the website\'s order confirmation email (copy list: Email Alerts tab)',
             )),
         );
+        $nonWsqLines = array(
+            'The class is created and the learner added',
+            'Trainer Assignment Subflow: a trainer is invited at once',
+            'Once the trainer accepts: the class is Confirmed on the Admin Calendar, a Google event for every class day with one Meet link, the trainer co-hosts',
+            'Then Pre Class Info',
+        );
         if ($isSg) {
-            $on = $status->lmsTriggerOn();
             $nodes[] = array('kind' => 'decision', 'who' => 'This system', 'title' => 'WSQ course (TGS- code)?', 'next' => 'Yes', 'side' => array(
                 'label' => 'No',
-                'title' => 'Non-WSQ (C code): the class is formed here',
-                'lines' => array(
-                    'Every minute (job Class Formation): the same course and start date join one class, with its Class ID (e.g. C000042) on the Admin Calendar; staff can also create a class by hand',
-                    'The learner goes on the class roster; the class\'s Google Calendar event and Meet link are written, and Google sends nobody an email',
-                    'A trainer is invited at once: Training → Trainer Assignment',
-                ),
-                'escalate' => $stopped,
+                'title' => 'Non-WSQ Registration Subflow',
+                'lines' => $nonWsqLines,
+                'opens' => 'nonwsq-registration',
             ));
-            $nodes[] = array('kind' => 'process', 'who' => 'This system', 'title' => 'Send the order to the TMS (ai-lms-tms)', 'lines' => $on
-                ? array(
-                    'The moment the order is placed (or cancelled), with all its details: learner, course, class dates, sponsorship and company',
-                    'No schedule: each new order also brings in any order an earlier send missed',
-                )
-                : array(
-                    'Off on this site: funded orders are not sent to the TMS (mmd/lms_order_trigger/enabled)',
-                ));
-            $nodes[] = array('kind' => 'decision', 'who' => 'This system', 'title' => 'TMS has the order?', 'escalate' => $this->_emailEsc(
-                'The order did not reach the TMS',
-                'Open the order in the TMS (Order Enrolment); if it is not there, resend it: php scripts/maintenance/lms-order-push.php <order number>.',
-                $status->addresses(MMD_WorkflowGuides_Helper_Status::LMS_ALERT_TO_PATH),
-                $status->addresses(MMD_WorkflowGuides_Helper_Status::LMS_ALERT_CC_PATH)
-            ));
-            $nodes[] = array('kind' => 'process', 'who' => 'TMS', 'title' => 'The TMS enrols the learner', 'lines' => array(
-                'Enrolled on TPGateway and added to the class on the TMS Admin Calendar',
-                'Its steps and emails are in the TMS: Agentic Workflows → Website Course Registration',
-            ));
-            $nodes[] = array('kind' => 'decision', 'who' => 'TMS', 'title' => 'Enrolled in ai-lms-tms?', 'next' => 'Yes', 'side' => array(
-                'label' => 'No',
-                'title' => 'The order stays Pending or Processing',
-                'lines' => array(
-                    'Nothing changes on this website until the TMS reports the enrolment',
-                    'An order the TMS cannot enrol waits at Needs attention in the TMS, and the TMS emails staff',
-                ),
+            $nodes[] = array('kind' => 'subflow', 'who' => 'TMS', 'title' => 'WSQ Registration Subflow', 'opens' => 'wsq-registration', 'lines' => array(
+                'The order goes to the TMS (ai-lms-tms) the moment it is placed',
+                'The TMS enrols the learner on TPGateway and on its Admin Calendar, then reports back',
             ));
             $nodes[] = array('kind' => 'end', 'who' => 'This system', 'title' => 'Order status: Enrolled', 'lines' => array(
-                'The TMS sends the trigger back: POST /courses/api_tms_order_enrolled',
-                'Once every WSQ course on the order is enrolled, the status becomes Enrolled, with a note in the order history; the learner is not emailed',
-                'A completed, cancelled or held order is never changed',
+                'WSQ, CASL and IBF classes are run from the TMS',
             ));
-            $flowSummary = 'Website order → WSQ (TGS-) course? Yes: sent to the TMS at once, with an escalation email when the TMS does not confirm → enrolled in ai-lms-tms? Yes: order status Enrolled; No: it stays Pending or Processing. Non-WSQ: the class is formed here and a trainer invited.';
+            $flowSummary = 'Website order → WSQ (TGS-) course? Yes: WSQ Registration Subflow (the TMS enrols the learner; order status Enrolled). No: Non-WSQ Registration Subflow (class, trainer, Google Calendar and Meet, Pre Class Info).';
         } else {
-            $nodes[] = array('kind' => 'timer', 'who' => 'This system', 'title' => 'Create the class', 'lines' => array(
-                'Every minute, new orders are read (job Class Formation)',
-                'The same course and start date join one class; a new class gets its Class ID (e.g. C000042) and shows on the Admin Calendar',
-                'Staff can also create a class by hand: Class Management → Create New Class',
+            $nodes[] = array('kind' => 'subflow', 'who' => 'This system', 'title' => 'Non-WSQ Registration Subflow', 'opens' => 'nonwsq-registration', 'lines' => $nonWsqLines);
+            $nodes[] = array('kind' => 'end', 'who' => 'Learner', 'title' => 'Learner ready for the class', 'lines' => array(
+                'Every course on this site is non-WSQ: each order follows the Non-WSQ Registration Subflow',
             ));
-            $nodes[] = array('kind' => 'decision', 'who' => 'This system', 'title' => 'Job running?', 'escalate' => $stopped);
-            $nodes[] = array('kind' => 'process', 'who' => 'This system', 'title' => 'Add the learner to the class', 'lines' => array(
-                'The learner\'s name and email go on the class roster; the same learner is never added twice',
-            ));
-            $nodes[] = array('kind' => 'process', 'who' => 'Google', 'title' => 'Google Calendar event and Meet link', 'lines' => array(
-                'One event per class, written at once when the class or its roster changes; a Meet link for every class',
-                'Every registered learner is added as a guest; Google sends them no email',
-            ));
-            $nodes[] = array('kind' => 'end', 'who' => 'Trainer', 'title' => 'A trainer is invited', 'lines' => array(
-                'At once, for a class with no trainer: Training → Trainer Assignment',
-            ));
-            $flowSummary = 'Website order → class formed every minute → learner on the class roster → Google event and Meet link → trainer invited, with an hourly check that the flow is running.';
+            $flowSummary = 'Website order → Non-WSQ Registration Subflow: class created and learner added → trainer invited → class Confirmed → Google Calendar and Meet → Pre Class Info.';
         }
 
         $guide = $this->_guide('registration', 'Web Registration',
             $isSg
-                ? 'After a learner registers on the website: WSQ orders go to the TMS and are marked Enrolled; non-WSQ classes are formed here.'
-                : 'What happens after a learner registers on the website.',
+                ? 'After a learner registers on the website: WSQ orders follow the WSQ Registration Subflow, non-WSQ orders the Non-WSQ Registration Subflow.'
+                : 'After a learner registers on the website: every order follows the Non-WSQ Registration Subflow.',
             'Automatic flow',
             $flowSummary,
-            'Each escalation is an email to the lists below. The "workflow stopped" alert is checked every hour and sent once a day for the same cause, from the live site only.',
+            'The escalation points are in the subflows.',
             $nodes,
             'Website Course Registration Agentic Flow');
-        $guide['flow']['recipients_form'] = $isSg
-            ? array('order_copy', 'alert_to', 'alert_cc', 'lms_alert_to', 'lms_alert_cc')
-            : array('order_copy', 'alert_to', 'alert_cc');
+        $guide['flow']['recipients_form'] = array('order_copy');
+        return $guide;
+    }
+
+    /**
+     * Admin → WSQ Registration Subflow (Singapore only): a TGS- order goes to ai-lms-tms, which enrols
+     * the learner and reports back; the order status becomes Enrolled (user rules 2026-12-17).
+     * Code: Courses/Model/LmsOrderPush.php, Courses/Model/TmsOrderEnrolled.php.
+     */
+    protected function _wsqRegistrationGuide()
+    {
+        $status = Mage::helper('mmd_workflowguides/status');
+        $on     = $status->lmsTriggerOn();
+        $guide  = $this->_guide('wsq-registration', 'WSQ Registration',
+            'A WSQ, CASL or IBF (TGS-) order: sent to the TMS at once, enrolled there, and marked Enrolled here.',
+            'Automatic flow',
+            'WSQ (TGS-) order → sent to the TMS at once → TMS has the order? (escalation email when not) → the TMS enrols the learner → enrolled in ai-lms-tms? Yes: order status Enrolled; No: it stays Pending or Processing.',
+            'The escalation is an email to the lists below, from the live site only.',
+            array(
+                array('kind' => 'start', 'who' => 'Learner', 'title' => 'A WSQ (TGS-) course is ordered', 'lines' => array(
+                    'From Web Registration: WSQ, CASL and IBF courses',
+                )),
+                array('kind' => 'process', 'who' => 'This system', 'title' => 'Send the order to the TMS (ai-lms-tms)', 'lines' => $on
+                    ? array(
+                        'The moment the order is placed (or cancelled), with all its details: learner, course, class dates, sponsorship and company',
+                        'No schedule: each new order also brings in any order an earlier send missed',
+                    )
+                    : array(
+                        'Off on this site: funded orders are not sent to the TMS (mmd/lms_order_trigger/enabled)',
+                    )),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'TMS has the order?', 'escalate' => $this->_emailEsc(
+                    'The order did not reach the TMS',
+                    'Open the order in the TMS (Order Enrolment); if it is not there, resend it: php scripts/maintenance/lms-order-push.php <order number>.',
+                    $status->addresses(MMD_WorkflowGuides_Helper_Status::LMS_ALERT_TO_PATH),
+                    $status->addresses(MMD_WorkflowGuides_Helper_Status::LMS_ALERT_CC_PATH)
+                )),
+                array('kind' => 'process', 'who' => 'TMS', 'title' => 'The TMS enrols the learner', 'lines' => array(
+                    'Enrolled on TPGateway and added to the class on the TMS Admin Calendar',
+                    'Its steps and emails are in the TMS: Agentic Workflows → Website Course Registration',
+                )),
+                array('kind' => 'decision', 'who' => 'TMS', 'title' => 'Enrolled in ai-lms-tms?', 'next' => 'Yes', 'side' => array(
+                    'label' => 'No',
+                    'title' => 'The order stays Pending or Processing',
+                    'lines' => array(
+                        'Nothing changes on this website until the TMS reports the enrolment',
+                        'An order the TMS cannot enrol waits at Needs attention in the TMS, and the TMS emails staff',
+                    ),
+                )),
+                array('kind' => 'end', 'who' => 'This system', 'title' => 'Order status: Enrolled', 'lines' => array(
+                    'The TMS sends the trigger back: POST /courses/api_tms_order_enrolled',
+                    'Once every WSQ course on the order is enrolled, the status becomes Enrolled, with a note in the order history; the learner is not emailed',
+                    'A completed, cancelled or held order is never changed',
+                )),
+            ),
+            'WSQ Registration Subflow'
+        );
+        $guide['flow']['recipients_form'] = array('lms_alert_to', 'lms_alert_cc');
+        return $guide;
+    }
+
+    /**
+     * Admin → Non-WSQ Registration Subflow (every site; as ai-lms-tms, user request 2026-12-18):
+     * class created and learner added → Trainer Assignment Subflow → once a trainer accepts, the class
+     * is Confirmed → one Google Calendar event per class day (not recurring), one Meet link for all of
+     * them whatever the class type, saved as the class's Virtual Class Link → trainer as guest and
+     * Meet co-host → Pre Class Info. Code: RoleManager/Model/Cron/ClassFormation.php,
+     * CourseRunEnrolmentService.php, TrainerInvitationTrigger.php, Cron/GoogleCalendarSync.php,
+     * WorkflowGuides/Model/FlowAlert.php.
+     */
+    protected function _nonWsqRegistrationGuide()
+    {
+        $status  = Mage::helper('mmd_workflowguides/status');
+        $stopped = $this->_emailEsc(
+            'The Registration workflow stopped',
+            'The class job failed, or has not finished a run in 15 minutes: check that the scheduler (cron) runs on this server, then read the job\'s message in Cron Jobs.',
+            $status->addresses(MMD_WorkflowGuides_Helper_Status::ALERT_TO_PATH),
+            $status->addresses(MMD_WorkflowGuides_Helper_Status::ALERT_CC_PATH)
+        );
+        $guide = $this->_guide('nonwsq-registration', 'Non-WSQ Registration',
+            'A non-WSQ (C code) order: the class is created and the learner added, a trainer invited, and once the trainer accepts, the class goes on the Admin Calendar and Google Calendar with one Meet link.',
+            'Automatic flow',
+            'Non-WSQ order → class created every minute → learner added → Trainer Assignment Subflow → trainer confirmed? → class Confirmed on the Admin Calendar → a Google event for every class day with one Meet link (saved to the class page) → trainer guest and Meet co-host → Pre Class Info.',
+            'Each escalation is an email to the lists below. The "workflow stopped" alert is checked every hour and sent once a day for the same cause, from the live site only.',
+            array(
+                array('kind' => 'start', 'who' => 'Learner', 'title' => 'A non-WSQ (C code) course is ordered', 'lines' => array(
+                    'From Web Registration; staff can also add a learner or create a class by hand (Class Management)',
+                )),
+                array('kind' => 'timer', 'who' => 'This system', 'title' => 'Create the class', 'lines' => array(
+                    'Every minute, new orders are read (job Class Formation)',
+                    'The same course and start date join one class; a new class gets its Class ID (e.g. C000042) and shows as Pending',
+                )),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'Job running?', 'escalate' => $stopped),
+                array('kind' => 'process', 'who' => 'This system', 'title' => 'Add the learner to the class', 'lines' => array(
+                    'The learner\'s name and email go on the class roster; the same learner is never added twice',
+                )),
+                array('kind' => 'subflow', 'who' => 'Trainer', 'title' => 'Trainer Assignment Subflow', 'opens' => 'trainer-assignment-subflow', 'lines' => array(
+                    'Started at once by the learner joining a class with no trainer (event trigger)',
+                    'The course\'s approved trainers are invited one at a time, in rank order, until one accepts',
+                )),
+                array('kind' => 'decision', 'who' => 'Trainer', 'title' => 'Trainer confirmed?', 'next' => 'Yes', 'side' => array(
+                    'label' => 'No',
+                    'title' => 'The class stays Pending',
+                    'lines' => array(
+                        'No Google Calendar event yet',
+                        'Every Monday 10:00 the schedule trigger runs the subflow again for a class still without a trainer',
+                        'A class nobody is registered for is Cancelled on its start date',
+                    ),
+                )),
+                array('kind' => 'process', 'who' => 'This system', 'title' => 'Class Confirmed on the Admin Calendar', 'lines' => array(
+                    'A learner and a confirmed trainer: the class shows as Confirmed with its class info (course, dates and times, venue, trainer, learners)',
+                    'Also on the trainer\'s Trainer Calendar',
+                )),
+                array('kind' => 'process', 'who' => 'Google', 'title' => 'Google Calendar events and Meet link', 'lines' => array(
+                    'One event for every class day, not a recurring series: a 3-day class has 3 events',
+                    'A Google Meet link is made whatever the class type (classroom too); every day\'s event carries the same link, saved to the class page as its Virtual Class Link',
+                    'Every registered learner is added as a guest; Google sends nobody an email',
+                )),
+                array('kind' => 'process', 'who' => 'Google', 'title' => 'Trainer added and made Meet co-host', 'lines' => array(
+                    'The trainer is a guest on every day\'s event and a co-host of the Meet',
+                    'Later changes (a learner added, new dates, a new trainer) update the events at once; by hand: the class page\'s Sync to Google Calendar button',
+                )),
+                array('kind' => 'end', 'who' => 'Learner', 'title' => 'Next: Pre Class Info Subflow', 'opens' => 'pre-class-info', 'lines' => array(
+                    'At the next daily 10:00 run: Final Class Confirmation 7 days before, Welcome to LMS 3 days before',
+                )),
+            ),
+            'Non-WSQ Registration Subflow'
+        );
+        $guide['flow']['recipients_form'] = array('alert_to', 'alert_cc');
         return $guide;
     }
 
@@ -413,10 +498,10 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 )),
                 array('kind' => 'process', 'who' => 'Google', 'title' => 'Trainer set up on the class', 'lines' => array(
                     'The trainer is saved on the class and shows on the Admin Calendar and the Trainer Calendar',
-                    'The class\'s Google event is updated and the trainer co-hosts its Meet; Google sends nobody an email',
+                    'Google: an event for every class day with one Meet link (saved to the class page); the trainer is a guest and co-hosts the Meet; Google sends nobody an email',
                 )),
-                array('kind' => 'end', 'who' => 'Trainer', 'title' => 'Trainer confirmed', 'lines' => array(
-                    'The trainer gets a thank-you email and teaches the class (Delivery Subflow)',
+                array('kind' => 'end', 'who' => 'Trainer', 'title' => 'Trainer confirmed', 'opens' => 'pre-class-info', 'lines' => array(
+                    'The trainer gets a thank-you email; next: Pre Class Info, then the trainer teaches the class (Delivery Subflow)',
                 )),
             ),
             'Trainer Assignment Agentic Flow'

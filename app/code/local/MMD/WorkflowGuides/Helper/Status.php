@@ -70,7 +70,12 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
     {
         switch ($guideId) {
             case 'registration':
+            case 'nonwsq-registration':
                 return $this->registration();
+            case 'wsq-registration':
+                return $this->lmsTriggerOn()
+                    ? $this->_make('active', 'ok', $this->__('Runs the moment a WSQ order is placed or cancelled. It has no scheduled job.'), null)
+                    : $this->_make('inactive', 'off', $this->__('Sending WSQ orders to the TMS is off on this site (mmd/lms_order_trigger/enabled).'), null);
             case 'trainer-invitation':
             case 'trainer-assignment-subflow':
                 return $this->_scheduled('mmd_rolemanager_trainer_invitation', $this->__('Trainer invitations (Monday 10:00) and reminders (Thursday 10:00)'),
@@ -105,7 +110,7 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
         return $this->_make('active', 'ok', $this->__('Running. Job: %s.', $name), $job['last_success']);
     }
 
-    /** Admin → Registration: the jobs that turn a website order into a class. */
+    /** Admin → Registration and its Non-WSQ Registration Subflow: the job that turns a website order into a class. */
     public function registration()
     {
         // The TMS website order workflow has no job: the order is sent when it is placed (LmsOrderPush).
@@ -211,21 +216,25 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                         'configure' => $this->__('Copy list: the form below'),
                         'templates' => $this->templateLinks(array((int) Mage::getStoreConfig('sales_email/order/template')))),
                 );
-                if ($this->isSg()) {
-                    $rows[] = array('name' => $this->__('Order did not reach the TMS (escalation)'), 'kind' => 'alert', 'lane' => 'WSQ',
+                return $rows;
+
+            case 'wsq-registration':
+                return array(
+                    array('name' => $this->__('Order did not reach the TMS (escalation)'), 'kind' => 'alert', 'lane' => 'WSQ',
                         'when' => $this->__('Right after a funded order is placed or cancelled, when the TMS has not confirmed it holds the order (checked again %s seconds later)', MMD_Courses_Model_LmsOrderPush::RECHECK_SECS),
                         'to' => $this->addresses(self::LMS_ALERT_TO_PATH), 'cc' => $this->addresses(self::LMS_ALERT_CC_PATH),
                         'note' => $this->addresses(self::LMS_ALERT_TO_PATH) ? '' : $this->__('No To address yet: no alert is sent until one is saved below'),
-                        'configure' => $this->__('To and Cc: the form below'));
-                    $rows[] = array('name' => $this->__('Enrolment forms, enrolment result and Needs attention alerts'), 'kind' => 'email', 'lane' => 'WSQ',
+                        'configure' => $this->__('To and Cc: the form below')),
+                    array('name' => $this->__('Enrolment forms, enrolment result and Needs attention alerts'), 'kind' => 'email', 'lane' => 'WSQ',
                         'when' => $this->__('Sent by the TMS during its enrolment, not by this website'),
                         'to' => $this->__('Set in the TMS'), 'cc' => $this->__('Set in the TMS'), 'note' => '',
-                        'configure' => $this->__('TMS → Training Provider → Templates → Order Enrolment Emails'));
-                }
+                        'configure' => $this->__('TMS → Training Provider → Templates → Order Enrolment Emails')),
+                );
+
+            case 'nonwsq-registration':
                 $row = $staffAlert($this->__('Workflow stopped alert'), $this->__('Checked every hour: sent when this workflow is Stopped, once a day for the same cause'));
                 $row['templates'] = $this->templateLinks(array(self::ALERT_TEMPLATE));
-                $rows[] = $row;
-                return $rows;
+                return array($row);
 
             case 'trainer-invitation':
             case 'trainer-assignment-subflow':
