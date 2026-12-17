@@ -424,7 +424,8 @@ class MMD_RoleManager_Model_TrainerInvitationService
 
         // Subject mirrors LMS: "<Short Name> LMS - Trainer Invitation for <Title> (<RunId>)".
         $runId   = $run['class_id'] ?: $run['course_sku'];
-        $subject = self::COMPANY_SHORT_NAME . ' LMS - Trainer Invitation for ' . $run['course_title'] . ' (' . $runId . ')';
+        $subject = $this->_subjectFromTemplate(self::TPL_INVITE, array('company' => self::COMPANY_SHORT_NAME, 'course_title' => $run['course_title'], 'class_id' => $runId),
+            self::COMPANY_SHORT_NAME . ' LMS - Trainer Invitation for ' . $run['course_title'] . ' (' . $runId . ')');
 
         $body = $this->_buildInvitationHtml(
             $trainer['name'], $run['course_title'], $run['course_sku'], $runId,
@@ -486,14 +487,31 @@ class MMD_RoleManager_Model_TrainerInvitationService
         $runId     = $run['class_id'] ?: $run['course_sku'];
 
         if ($type === 'accept') {
-            $subject = 'Thank You for Accepting - ' . $run['course_title'] . ' (' . $runId . ')';
+            $subject = $this->_subjectFromTemplate(self::TPL_ACCEPT, array('course_title' => $run['course_title'], 'class_id' => $runId),
+                'Thank You for Accepting - ' . $run['course_title'] . ' (' . $runId . ')');
             $body    = $this->_buildAcceptHtml($inv['trainer_name'], $run['course_title'], $run['course_sku'], $runId, $startDate, $endDate);
         } else {
-            $subject = 'Thank You for Your Response - ' . $run['course_title'] . ' (' . $runId . ')';
+            $subject = $this->_subjectFromTemplate(self::TPL_DECLINE, array('course_title' => $run['course_title'], 'class_id' => $runId),
+                'Thank You for Your Response - ' . $run['course_title'] . ' (' . $runId . ')');
             $body    = $this->_buildDeclineHtml($inv['trainer_name']);
         }
 
         $this->_sendRawEmail($inv['trainer_email'], $inv['trainer_name'], $subject, $body);
+    }
+
+    /**
+     * Cc of every trainer invitation email (invitation, accept and decline thank-you): the list saved on
+     * SOP → Registration → Email alerts and escalation (mmd/trainer_invitation/cc). Empty = no Cc.
+     */
+    protected function _ccList($toEmail)
+    {
+        $out = array();
+        foreach (preg_split('/[,;\s]+/', strtolower((string) Mage::getStoreConfig('mmd/trainer_invitation/cc'))) as $a) {
+            if ($a !== '' && filter_var($a, FILTER_VALIDATE_EMAIL) && strcasecmp($a, trim((string) $toEmail)) !== 0 && !in_array($a, $out, true)) {
+                $out[] = $a;
+            }
+        }
+        return $out;
     }
 
     /**
@@ -505,7 +523,7 @@ class MMD_RoleManager_Model_TrainerInvitationService
         try {
             /** @var MMD_Email_Helper_Gmail $gmail */
             $gmail = Mage::helper('mmd_email/gmail');
-            $gmail->send($toEmail, $subject, $bodyHtml, $toName);
+            $gmail->send($toEmail, $subject, $bodyHtml, $toName, $this->_ccList($toEmail));
             return true;
         } catch (Exception $e) {
             Mage::log('Gmail send failed, trying Zend_Mail: ' . $e->getMessage(), Zend_Log::WARN, self::LOG_FILE);
@@ -518,6 +536,9 @@ class MMD_RoleManager_Model_TrainerInvitationService
             $from = Mage::getStoreConfig('trans_email/ident_sales/email');
             $fromName = Mage::getStoreConfig('trans_email/ident_sales/name');
             $mail->setFrom($from ?: 'noreply@tertiarycourses.com.sg', $fromName ?: 'Tertiary Courses');
+            foreach ($this->_ccList($toEmail) as $cc) {
+                $mail->addCc($cc);
+            }
             $mail->setSubject($subject);
             $mail->setBodyHtml($bodyHtml);
             $mail->send();
@@ -533,6 +554,32 @@ class MMD_RoleManager_Model_TrainerInvitationService
     // ------------------------------------------------------------------ //
 
     /** Company contact line for email signatures (mirrors LMS). */
+    /** Email Templates rows (System > Email Templates) that hold the wording; migration 2002 seeds them. */
+    const TPL_INVITE  = 'Trainer Invitation';
+    const TPL_ACCEPT  = 'Trainer Invitation Accepted (thank you)';
+    const TPL_DECLINE = 'Trainer Invitation Declined (thank you)';
+
+    /** The saved template row, or null when the site has none (the built-in wording is used). */
+    protected function _templateRow($code)
+    {
+        $tpl = Mage::getModel('core/email_template')->loadByCode($code);
+        return ($tpl->getId() && trim((string) $tpl->getTemplateText()) !== '') ? $tpl : null;
+    }
+
+    /** Body paragraphs from the template row. $vars are already HTML-escaped (or are HTML blocks). */
+    protected function _fromTemplate($code, array $vars)
+    {
+        $tpl = $this->_templateRow($code);
+        return $tpl ? $tpl->getProcessedTemplate($vars) : null;
+    }
+
+    protected function _subjectFromTemplate($code, array $vars, $fallback)
+    {
+        $tpl = $this->_templateRow($code);
+        $subject = $tpl ? trim(preg_replace('/\s+/', ' ', (string) $tpl->getProcessedTemplateSubject($vars))) : '';
+        return $subject !== '' ? $subject : $fallback;
+    }
+
     protected function _companyContacts()
     {
         $email = Mage::getStoreConfig('trans_email/ident_support/email') ?: 'enquiry@tertiaryinfotech.com';
@@ -578,43 +625,60 @@ class MMD_RoleManager_Model_TrainerInvitationService
             . '<td><a href="' . $e($declineUrl) . '" style="display:inline-block;background:#dc2626;color:#ffffff;padding:12px 28px;border-radius:6px;text-decoration:none;font-weight:700;font-size:15px;text-align:center;font-family:Arial,sans-serif;">&#10007; Decline Invitation</a></td>'
             . '</tr></table>';
 
-        $inner = '<p style="margin:0 0 12px;">Hi ' . $e($trainerName) . ',</p>'
-            . '<p style="margin:0 0 12px;">We hope this message finds you well. As one of our valued trainers, we are pleased to invite you to conduct the upcoming session of the <strong>' . $e($courseTitle) . '</strong> course.</p>'
-            . $rows
-            . '<p style="margin:14px 0;"><strong>Note:</strong> Each day represents 8 hours of training (evening classes are around 3 hours each). Detailed timing and dates will be sent upon acceptance.</p>'
-            . '<p style="margin:0 0 12px;">To help us finalize the schedule, we kindly ask that you confirm your availability to teach this session by <strong>' . $e($confirmBy) . '</strong>.</p>'
-            . '<p style="margin:0 0 12px;">You can confirm simply by clicking the Accept or Decline button below. If you have any questions regarding the course details, logistics, or terms, please do not hesitate to reach out to us.</p>'
-            . $buttons
-            . '<p style="margin:0 0 12px;">Thank you very much for your time and support. We look forward to your response and hope to work with you on this session.</p>'
-            . $this->_signatureHtml();
+        $inner = $this->_fromTemplate(self::TPL_INVITE, array(
+            'trainer_name' => $e($trainerName), 'course_title' => $e($courseTitle), 'course_code' => $e($courseSku),
+            'class_id' => $e($runId), 'start_date' => $e($startDate), 'end_date' => $e($endDate), 'duration' => $e($duration),
+            'confirm_by' => $e($confirmBy), 'schedule' => $rows, 'buttons' => $buttons,
+            'accept_url' => $e($acceptUrl), 'decline_url' => $e($declineUrl),
+        ));
+        if ($inner === null) {
+            $inner = '<p style="margin:0 0 12px;">Hi ' . $e($trainerName) . ',</p>'
+                . '<p style="margin:0 0 12px;">We hope this message finds you well. As one of our valued trainers, we are pleased to invite you to conduct the upcoming session of the <strong>' . $e($courseTitle) . '</strong> course.</p>'
+                . $rows
+                . '<p style="margin:14px 0;"><strong>Note:</strong> Each day represents 8 hours of training (evening classes are around 3 hours each). Detailed timing and dates will be sent upon acceptance.</p>'
+                . '<p style="margin:0 0 12px;">To help us finalize the schedule, we kindly ask that you confirm your availability to teach this session by <strong>' . $e($confirmBy) . '</strong>.</p>'
+                . '<p style="margin:0 0 12px;">You can confirm simply by clicking the Accept or Decline button below. If you have any questions regarding the course details, logistics, or terms, please do not hesitate to reach out to us.</p>'
+                . $buttons
+                . '<p style="margin:0 0 12px;">Thank you very much for your time and support. We look forward to your response and hope to work with you on this session.</p>';
+        }
+        $inner .= $this->_signatureHtml();
         return $this->_emailWrap($inner);
     }
 
     protected function _buildAcceptHtml($trainerName, $courseTitle, $courseSku, $runId, $startDate, $endDate)
     {
         $e = function($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
-        $inner = '<p style="margin:0 0 12px;">Hi ' . $e($trainerName) . ',</p>'
-            . '<p style="margin:0 0 12px;">Thank you for confirming your availability for the upcoming training session. We appreciate your commitment and support.</p>'
-            . '<p style="margin:18px 0 4px;"><strong>Course Schedule Confirmation</strong></p>'
-            . '<p style="margin:0;"><strong>Course Title:</strong> ' . $e($courseTitle) . '</p>'
-            . '<p style="margin:0;"><strong>Course Code:</strong> ' . $e($courseSku) . '</p>'
-            . '<p style="margin:0;"><strong>Course Run ID:</strong> ' . $e($runId) . '</p>'
-            . '<p style="margin:0;"><strong>Start Date:</strong> ' . $e($startDate) . '</p>'
-            . '<p style="margin:0;"><strong>End Date:</strong> ' . $e($endDate) . '</p>'
-            . '<p style="margin:14px 0 12px;">Our team will be in touch with the confirmed training details shortly. A reminder will be sent closer to the course date to keep you updated.</p>'
-            . '<p style="margin:0 0 12px;">Thank you once again for partnering with us. We look forward to working with you to make this class a success!</p>'
-            . $this->_signatureHtml();
+        $inner = $this->_fromTemplate(self::TPL_ACCEPT, array(
+            'trainer_name' => $e($trainerName), 'course_title' => $e($courseTitle), 'course_code' => $e($courseSku),
+            'class_id' => $e($runId), 'start_date' => $e($startDate), 'end_date' => $e($endDate),
+        ));
+        if ($inner === null) {
+            $inner = '<p style="margin:0 0 12px;">Hi ' . $e($trainerName) . ',</p>'
+                . '<p style="margin:0 0 12px;">Thank you for confirming your availability for the upcoming training session. We appreciate your commitment and support.</p>'
+                . '<p style="margin:18px 0 4px;"><strong>Course Schedule Confirmation</strong></p>'
+                . '<p style="margin:0;"><strong>Course Title:</strong> ' . $e($courseTitle) . '</p>'
+                . '<p style="margin:0;"><strong>Course Code:</strong> ' . $e($courseSku) . '</p>'
+                . '<p style="margin:0;"><strong>Course Run ID:</strong> ' . $e($runId) . '</p>'
+                . '<p style="margin:0;"><strong>Start Date:</strong> ' . $e($startDate) . '</p>'
+                . '<p style="margin:0;"><strong>End Date:</strong> ' . $e($endDate) . '</p>'
+                . '<p style="margin:14px 0 12px;">Our team will be in touch with the confirmed training details shortly. A reminder will be sent closer to the course date to keep you updated.</p>'
+                . '<p style="margin:0 0 12px;">Thank you once again for partnering with us. We look forward to working with you to make this class a success!</p>';
+        }
+        $inner .= $this->_signatureHtml();
         return $this->_emailWrap($inner);
     }
 
     protected function _buildDeclineHtml($trainerName)
     {
         $e = function($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
-        $inner = '<p style="margin:0 0 12px;">Hi ' . $e($trainerName) . ',</p>'
-            . '<p style="margin:0 0 12px;">Thank you for letting us know. We completely understand and truly appreciate your response.</p>'
-            . '<p style="margin:0 0 12px;">While we&rsquo;re sorry to miss you for this session, we sincerely look forward to working with you on future training opportunities.</p>'
-            . '<p style="margin:0 0 12px;">Thank you once again for your support and collaboration. We value your partnership and hope to connect again soon.</p>'
-            . $this->_signatureHtml();
+        $inner = $this->_fromTemplate(self::TPL_DECLINE, array('trainer_name' => $e($trainerName)));
+        if ($inner === null) {
+            $inner = '<p style="margin:0 0 12px;">Hi ' . $e($trainerName) . ',</p>'
+                . '<p style="margin:0 0 12px;">Thank you for letting us know. We completely understand and truly appreciate your response.</p>'
+                . '<p style="margin:0 0 12px;">While we&rsquo;re sorry to miss you for this session, we sincerely look forward to working with you on future training opportunities.</p>'
+                . '<p style="margin:0 0 12px;">Thank you once again for your support and collaboration. We value your partnership and hope to connect again soon.</p>';
+        }
+        $inner .= $this->_signatureHtml();
         return $this->_emailWrap($inner);
     }
 }

@@ -12,7 +12,33 @@
                 <class>MMD_WorkflowGuides_Helper</class>
             </mmd_workflowguides>
         </helpers>
+        <models>
+            <mmd_workflowguides>
+                <class>MMD_WorkflowGuides_Model</class>
+            </mmd_workflowguides>
+        </models>
+        <template>
+            <email>
+                <mmd_sop_flow_stopped translate="label" module="mmd_workflowguides">
+                    <label>Agentic Workflow Stopped Alert</label>
+                    <file>mmd/sop_flow_stopped.html</file>
+                    <type>html</type>
+                </mmd_sop_flow_stopped>
+            </email>
+        </template>
     </global>
+
+    <!-- Hourly: email the "workflow stopped" alert when the Registration workflow is Stopped,
+         once a day for the same cause. Sends only with a saved To address, on the live site.
+         See Model/FlowAlert.php. -->
+    <crontab>
+        <jobs>
+            <mmd_workflowguides_flow_alert>
+                <schedule><cron_expr>7 * * * *</cron_expr></schedule>
+                <run><model>mmd_workflowguides/flowAlert::run</model></run>
+            </mmd_workflowguides_flow_alert>
+        </jobs>
+    </crontab>
 
     <admin>
         <routers>
@@ -35,7 +61,7 @@
                             <title>MMD</title>
                             <children>
                                 <workflowguides translate="title" module="mmd_workflowguides">
-                                    <title>Workflow Guides</title>
+                                    <title>Agentic Workflows</title>
                                 </workflowguides>
                             </children>
                         </mmd>
