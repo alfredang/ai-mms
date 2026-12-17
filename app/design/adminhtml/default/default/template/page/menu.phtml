@@ -266,7 +266,6 @@
             <svg class="tools-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
         </div>
         <div class="tools-group-items">
-            <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index') ?>" class="tools-sub-item<?php echo ($_ctrl === 'workflowguides' && !$_req->getParam('guide') && !$_req->getParam('category')) ? ' active' : '' ?>"><span>All Workflows</span></a>
             <?php foreach ($wfgCategoriesTp as $wfgCat): ?>
                 <a class="wfg-nav-category-label" href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('category' => $wfgCat['id'])) ?>"><?php echo $this->escapeHtml($wfgCat['label']) ?></a>
                 <?php foreach ($wfgCat['guides'] as $wfgGuide): ?>
@@ -317,7 +316,6 @@
             <svg class="tools-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
         </div>
         <div class="tools-group-items">
-            <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index') ?>" class="tools-sub-item<?php echo ($_ctrl === 'workflowguides' && !$_req->getParam('guide') && !$_req->getParam('category')) ? ' active' : '' ?>"><span>All Workflows</span></a>
             <?php foreach ($wfgCategoriesAdmin as $wfgCat): ?>
                 <a class="wfg-nav-category-label" href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('category' => $wfgCat['id'])) ?>"><?php echo $this->escapeHtml($wfgCat['label']) ?></a>
                 <?php foreach ($wfgCat['guides'] as $wfgGuide): ?>
@@ -532,7 +530,6 @@
             <svg class="tools-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
         </div>
         <div class="tools-group-items">
-            <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index') ?>" class="tools-sub-item<?php echo ($_ctrl === 'workflowguides' && !$_req->getParam('guide') && !$_req->getParam('category')) ? ' active' : '' ?>"><span>All Workflows</span></a>
             <?php foreach ($wfgCategoriesTrainer as $wfgCat): ?>
                 <a class="wfg-nav-category-label" href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('category' => $wfgCat['id'])) ?>"><?php echo $this->escapeHtml($wfgCat['label']) ?></a>
                 <?php foreach ($wfgCat['guides'] as $wfgGuide): ?>
@@ -931,7 +928,6 @@
             <svg class="tools-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
         </div>
         <div class="tools-group-items">
-            <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index') ?>" class="tools-sub-item<?php echo ($_ctrl === 'workflowguides' && !$_req->getParam('guide') && !$_req->getParam('category')) ? ' active' : '' ?>"><span>All Workflows</span></a>
             <?php foreach ($wfgCategoriesDev as $wfgCat): ?>
                 <a class="wfg-nav-category-label" href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('category' => $wfgCat['id'])) ?>"><?php echo $this->escapeHtml($wfgCat['label']) ?></a>
                 <?php foreach ($wfgCat['guides'] as $wfgGuide): ?>

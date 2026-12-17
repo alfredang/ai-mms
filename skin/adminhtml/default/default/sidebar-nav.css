@@ -5837,7 +5837,7 @@ body.adminhtml-workflowguides-index .wfg-node {
     max-width: 448px;
     padding: 11px 15px;
     background: var(--d2, #111827);
-    border: 2px solid var(--b2, #334155);
+    border: 2px solid var(--b2, #334155) !important;
     border-radius: 12px;
     color: var(--t1, #f1f5f9);
     transition: border-color .4s ease, box-shadow .4s ease;
@@ -5854,10 +5854,10 @@ body.adminhtml-workflowguides-index .wfg-node-timer {
     border-radius: 18px;
 }
 body.adminhtml-workflowguides-index .wfg-row.is-done .wfg-node {
-    border-color: var(--green, #10b981);
+    border-color: var(--green, #10b981) !important;
 }
 body.adminhtml-workflowguides-index .wfg-row.is-active .wfg-node {
-    border-color: var(--blue, #60a5fa);
+    border-color: var(--blue, #60a5fa) !important;
     animation: wfgPulse 1.2s ease-in-out infinite;
 }
 body.adminhtml-workflowguides-index .wfg-node-head {
@@ -6053,7 +6053,7 @@ body.adminhtml-workflowguides-index .wfg-side {
     transition: box-shadow .4s ease;
 }
 body.adminhtml-workflowguides-index .wfg-esc {
-    border-left: 4px solid var(--red, #ef4444);
+    border-left: 4px solid var(--red, #ef4444) !important;
     background: color-mix(in srgb, var(--red, #ef4444) 9%, transparent);
 }
 body.adminhtml-workflowguides-index .wfg-side {
@@ -6146,6 +6146,128 @@ body.adminhtml-workflowguides-index .wfg-esc-panel-hint {
 }
 @keyframes wfgBlink { 50% { background: var(--blue, #60a5fa); } }
 @keyframes wfgTickPop { 0% { transform: scale(0); opacity: 0; } 60% { transform: scale(1.45); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+/* Two triggers, one subflow (Trainer Assignment, as ai-lms-tms TrainerAssignmentFlowChart 'main'):
+   the triggers side by side, a merge line, the subflow card, then the steps centred in one column. */
+body.adminhtml-workflowguides-index .wfg-row-solo {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+}
+body.adminhtml-workflowguides-index .wfg-row-solo > span:empty {
+    display: none;
+}
+body.adminhtml-workflowguides-index .wfg-flow-trig {
+    min-width: 0;
+}
+body.adminhtml-workflowguides-index .wfg-trig-head {
+    margin: 0 0 14px;
+}
+body.adminhtml-workflowguides-index .wfg-trig-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 24px;
+}
+body.adminhtml-workflowguides-index .wfg-trig {
+    display: flex;
+    flex-direction: column;
+}
+body.adminhtml-workflowguides-index .wfg-trig > .wfg-row {
+    flex: 1;
+}
+body.adminhtml-workflowguides-index .wfg-trig .wfg-main {
+    align-items: stretch;
+}
+body.adminhtml-workflowguides-index .wfg-trig-badge {
+    margin: 0 0 6px;
+    text-align: center;
+    font: 700 11px/1.4 'Inter', sans-serif;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    color: var(--blue, #60a5fa);
+}
+body.adminhtml-workflowguides-index .wfg-trig-merge {
+    position: relative;
+    height: 2px;
+}
+body.adminhtml-workflowguides-index .wfg-trig-merge span {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(25% - 6px);
+    right: calc(25% - 6px);
+    border-radius: 2px;
+    background: var(--b3, #475569);
+}
+body.adminhtml-workflowguides-index .wfg-trig-merge.is-done span,
+body.adminhtml-workflowguides-index .wfg-trig-merge.is-active span {
+    background: repeating-linear-gradient(to right, var(--blue, #60a5fa) 0 6px, transparent 6px 10px);
+    background-size: 20px 100%;
+    animation: wfgDashX .6s linear infinite;
+}
+body.adminhtml-workflowguides-index .wfg-flow-trig .wfg-row-solo .wfg-node {
+    max-width: 576px;
+}
+body.adminhtml-workflowguides-index .wfg-trig .wfg-node {
+    max-width: none;
+}
+body.adminhtml-workflowguides-index .wfg-node-subflow {
+    border-radius: 16px;
+}
+body.adminhtml-workflowguides-index .wfg-sub-lead {
+    display: block;
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--t4, #94a3b8);
+}
+body.adminhtml-workflowguides-index .wfg-sub-steps {
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+}
+body.adminhtml-workflowguides-index .wfg-sub-steps li {
+    margin: 0 0 2px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--t3, #b6c2d9);
+}
+body.adminhtml-workflowguides-index .wfg-sub-escs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 8px 0 0;
+}
+body.adminhtml-workflowguides-index .wfg-sub-esc {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px 2px 2px;
+    border-radius: 6px;
+    font: 700 11px/1.5 'Inter', sans-serif;
+    color: var(--red, #ef4444);
+    background: color-mix(in srgb, var(--red, #ef4444) 12%, transparent);
+}
+body.adminhtml-workflowguides-index .wfg-sub-esc .wfg-esc-no {
+    margin-right: 0;
+}
+body.adminhtml-workflowguides-index .wfg-sub-open {
+    display: inline-block;
+    margin: 8px 0 0;
+    font: 600 12px/1.4 'Inter', sans-serif;
+    color: var(--blue, #60a5fa) !important;
+    text-decoration: none !important;
+}
+body.adminhtml-workflowguides-index .wfg-sub-open:hover {
+    text-decoration: underline !important;
+}
+:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-trig-badge,
+:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-sub-open { color: var(--blue2, #1d4ed8) !important; }
+:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-sub-esc {
+    color: var(--red2, #991b1b);
+    background: color-mix(in srgb, var(--red, #ef4444) 7%, transparent);
+}
+@media (max-width: 900px) {
+    body.adminhtml-workflowguides-index .wfg-trig-grid { grid-template-columns: minmax(0, 1fr); }
+    body.adminhtml-workflowguides-index .wfg-trig-merge { display: none; }
+}
 @media (max-width: 900px) {
     body.adminhtml-workflowguides-index .wfg-row { grid-template-columns: minmax(0, 1fr); min-width: 0; }
     body.adminhtml-workflowguides-index .wfg-row > span:empty,

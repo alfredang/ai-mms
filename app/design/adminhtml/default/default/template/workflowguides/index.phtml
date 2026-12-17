@@ -109,6 +109,20 @@ $_wfgCategoryIcon = function ($emoji) {
             return $h . '</ul>';
         };
         $kindIcon = array('timer' => '⏱ ', 'end' => '✓ ', 'start' => '▶ ');
+        // Two triggers side by side feeding one subflow card (Trainer Assignment, as ai-lms-tms):
+        // steps 0..n-1 are the triggers, step n the subflow card, then 'nodes' from n+1.
+        $_wfgTrig = !empty($flow['triggers']) ? $flow['triggers'] : array();
+        $_wfgOff  = $_wfgTrig ? count($_wfgTrig) + 1 : 0;
+        $_wfgBox  = function (array $node) use ($kindIcon, $_wfgLines) {
+            return '<span class="wfg-node wfg-node-' . $node['kind'] . '"><span class="wfg-node-head"><span class="wfg-node-title">'
+                . (isset($kindIcon[$node['kind']]) ? '<span class="wfg-node-kind" aria-hidden="true">' . $kindIcon[$node['kind']] . '</span>' : '')
+                . $this->escapeHtml($node['title']) . '</span><span class="wfg-chip wfg-chip-' . strtolower(preg_replace('/[^a-z]+/i', '-', $node['who'])) . '">'
+                . $this->escapeHtml($node['who']) . '</span></span>' . (!empty($node['lines']) ? $_wfgLines($node['lines']) : '') . '</span>';
+        };
+        $_wfgLink = function ($step, $label = '') {
+            return '<div class="wfg-connector" data-step="' . (int) $step . '" aria-hidden="true"><span class="wfg-connector-line"></span><span class="wfg-connector-dot"></span>'
+                . ($label !== '' ? '<span class="wfg-connector-label">' . $this->escapeHtml($label) . '</span>' : '') . '</div>';
+        };
         ?>
         <a class="wfg-back" href="<?php echo $_wfgUrl(array('category' => $activeCategory['id'])) ?>">&larr; <?php echo $this->escapeHtml($this->__('Back to %s Agentic Workflows', $activeCategory['label'])) ?></a>
         <div class="wfg-guide-header">
@@ -221,28 +235,68 @@ $_wfgCategoryIcon = function ($emoji) {
             <div class="wfg-flow-bar">
                 <span class="wfg-flow-hint"><?php echo $_wfgStatus['state'] === 'active' ? $this->escapeHtml($_wfgStatus['detail']) . ' ' : '' ?><?php if ($_wfgStatus['last_run'] !== ''): ?><?php echo $this->escapeHtml($this->__('Last run %s.', $_wfgStatus['last_run'])) ?> <?php endif; ?><?php echo $this->__('Click any box to stop the animation there.') ?></span>
                 <span class="wfg-flow-legend">
+                    <?php if ($_wfgTrig): ?><span class="wfg-chip wfg-chip-step">&#9889; <?php echo $this->__('Trigger') ?></span><?php endif; ?>
                     <span class="wfg-chip wfg-chip-step">&#9645; <?php echo $this->__('Step') ?></span>
                     <span class="wfg-chip wfg-chip-decision">&#9670; <?php echo $this->__('Decision') ?></span>
                     <span class="wfg-chip wfg-chip-escalate">&#9993; <?php echo $this->__('Escalate to admin') ?></span>
                 </span>
             </div>
-            <div class="wfg-flow" id="wfg-flow">
+            <div class="wfg-flow<?php echo $_wfgTrig ? ' wfg-flow-trig' : '' ?>" id="wfg-flow">
+                <?php if ($_wfgTrig): $_wfgSub = $flow['subflow']; $_wfgSubStep = count($_wfgTrig); ?>
+                <p class="wfg-col-head wfg-trig-head"><?php echo $this->escapeHtml($flow['heading']) ?></p>
+                <div class="wfg-trig-grid">
+                    <?php foreach ($_wfgTrig as $k => $_t): ?>
+                    <div class="wfg-trig">
+                        <p class="wfg-trig-badge">&#9889; <?php echo $this->escapeHtml($_t['badge']) ?></p>
+                        <div class="wfg-row wfg-row-solo" data-step="<?php echo $k ?>">
+                            <div class="wfg-main" role="button" tabindex="0" data-step="<?php echo $k ?>" aria-label="<?php echo $this->escapeHtml($_t['badge'] . ': ' . $_t['title']) ?>"><?php echo $_wfgBox($_t) ?></div>
+                        </div>
+                        <?php echo $_wfgLink($k) ?>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+                <?php // Both triggers join, then one line down into the subflow; lit once the last trigger has fired. ?>
+                <div class="wfg-trig-merge" data-step="<?php echo $_wfgSubStep - 1 ?>" aria-hidden="true"><span></span></div>
+                <div class="wfg-row wfg-row-link wfg-row-solo"><?php echo $_wfgLink($_wfgSubStep) ?></div>
+                <div class="wfg-row wfg-row-solo" data-step="<?php echo $_wfgSubStep ?>">
+                    <div class="wfg-main" role="button" tabindex="0" data-step="<?php echo $_wfgSubStep ?>" aria-label="<?php echo $this->escapeHtml($_wfgSub['title']) ?>">
+                        <span class="wfg-node wfg-node-subflow">
+                            <span class="wfg-node-head">
+                                <span class="wfg-node-title"><span class="wfg-node-kind" aria-hidden="true">&#10697; </span><?php echo $this->escapeHtml($_wfgSub['title']) ?></span>
+                                <span class="wfg-chip wfg-chip-step"><?php echo $this->escapeHtml($_wfgSub['badge']) ?></span>
+                            </span>
+                            <span class="wfg-sub-lead"><?php echo $this->escapeHtml($_wfgSub['subtitle']) ?></span>
+                            <ol class="wfg-sub-steps">
+                                <?php foreach ($_wfgSub['steps'] as $n => $_line): ?><li><?php echo ($n + 1) . '. ' . $this->escapeHtml($_line) ?></li><?php endforeach; ?>
+                            </ol>
+                            <?php if (!empty($_wfgSub['escalations'])): ?>
+                            <span class="wfg-sub-escs">
+                                <?php foreach ($_wfgSub['escalations'] as $n => $_e): ?><span class="wfg-sub-esc"><span class="wfg-esc-no">E<?php echo $n + 1 ?></span><?php echo $this->escapeHtml($_e) ?></span><?php endforeach; ?>
+                            </span>
+                            <?php endif; ?>
+                            <a class="wfg-sub-open" href="<?php echo $_wfgUrl(array('guide' => $_wfgSub['guide'])) ?>"><?php echo $this->__('Open the subflow') ?> &rarr;</a>
+                        </span>
+                    </div>
+                </div>
+                <?php else: ?>
                 <div class="wfg-row wfg-row-head">
                     <p class="wfg-col-head"><?php echo $this->escapeHtml($flow['heading']) ?></p>
                     <span></span>
                     <p class="wfg-col-head wfg-col-head-esc"><?php echo $this->escapeHtml($this->__('Escalation to the admin (%s escalation points)', count($_wfgEsc))) ?></p>
                 </div>
+                <?php endif; ?>
                 <?php foreach ($flow['nodes'] as $i => $node):
+                    $_st = $i + $_wfgOff;
                     $isDecision = $node['kind'] === 'decision';
                     $esc  = !empty($node['escalate']) ? $node['escalate'] : null;
                     $side = !empty($node['side']) ? $node['side'] : null;
-                    if ($i > 0):
-                        $prev = $flow['nodes'][$i - 1];
-                        $label = $prev['kind'] !== 'decision' ? '' : $this->__(!empty($prev['next']) ? $prev['next'] : (!empty($prev['side']) ? 'No' : 'Yes')); ?>
-                    <div class="wfg-row wfg-row-link"><div class="wfg-connector" data-step="<?php echo $i ?>" aria-hidden="true"><span class="wfg-connector-line"></span><span class="wfg-connector-dot"></span><?php if ($label !== ''): ?><span class="wfg-connector-label"><?php echo $this->escapeHtml($label) ?></span><?php endif; ?></div></div>
+                    if ($i > 0 || $_wfgTrig):
+                        $prev = $i > 0 ? $flow['nodes'][$i - 1] : null;
+                        $label = !$prev ? $this->__('Accepted') : ($prev['kind'] !== 'decision' ? '' : $this->__(!empty($prev['next']) ? $prev['next'] : (!empty($prev['side']) ? 'No' : 'Yes'))); ?>
+                    <div class="wfg-row wfg-row-link<?php echo $_wfgTrig ? ' wfg-row-solo' : '' ?>"><?php echo $_wfgLink($_st, $label) ?></div>
                 <?php endif; ?>
-                    <div class="wfg-row" data-step="<?php echo $i ?>">
-                        <div class="wfg-main" role="button" tabindex="0" data-step="<?php echo $i ?>" aria-label="<?php echo $this->escapeHtml($node['title']) ?>">
+                    <div class="wfg-row<?php echo $_wfgTrig ? ' wfg-row-solo' : '' ?>" data-step="<?php echo $_st ?>">
+                        <div class="wfg-main" role="button" tabindex="0" data-step="<?php echo $_st ?>" aria-label="<?php echo $this->escapeHtml($node['title']) ?>">
                             <?php if ($esc || $side): ?>
                                 <span class="wfg-branch-stem<?php echo $isDecision ? ' wfg-branch-stem-diamond' : '' ?><?php echo $side ? ' wfg-branch-side' : '' ?>" aria-hidden="true"></span>
                                 <?php if ($isDecision): ?><span class="wfg-branch-label<?php echo $side ? ' wfg-branch-label-side' : '' ?>" aria-hidden="true"><?php echo $this->escapeHtml($side ? $side['label'] : $this->__('No')) ?></span><?php endif; ?>
@@ -300,7 +354,7 @@ $_wfgCategoryIcon = function ($emoji) {
             var root = document.getElementById('wfg-flow');
             var marked = root.querySelectorAll('[data-step]');
             var playBtn = document.getElementById('wfg-flow-play');
-            var total = <?php echo count($flow['nodes']) ?>;
+            var total = <?php echo count($flow['nodes']) + $_wfgOff ?>;
             var STEP_MS = 1700, active = 0, timer = null;
             var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             function paint() {

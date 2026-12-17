@@ -77,6 +77,9 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                     $this->autoInviteOn() ? '' : $this->__('Automated Invitations is off: invitations go out only when staff click Send Invitation (switch: Class Management → All Classes).'));
             case 'trainer-ranking-subflow':
                 return $this->_make('active', 'ok', $this->__('Worked out each time an invitation goes out. It has no job of its own.'), null);
+            case 'pre-class-info':
+                return $this->_scheduled('mmd_rolemanager_class_learner_mail', $this->__('Class learner emails (daily 10:00)'),
+                    Mage::getModel('mmd_rolemanager/classLearnerMail')->isEnabled() ? '' : $this->__('Class learner emails are switched off on this site (mmd/class_learner_mail/enabled).'));
             case 'lesson-delivery':
                 return $this->_scheduled('mmd_feedbackform_digest', $this->__('Reviews and Class Evaluation (daily 18:30)'), '');
             case 'certificate':
@@ -250,9 +253,7 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                         $this->__('When every approved trainer of the course has been invited for a class and none accepted; once until a trainer is invited again')),
                 );
 
-            case 'lesson-delivery':
-                $cc = array('SG' => 'angch@, tansc@', 'MY' => 'angch@, saeid@', 'GH' => 'angch@, siraj@');
-                $site = Mage::helper('mmd_mobileapi')->countryCode();
+            case 'pre-class-info':
                 return array(
                     array('name' => $this->__('Final Class Confirmation'), 'kind' => 'email', 'lane' => 'Non-WSQ',
                         'when' => $this->__('10:00, 7 days before a confirmed class'),
@@ -264,6 +265,12 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                         'to' => $this->__('The learners (Bcc)'), 'cc' => $this->__('The template\'s CC field'), 'note' => '',
                         'configure' => $this->__('Email Templates'),
                         'templates' => $this->templateLinks(array(MMD_RoleManager_Model_ClassLearnerMail::TEMPLATE_WELCOME))),
+                );
+
+            case 'lesson-delivery':
+                $cc = array('SG' => 'angch@, tansc@', 'MY' => 'angch@, saeid@', 'GH' => 'angch@, siraj@');
+                $site = Mage::helper('mmd_mobileapi')->countryCode();
+                return array(
                     array('name' => $this->__('Class Evaluation'), 'kind' => 'email', 'lane' => 'Non-WSQ',
                         'when' => $this->__('18:30 on the class\'s last day'),
                         'to' => $this->__('The class\'s trainer'), 'cc' => isset($cc[$site]) ? $cc[$site] : '', 'note' => '',
