@@ -286,7 +286,7 @@ class MMD_Courses_Model_LmsOrderPush
                 . '<tr><th>Order item</th><th>Course</th><th>Class dates</th><th>Learner</th><th>Sponsorship</th></tr>' . $rows . '</table>' : '')
             . '<p><b>What to do:</b> open TMS → Training Provider → Templates → Order Enrolment Emails and check the order is listed '
             . 'and the flow is switched on. If it is not there, it comes in with the next website order, or post it again from the '
-            . 'storefront server: <code>php shell/lms_order_push.php --order ' . $h($incrementId) . '</code>.</p>'
+            . 'storefront server: <code>php scripts/maintenance/lms-order-push.php ' . $h($incrementId) . '</code>.</p>'
             . ($orderUrl !== '' ? '<p>Order on the storefront: <a href="' . $h($orderUrl) . '">' . $h($incrementId) . '</a></p>' : '');
         try {
             $first = array_shift($to);
