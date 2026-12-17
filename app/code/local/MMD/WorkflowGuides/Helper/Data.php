@@ -578,7 +578,8 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                     ),
                 )),
                 array('kind' => 'process', 'who' => 'This system', 'title' => 'Pick the next approved trainer', 'lines' => array(
-                    'The course\'s approved trainers in rank order (Ranking Subflow), from the top',
+                    'The course\'s approved trainers in rank order (Ranking Subflow), from the top: the default trainer gets the first invitation',
+                    'Inviting assigns nobody: the class has no trainer (Pending) until a trainer accepts',
                     'Skipped: a trainer already invited for this class (an expired invitation counts), with no email, or teaching another class at the same time',
                 )),
                 array('kind' => 'decision', 'who' => 'This system', 'title' => 'Anyone left to invite?', 'escalate' => $this->_emailEsc(
@@ -594,15 +595,16 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                     'title' => 'Reminder, then the next trainer',
                     'lines' => array(
                         '3 days after the invitation: one reminder by email and WhatsApp',
-                        '7 days after the invitation: it expires and the next trainer is invited (back to Pick the next approved trainer)',
+                        '7 days after the invitation: it expires, the class still has no trainer, and the next trainer is invited (back to Pick the next approved trainer)',
                     ),
                 )),
                 array('kind' => 'decision', 'who' => 'Trainer', 'title' => 'Accepted?', 'next' => 'Yes', 'side' => array(
                     'label' => 'No',
                     'title' => 'Declined: the next trainer is invited at once',
-                    'lines' => array('The trainer gets a thank-you email (same Cc)'),
+                    'lines' => array('The class still has no trainer', 'The trainer gets a thank-you email (same Cc)'),
                 )),
                 array('kind' => 'end', 'who' => 'Trainer', 'title' => 'Trainer assigned to the class', 'lines' => array(
+                    'Only an accepted invitation makes a trainer the class\'s trainer, the default trainer included',
                     'The class is Confirmed at once: the trainer is on the Admin Calendar and on every Google Calendar class-day event, and co-hosts the Google Meet',
                     'The trainer\'s account gets the Trainer role (made if they have none)',
                     'Late (inside 7 days, even the day before): learners and trainer get the missed class emails, Welcome to LMS included, within a minute; latest 09:00 on the class day',
@@ -640,8 +642,8 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 )),
                 array('kind' => 'decision', 'who' => 'Staff', 'title' => 'The course\'s default trainer?', 'next' => 'No', 'side' => array(
                     'label' => 'Yes',
-                    'title' => 'First in the list',
-                    'lines' => array('One default trainer per course (Approved Trainers → Default)'),
+                    'title' => 'Gets the first invitation',
+                    'lines' => array('One default trainer per course (Approved Trainers → Default)', 'Invited, never assigned: the class has no trainer until they accept; no answer or a decline leaves it vacant and the next trainer is invited'),
                 )),
                 array('kind' => 'decision', 'who' => 'Staff', 'title' => 'Starred by the admin?', 'next' => 'No', 'side' => array(
                     'label' => 'Yes',
