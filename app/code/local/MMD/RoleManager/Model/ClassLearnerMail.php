@@ -64,6 +64,23 @@ class MMD_RoleManager_Model_ClassLearnerMail
     }
 
     /**
+     * Hourly safety net, 07:30 to 21:30 (user rule 2026-12-18: every confirmed class gets Welcome
+     * to LMS, learners and trainer, the latest at 09:00 on its first day). Any confirmed class
+     * starting from today (until 09:00) to 2 days ahead, and 3 days ahead once the 10:00 run is
+     * over, that still lacks an email for a learner or the trainer gets it now: a class confirmed
+     * by a path that fired no event, or a send that failed. The ledger keeps it to once a person.
+     */
+    public function sweep()
+    {
+        try {
+            $late = Mage::getModel('core/date')->date('H:i:s') >= '10:30:00' ? self::WELCOME_DAYS : self::WELCOME_DAYS - 1;
+            $this->run(false, array('late' => true, 'max_days' => $late));
+        } catch (Exception $e) {
+            Mage::log('sweep error: ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
+        }
+    }
+
+    /**
      * Late catch-up (user rule 2026-12-18): classes marked by mmd_class_changed
      * (course_runs.class_mail_due: a trainer accepted or was assigned at the last minute, a
      * learner was added) get the emails they have not had yet within a minute, to learners and
@@ -158,9 +175,10 @@ class MMD_RoleManager_Model_ClassLearnerMail
             return $this->_note('skipped: learner mail is sent only from ' . $this->site()['url'] . ' (use --dry-run or --preview-to here)');
         }
         $today = !empty($opts['today']) ? (string) $opts['today'] : Mage::getModel('core/date')->date('Y-m-d');
-        $runs  = $this->candidateRuns($today, (int) ($opts['run_id'] ?? 0), !empty($opts['late']));
+        $runs  = $this->candidateRuns($today, (int) ($opts['run_id'] ?? 0), !empty($opts['late']),
+            isset($opts['max_days']) ? (int) $opts['max_days'] : self::FINAL_DAYS);
         $this->_note(sprintf('today %s: %d C-class(es) start %s to %s', $today, count($runs),
-            empty($opts['late']) ? $this->_addDays($today, 1) : $today, $this->_addDays($today, self::FINAL_DAYS)));
+            empty($opts['late']) ? $this->_addDays($today, 1) : $today, $this->_addDays($today, isset($opts['max_days']) ? (int) $opts['max_days'] : self::FINAL_DAYS)));
 
         $readOnly = $dryRun || $preview !== '';
 
@@ -226,14 +244,14 @@ class MMD_RoleManager_Model_ClassLearnerMail
      * C-prefix classes of this site starting tomorrow to 7 days ahead (the course's current SKU).
      * $late (the catch-up): also a class starting today, until 09:00 site time (LATE_CUTOFF).
      */
-    public function candidateRuns($today, $runId = 0, $late = false)
+    public function candidateRuns($today, $runId = 0, $late = false, $maxDays = self::FINAL_DAYS)
     {
         $res = Mage::getSingleton('core/resource');
         $db  = $res->getConnection('core_read');
         $sql = 'SELECT cr.*, UPPER(TRIM(p.sku)) AS course_code FROM ' . $res->getTableName('course_runs') . ' cr'
             . ' JOIN ' . $res->getTableName('catalog/product') . ' p ON p.entity_id = cr.product_id'
             . ' WHERE cr.course_start_date BETWEEN ? AND ?';
-        $bind = array($late ? $today : $this->_addDays($today, 1), $this->_addDays($today, self::FINAL_DAYS));
+        $bind = array($late ? $today : $this->_addDays($today, 1), $this->_addDays($today, (int) $maxDays));
         if ($runId) {
             $sql .= ' AND cr.run_id = ?';
             $bind[] = $runId;

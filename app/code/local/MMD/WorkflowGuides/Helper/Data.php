@@ -383,8 +383,8 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         $guide = $this->_guide('pre-class-info', 'Pre Class Info',
             'The emails before a Confirmed non-WSQ class: Final Class Confirmation 7 days ahead and Welcome to LMS 3 days ahead.',
             'Automatic flow',
-            'Every day at 10:00 → class Confirmed (learner and trainer)? → 7 days before: Final Class Confirmation → 3 days before: Welcome to LMS → late catch-up within a minute (latest 09:00 on class day) → Delivery Subflow.',
-            'This subflow has no escalation: a class that is not Confirmed gets its emails at the first daily run after it is Confirmed.',
+            'Every day at 10:00 → class Confirmed (learner and trainer)? → 7 days before: Final Class Confirmation → 3 days before: Welcome to LMS → late catch-up within a minute, and an hourly check (07:30 to 21:30) that every Confirmed class has sent Welcome to LMS to its learners and trainer; latest 09:00 on class day → Delivery Subflow.',
+            'This subflow has no escalation: a class that is not Confirmed gets its emails within the hour after it is Confirmed, until 09:00 on the class day.',
             array(
                 array('kind' => 'timer', 'who' => 'This system', 'title' => 'Every day at 10:00', 'lines' => array(
                     'Non-WSQ (C code) classes starting in the next ' . MMD_RoleManager_Model_ClassLearnerMail::FINAL_DAYS . ' days (job Class Learner Emails, store time)',
@@ -396,7 +396,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                     'lines' => array(
                         'Learners but no trainer: Trainer Assignment invites one',
                         'No learners: the class is Cancelled on its start date',
-                        'It gets its emails at the first daily run after it is Confirmed',
+                        'It gets its emails within the hour after it is Confirmed (latest 09:00 on the class day)',
                     ),
                 )),
                 array('kind' => 'process', 'who' => 'Learner', 'title' => '✉ ' . MMD_RoleManager_Model_ClassLearnerMail::FINAL_DAYS . ' days before: Final Class Confirmation', 'lines' => array(
@@ -411,6 +411,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 array('kind' => 'process', 'who' => 'This system', 'title' => 'Late catch-up, within a minute', 'lines' => array(
                     'A trainer who accepts or is assigned at the last minute, or a learner added late: the class is marked and, within a minute, the learners and the trainer get the emails they have not had yet (Welcome to LMS, and Final Class Confirmation if missed)',
                     'Works up to the morning of the class: the latest is 09:00 on the first day of the class',
+                    'Safety net: every hour from 07:30 to 21:30 the system checks every Confirmed class starting within 3 days and sends Welcome to LMS (and a missed Final Class Confirmation) to any learner or trainer who has not had it',
                     'Each person gets each email once per class start date; a late learner gets it in a new email Bcc\'d to them only',
                 )),
                 array('kind' => 'end', 'who' => 'Learner', 'title' => 'Learners ready for the class', 'lines' => array(

@@ -98,7 +98,7 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
             case 'trainer-ranking-subflow':
                 return $this->_make('active', 'ok', $this->__('Worked out each time an invitation goes out. It has no job of its own.'), null);
             case 'pre-class-info':
-                return $this->_scheduled('mmd_rolemanager_class_learner_mail', $this->__('Class learner emails (daily 10:00)'),
+                return $this->_scheduled('mmd_rolemanager_class_learner_mail', $this->__('Class learner emails (daily 10:00; hourly check 07:30 to 21:30)'),
                     Mage::getModel('mmd_rolemanager/classLearnerMail')->isEnabled() ? '' : $this->__('Class learner emails are switched off on this site (mmd/class_learner_mail/enabled).'));
             case 'lesson-delivery':
                 return $this->_scheduled('mmd_feedbackform_digest', $this->__('Reviews and Class Evaluation (daily 18:30)'), '');
@@ -290,7 +290,7 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                         'configure' => $this->__('Email Templates'),
                         'templates' => $this->templateLinks(array(MMD_RoleManager_Model_ClassLearnerMail::TEMPLATE_FINAL))),
                     array('name' => $this->__('Welcome to LMS'), 'kind' => 'email', 'lane' => 'Non-WSQ',
-                        'when' => $this->__('10:00, 3 days before a confirmed class; a class confirmed later gets it within a minute, until 09:00 on the class day'),
+                        'when' => $this->__('10:00, 3 days before a confirmed class; a class confirmed later gets it within a minute, and an hourly check (07:30 to 21:30) sends it to anyone still missing it; latest 09:00 on the class day'),
                         'to' => $this->__('The learners (Bcc)'), 'cc' => $this->__('The template\'s CC field'), 'note' => '',
                         'configure' => $this->__('Email Templates'),
                         'templates' => $this->templateLinks(array(MMD_RoleManager_Model_ClassLearnerMail::TEMPLATE_WELCOME))),

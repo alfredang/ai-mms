@@ -239,6 +239,12 @@
                 <schedule><cron_expr>0 10 * * *</cron_expr></schedule>
                 <run><model>mmd_rolemanager/classLearnerMail::cron</model></run>
             </mmd_rolemanager_class_learner_mail>
+            <!-- Hourly safety net 07:30-21:30 (user rule 2026-12-18): every confirmed class gets
+                 Welcome to LMS (learners + trainer), the latest at 09:00 on its first day. -->
+            <mmd_rolemanager_class_learner_mail_sweep>
+                <schedule><cron_expr>30 7-21 * * *</cron_expr></schedule>
+                <run><model>mmd_rolemanager/classLearnerMail::sweep</model></run>
+            </mmd_rolemanager_class_learner_mail_sweep>
             <!-- Trainer invitation, Monday 10:00 (site time): classes starting in the window with
                  learners and no trainer are invited (expiry runs hourly, below). -->
             <mmd_rolemanager_trainer_invitation>
