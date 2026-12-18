@@ -4,6 +4,7 @@
  *
  *   op: add_class      { course_sku, start_date, end_date?, start_time?, end_time?, mode?, venue?, vacancy? }
  *   op: update_class   { class_id, start_date?, end_date?, start_time?, end_time?, mode?, venue?, vacancy? }
+ *   op: move_session_day { class_id, course_sku, from_date, to_date } (explicit MMS sessions)
  *   op: remove_class   { class_id, force? }
  *   op: assign_trainer { class_id, trainer }        (name or trainer_option_id)
  *   op: add_learner    { class_id, learner_email, learner_name }   (Malaysia only; no email is sent)
@@ -54,6 +55,7 @@ class MMD_AgentApi_Model_Schedule extends MMD_AgentApi_Model_Abstract
         switch ($op) {
             case 'add_class':      return $this->_previewAdd($body);
             case 'update_class':   return $this->_previewUpdate($body);
+            case 'move_session_day': return $this->_previewMoveSessionDay($body);
             case 'remove_class':   return $this->_previewRemove($body);
             case 'assign_trainer': return $this->_previewAssignTrainer($body);
             case 'add_learner':    return $this->_previewAddLearner($body);
@@ -75,6 +77,7 @@ class MMD_AgentApi_Model_Schedule extends MMD_AgentApi_Model_Abstract
         switch ($op) {
             case 'add_class':      return $this->_commitAdd($preview);
             case 'update_class':   return $this->_commitUpdate($preview);
+            case 'move_session_day': return $this->_commitMoveSessionDay($body, $preview);
             case 'remove_class':   return $this->_commitRemove($preview);
             case 'assign_trainer': return $this->_commitAssignTrainer($preview);
             case 'add_learner':    return $this->_commitAddLearner($preview);
@@ -379,6 +382,104 @@ class MMD_AgentApi_Model_Schedule extends MMD_AgentApi_Model_Abstract
         // The class was edited: its Google Calendar event is rewritten from it now (no cron).
         Mage::dispatchEvent('mmd_class_changed', array('run_id' => (int) $p['run_id'], 'details' => true));
         return array('target' => $p['class_id'], 'reindexed' => $reindexed, 'after' => $p['fields']);
+    }
+
+    /** Move one teaching day without reinterpreting the span as a course template. */
+    protected function _previewMoveSessionDay(array $body, $lock = false)
+    {
+        $classId = $this->_classId($body);
+        $sku = strtoupper($this->_courseSku($body));
+        $from = $this->_date($body['from_date'] ?? '', 'from_date');
+        $to = $this->_date($body['to_date'] ?? '', 'to_date');
+        if ($from === $to || date('Y-m-d', strtotime($from)) !== $from || date('Y-m-d', strtotime($to)) !== $to) {
+            $this->_err('validation_error', 'Supply two different, valid calendar dates.');
+        }
+
+        $resource = Mage::getSingleton('core/resource');
+        $db = $resource->getConnection('core_write');
+        $runTable = $resource->getTableName('course_runs');
+        $linkTable = $resource->getTableName('mmd_calendar_run_link');
+        $forUpdate = $lock ? ' FOR UPDATE' : '';
+        $run = $db->fetchRow('SELECT * FROM ' . $runTable . ' WHERE class_id = ?' . $forUpdate, array($classId));
+        if (!$run || strtoupper(trim($run['course_sku'])) !== $sku) {
+            $this->_err('not_found', 'That class and course combination was not found.', 404);
+        }
+        $this->_assertCourseEligible($run);
+        $runId = (int) $run['run_id'];
+        $link = $db->fetchRow('SELECT * FROM ' . $linkTable . ' WHERE run_id = ?' . $forUpdate, array($runId));
+        $sessions = $link ? json_decode($link['sessions_json'], true) : null;
+        if (!$sessions || !is_array($sessions)) {
+            $this->_err('no_explicit_sessions', 'This class has no individually stored MMS sessions.', 422);
+        }
+
+        $days = array_values(array_unique(array_column($sessions, 'date')));
+        sort($days, SORT_STRING);
+        $day = array_search($from, $days, true);
+        $lastDay = count($days) - 1;
+        if ($day === false || $day === 0 || $days[0] !== $run['course_start_date'] || $days[$lastDay] !== $run['course_end_date']
+            || $to <= $days[$day - 1] || ($day < $lastDay && $to >= $days[$day + 1])) {
+            $this->_err('session_date_conflict', 'Choose an existing later teaching day and keep it between the same neighbouring class days.', 409);
+        }
+        $endDate = $day === $lastDay ? $to : $run['course_end_date'];
+        $this->_assertSpanSane($run['course_start_date'], $endDate);
+
+        $keys = array('d' . ($day + 1) . 'am', 'd' . ($day + 1) . 'pm', 'd' . ($day + 1) . 'ev');
+        foreach ($sessions as &$session) {
+            if (($session['date'] ?? '') !== $from) continue;
+            if (empty($session['key']) || (!empty($session['end_date']) && $session['end_date'] !== $from)) {
+                $this->_err('invalid_session', 'The selected day contains a session that needs manual review.', 409);
+            }
+            $keys[] = $session['key'];
+            $session['date'] = $to;
+            if (isset($session['end_date']) && $session['end_date'] === $from) $session['end_date'] = $to;
+        }
+        unset($session);
+        foreach (array('mmd_course_run_attendance', 'mmd_attendance_signature') as $name) {
+            $record = $db->select()->from($resource->getTableName($name), 'session_key')
+                ->where('run_id = ?', $runId)->where('session_key IN (?)', $keys)->limit(1)->forUpdate($lock);
+            if ($db->fetchOne($record)) {
+                $this->_err('session_attendance_exists', 'Attendance or a signature is recorded for this teaching day.', 409);
+            }
+        }
+
+        return array(
+            'target' => $classId,
+            'diff' => array(array('field' => 'session_date', 'from' => $from, 'to' => $to)),
+            'human_summary' => 'Move Day ' . ($day + 1) . ' of ' . $classId . ' (' . $sku . ') from ' . $from . ' to ' . $to . ' in MMS.',
+            'warnings' => array('Google Calendar and attendee notifications are off for this operation.'),
+            'token_payload' => array('run_id' => $runId, 'class_id' => $classId, 'sku' => $sku,
+                'start_date' => $run['course_start_date'], 'old_end_date' => $run['course_end_date'], 'end_date' => $endDate,
+                'schedule_hash' => hash('sha256', $link['sessions_json']), 'sessions' => $sessions),
+        );
+    }
+
+    protected function _commitMoveSessionDay(array $body, array $preview)
+    {
+        $resource = Mage::getSingleton('core/resource');
+        $db = $resource->getConnection('core_write');
+        $db->beginTransaction();
+        try {
+            $locked = $this->_previewMoveSessionDay($body, true);
+            $change = $locked['token_payload'];
+            if ($change !== $preview['token_payload']) {
+                $this->_err('stale_preview', 'The class schedule changed after the preview.', 409);
+            }
+            $where = array('run_id = ?' => $change['run_id']);
+            if ($change['end_date'] !== $change['old_end_date']) {
+                $db->update($resource->getTableName('course_runs'), array('course_end_date' => $change['end_date']), $where);
+            }
+            // This is a local schedule edit. The Google event references and the last Google read stay intact.
+            $db->update($resource->getTableName('mmd_calendar_run_link'), array(
+                'sessions_json' => json_encode($change['sessions'], JSON_THROW_ON_ERROR), 'state' => 'needs_review',
+            ), $where);
+            $db->commit();
+        } catch (Throwable $error) {
+            $db->rollBack();
+            throw $error;
+        }
+
+        $after = array('session_date' => $locked['diff'][0]['to'], 'end_date' => $change['end_date']);
+        return array('target' => $preview['target'], 'after' => $after, 'extra' => $after);
     }
 
     /* --------------------------------------------------------------- remove */

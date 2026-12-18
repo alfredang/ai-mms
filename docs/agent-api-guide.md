@@ -315,6 +315,12 @@ replace an online class's Zoom / Meet link after the class exists.)
   auto-notified; tell the user they'll need to message learners separately.
 - To change the trainer, use `assign_trainer` (not `update_class`).
 
+### op: move_session_day
+
+Use `class_id`, `course_sku`, `from_date`, and `to_date` to move an explicitly stored teaching day within an existing MMS class. The first day identifies the class. A later day must keep its position in the timetable, and MMS refuses the move if that day has recorded attendance or signatures. Attendance from other days stays linked to its original session.
+
+Preview and commit through `POST /agent/api_classes`. The MMS Admin Calendar reflects the new date from the same record. Google Calendar changes and notifications require a separate action.
+
 ### op: remove_class
 Fields: `class_id` (req), `force?`.
 
