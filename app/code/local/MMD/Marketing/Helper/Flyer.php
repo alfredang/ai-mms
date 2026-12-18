@@ -422,7 +422,7 @@ class MMD_Marketing_Helper_Flyer extends Mage_Core_Helper_Abstract
     }
 
     /**
-     * Trainer shown on a course's flyer: {name, title, credentials[], bio, linkedin, github},
+     * Trainer shown on a course's flyer: {name, title, credentials[], bio, linkedin, github, photo},
      * stored in core_config `mmd_marketing/newsletter/trainer_profiles` (JSON keyed by SKU).
      * Stored, not generated: credentials and links must be exactly what the trainer gave.
      */
@@ -1281,6 +1281,12 @@ class MMD_Marketing_Helper_Flyer extends Mage_Core_Helper_Abstract
             foreach ((array) (isset($tr['credentials']) ? $tr['credentials'] : array()) as $cr) {
                 $chips .= '<span style="display:inline-block;font:700 11.5px/1 ' . $sans . ';color:' . $accent . ';background:' . $accentBg . ';border:1px solid ' . $accentBr . ';padding:6px 10px;border-radius:999px;margin:0 6px 6px 0;">&#10003; ' . $h($cr) . '</span>';
             }
+            // Headshot: an absolute https URL, or a path under this site's media/ (e.g.
+            // wysiwyg/trainers/alfred-ang.jpg, committed so it ships in the image).
+            $photo = isset($tr['photo']) ? trim((string) $tr['photo']) : '';
+            if ($photo !== '' && !preg_match('#^https://#', $photo)) {
+                $photo = Mage::getBaseUrl(Mage_Core_Model_Store::URL_TYPE_MEDIA, true) . ltrim($photo, '/');
+            }
             $links = '';
             foreach (array('linkedin' => 'LinkedIn profile', 'github' => 'GitHub repositories') as $k => $label) {
                 if (!empty($tr[$k]) && preg_match('#^https://#', (string) $tr[$k])) {
@@ -1290,7 +1296,11 @@ class MMD_Marketing_Helper_Flyer extends Mage_Core_Helper_Abstract
             $trainerHtml = '<tr><td style="padding:22px 30px 6px;">'
                 . '<div style="font:800 13px ' . $sans . ';text-transform:uppercase;letter-spacing:.8px;color:' . $accent . ';margin-bottom:14px;">Meet your trainer</div>'
                 . '<table role="presentation" width="100%" style="background:#f8fafc;border:1px solid #e4e9f0;border-radius:14px;"><tr>'
-                .   '<td width="74" valign="top" style="padding:18px 0 18px 18px;"><div style="width:56px;height:56px;line-height:56px;text-align:center;border-radius:50%;background:' . $ink . ';color:#ffffff;font:800 20px/56px ' . $sans . ';">' . $h($initials) . '</div></td>'
+                .   '<td width="' . ($photo ? 100 : 74) . '" valign="top" style="padding:18px 0 18px 18px;">'
+                .     ($photo
+                        ? '<img src="' . $h($photo) . '" width="80" height="80" alt="' . $h($tr['name']) . '" style="display:block;width:80px;height:80px;border-radius:50%;border:0;">'
+                        : '<div style="width:56px;height:56px;line-height:56px;text-align:center;border-radius:50%;background:' . $ink . ';color:#ffffff;font:800 20px/56px ' . $sans . ';">' . $h($initials) . '</div>')
+                .   '</td>'
                 .   '<td valign="top" style="padding:18px 18px 16px 14px;">'
                 .     '<div style="font:800 18px ' . $sans . ';color:#0a1020;">' . $h($tr['name']) . '</div>'
                 .     (!empty($tr['title']) ? '<div style="font:600 13px ' . $sans . ';color:#42506a;margin-top:3px;">' . $h($tr['title']) . '</div>' : '')
