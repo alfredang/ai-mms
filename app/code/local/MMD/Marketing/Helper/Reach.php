@@ -105,6 +105,13 @@ class MMD_Marketing_Helper_Reach extends Mage_Core_Helper_Abstract
         return array(is_array($rows) ? $rows : array(), isset($res['meta']['total']) ? (int) $res['meta']['total'] : 0);
     }
 
+    /** Contacts a send segment would reach now. */
+    public function segmentCount($uuid)
+    {
+        $res = $this->_request('GET', $this->_p('/segmentation/segments/' . rawurlencode($uuid) . '/count'));
+        return isset($res['count']) ? (int) $res['count'] : (isset($res['data']['count']) ? (int) $res['data']['count'] : null);
+    }
+
     public function updateContact($uuid, array $body)
     {
         return $this->_request('PATCH', $this->_p('/contacts/' . rawurlencode($uuid)), $body);

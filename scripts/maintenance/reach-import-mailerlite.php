@@ -15,11 +15,14 @@
  *   php scripts/maintenance/reach-import-mailerlite.php suppress --apply       create the opt-outs (bulk)
  *   php scripts/maintenance/reach-import-mailerlite.php active   --apply       create the active list (bulk)
  *   php scripts/maintenance/reach-import-mailerlite.php wait                   poll until Reach has created every queued contact
- *   php scripts/maintenance/reach-import-mailerlite.php mark     --apply       mark opt-outs unsubscribed (about 85 a minute, resumable)
+ *   php scripts/maintenance/reach-import-mailerlite.php mark     --apply       unsubscribe every subscribed contact that opted out in MailerLite
+ *                                                                         or breaks the junk rule (gov.sg, admin/role, no-reply); re-run = check
  *   php scripts/maintenance/reach-import-mailerlite.php verify                 counts per tag and status in Reach
  *   php scripts/maintenance/reach-import-mailerlite.php orders --file=var/reach-import/orders-SG.json --apply
  *       past order emails (export: site, rows[email,last_order]); skips junk/gov, opt-outs and the
  *       active list; tags site + src-order + orders-recent (2023+) / orders-2019-22 / orders-old
+ *   php scripts/maintenance/reach-import-mailerlite.php leads  --file=var/reach-import/lms-SG.json --apply
+ *       other lead lists ({"site","source","rows":[{"email"}]}); skips junk/gov, opt-outs and the active list; tags site + src-<source>
  *
  * Reach QUEUES bulk imports: "accepted" is not "created". Run `verify` until the opt-out and
  * wave counts stop growing (about 10-20 minutes for 45,000 contacts) BEFORE `mark`, or mark
@@ -80,9 +83,16 @@ function ml_get($path) {
 }
 function reach($method, $path, $body = null) {
     global $profile, $token;
-    usleep((int) getenv("REACH_PAUSE_US") ?: 100000); // about 75 requests a minute with Reach latency: under the 90 limit, room for live traffic
-    return http($method, 'https://developers.hostinger.com/api/reach/v1/profiles/' . $profile . $path,
-        array('Authorization: Bearer ' . $token, 'Accept: application/json', 'Content-Type: application/json'), $body);
+    // Reach allows 90 requests a minute for the whole account, shared with the live
+    // sites and n8n. A 429 waits and retries: read as an empty page it once ended a
+    // mark scan at "0 to mark" with 26,000 opt-outs still subscribed (18 Dec 2026).
+    for ($try = 0; ; $try++) {
+        usleep((int) getenv("REACH_PAUSE_US") ?: 100000);
+        $res = http($method, 'https://developers.hostinger.com/api/reach/v1/profiles/' . $profile . $path,
+            array('Authorization: Bearer ' . $token, 'Accept: application/json', 'Content-Type: application/json'), $body);
+        if ($res[0] !== 429 || $try >= 20) { return $res; }
+        sleep(min(60, 10 * ($try + 1)));
+    }
 }
 function rdata($js) { return (is_array($js) && isset($js['data']) && is_array($js['data'])) ? $js['data'] : $js; }
 
@@ -128,6 +138,30 @@ if ($cmd === 'fetch' && $opt('group', '') !== '') {
     $L['active'] = array_diff_key($rows, $L['suppress']); $L['group'] = $groupId;
     file_put_contents($dir . '/lists-' . $site . '.json', json_encode($L));
     $out("group $groupId active: " . count($rows) . ' (after opt-outs ' . count($L['active']) . ') saved for ' . $site);
+    exit(0);
+}
+
+if ($cmd === 'leads') {
+    // Other lead lists (e.g. LMS learners, direct applications, enrolments):
+    // file = {"site":"SG","source":"lms","rows":[{"email":…}]}; tags site + src-<source>.
+    $L = load_lists();
+    $X = json_decode((string) @file_get_contents(Mage::getBaseDir() . '/' . (string) $opt('file', '')), true);
+    if (!is_array($X) || empty($X['rows']) || empty($X['source'])) { fwrite(STDERR, "need site, source and rows in the file\n"); exit(1); }
+    $site = strtoupper((string) $X['site']);
+    $src  = 'src-' . preg_replace('/[^a-z0-9-]/', '', strtolower((string) $X['source']));
+    $add = array(); $skip = array();
+    foreach ($X['rows'] as $r) {
+        $e = strtolower(trim((string) $r['email']));
+        $why = MMD_Marketing_Helper_Reach::junkReason($e);
+        if ($why !== null) { $skip[$why] = ($skip[$why] ?? 0) + 1; continue; }
+        if (isset($L['suppress'][$e])) { $skip['opted out'] = ($skip['opted out'] ?? 0) + 1; continue; }
+        if (isset($L['active'][$e])) { $skip['already listed'] = ($skip['already listed'] ?? 0) + 1; continue; }
+        $add[$e] = true;
+    }
+    $out("$site $src: " . count($add) . ' to add, skipped ' . json_encode($skip));
+    if (!$apply) { exit("add --apply\n"); }
+    $ids = tag_ids(array($site, $src));
+    if ($add) { bulk(array_keys($add), array($ids[$site], $ids[$src]), "$src lead", "$site $src"); }
     exit(0);
 }
 
@@ -230,15 +264,22 @@ if ($cmd === 'mark') {
     $todo = array(); $page = 1;
     do {
         list($code, $js) = reach('GET', '/contacts?per_page=100&page=' . $page . '&subscription_status=subscribed');
+        if ($code !== 200) { $out("scan page $page failed: http $code; nothing marked, re-run later"); exit(1); }
         $rows = (array) rdata($js);
-        foreach ($rows as $c) { if (isset($sup[strtolower($c['email'])])) { $todo[] = $c['uuid']; } }
+        // keyed by uuid: contacts added during the scan shift pages and repeat rows
+        foreach ($rows as $c) {
+            $e = strtolower($c['email']);
+            if (isset($sup[$e])) { $todo[$c['uuid']] = 'opted out'; }
+            elseif (($j = MMD_Marketing_Helper_Reach::junkReason($e)) !== null) { $todo[$c['uuid']] = $j; } // gov.sg, admin/role, invalid
+        }
         // Reach's meta has total + per_page, no last_page.
         $last = isset($js['meta']['last_page']) ? (int) $js['meta']['last_page']
             : (int) ceil((isset($js['meta']['total']) ? (int) $js['meta']['total'] : 0) / 100);
         if ($page % 50 === 0) { $out("scanned page $page / $last"); }
         $page++;
     } while ($rows && $page <= $last);
-    $out('to mark unsubscribed: ' . count($todo));
+    $out('to mark unsubscribed: ' . count($todo) . ' ' . json_encode(array_count_values(array_values($todo))));
+    $todo = array_keys($todo);
     foreach ($todo as $n => $uuid) {
         list($code, $js, $raw) = reach('PATCH', '/contacts/' . $uuid, array('subscription_status' => 'unsubscribed'));
         if ($code !== 200) { $out("PATCH http $code " . substr($raw, 0, 150)); }

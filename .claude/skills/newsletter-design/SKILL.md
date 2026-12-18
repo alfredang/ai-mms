@@ -141,6 +141,15 @@ Muse, ...` as boring. The rules (also baked into the `regenerateCopy()` prompt):
 - **Journey steps are achievements** ("By lunch your first agent answers from
   your own documents"), not lecture titles.
 
+**Data bands switched on by a brief** (stored per SKU in `design_refinements`, filled
+from stored data, never from AI copy): social proof (`detectSocialProofRequest`;
+website rating/reviews/quotes + the TRAQOM rating from `newsletter/sf_ratings`) and
+**Meet your trainer** (`detectTrainerRequest`: trainer / instructor / LinkedIn /
+GitHub; profile from `newsletter/trainer_profiles`, JSON keyed by SKU: name, title,
+credentials[], bio, linkedin, github). A brief asking for a trainer whose SKU has no
+stored profile shows nothing: add the profile first. Refresh `sf_ratings` from
+MySkillsFuture before a brief that asks for the TRAQOM rating.
+
 Fix the PROMPT when the copy style is wrong (`Helper/Flyer.php::regenerateCopy`),
 not the generated text — a hand edit is overwritten by the next regeneration.
 

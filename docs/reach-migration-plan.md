@@ -15,6 +15,20 @@ First real launch: **Monday 21 Dec 2026, 08:00 SGT**, small and SG only.
   to Reach (tags SG + src-enquiry) through the credential "Hostinger Reach API (newsletter)". Backups in var/n8n-backup/.
 - Code: `contacts` mode (leads, orders, API into Reach; blasts stay on MailerLite), hourly order sync, daily
   junk clean-up (gov.sg, role and no-reply mailboxes are unsubscribed and tagged junk-filter).
+- 18 Dec night: the first opt-out marking stopped early (a 429 read as an empty page → "0 to mark"), so the
+  opt-outs were NOT yet unsubscribed; the scan now stops on an error, and marking re-runs overnight. The
+  ML-unsubscribed tag keeps them out of every send segment meanwhile. Running three jobs at once from one Mac
+  got that IP a Cloudflare 1015 block from Reach (the sites were unaffected): run Reach jobs one at a time.
+- 18 Dec night: **MY and GH newsletters switched to Reach** (`primary`): segments "MY subscribers"
+  c34bd1d6-2df4-4c4b-b142-3a20b8ba5d7d (3,177) and "GH subscribers" b7f311f4-f0ac-4397-ac83-fc4c42a5e3c3 (19),
+  each = site tag AND NOT ML-unsubscribed AND subscribed. Senders "Tertiary Courses Malaysia" / "Tertiary
+  Courses Ghana" <newsletter@tertiaryinfotech.com>. MY and GH set `cleanup_junk = 0` (one clean-up per profile, on SG).
+- 18 Dec night: MY and GH n8n "AI Email Classifier v6" (24 steps each) now post enquirers to their own site's
+  /courses/api_subscriber (tags MY/GH + src-enquiry) instead of the MY/GH MailerLite groups. Backup of MY in
+  var/n8n-backup/.
+- 18 Dec night: LMS past leads (learners, direct and company applications incl. employer contacts, enrolments,
+  SSG enrolment records) not already sent to MailerLite: 1,107 → 333 added to SG (src-lms), the rest opted out,
+  gov.sg, listed or role. New LMS leads: ai-lms-tms job `sync_leads_to_reach` (built in that repo, hourly).
 
 ## Where things stood (18 Dec, start of day)
 

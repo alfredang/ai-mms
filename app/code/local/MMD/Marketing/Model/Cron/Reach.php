@@ -332,6 +332,8 @@ class MMD_Marketing_Model_Cron_Reach
     {
         $reach = $this->_reach();
         if (!$reach->isEnabled()) { return 0; }
+        // One run per Reach profile: MY and GH share SG's, so they set cleanup_junk = 0.
+        if ((string) Mage::getStoreConfig('mmd_marketing/reach/cleanup_junk') === '0') { return 0; }
         $terms = array('gov.sg', 'reply', 'admin', 'hello', 'info', 'newsletter', 'contact', 'enquir', 'inquir',
             'inqury', 'postmaster', 'webmaster', 'hostmaster', 'mailer-daemon', 'abuse', 'test');
         $found = array();
@@ -346,12 +348,23 @@ class MMD_Marketing_Model_Cron_Reach
             }
         }
         $ids = $reach->tagUuids(array('junk-filter'));
+        // A rate-limited contact is left for tomorrow's run rather than ending this one.
+        $done = array(); $failed = 0;
         foreach ($found as $uuid => $email) {
-            $reach->updateContact($uuid, array('subscription_status' => 'unsubscribed'));
+            try {
+                $reach->updateContact($uuid, array('subscription_status' => 'unsubscribed'));
+                $done[] = $uuid;
+            } catch (Exception $e) {
+                $failed++;
+                sleep(20);
+            }
         }
-        foreach (array_chunk(array_keys($found), 500) as $chunk) { $reach->tagContacts($ids['junk-filter'], $chunk); }
-        $reach->_log('cleanupJunk: ' . count($found) . ' junk/gov contacts unsubscribed');
-        return count($found);
+        foreach (array_chunk($done, 500) as $chunk) {
+            try { $reach->tagContacts($ids['junk-filter'], $chunk); } catch (Exception $e) { $failed++; }
+        }
+        $reach->_log('cleanupJunk: ' . count($done) . ' junk/gov contacts unsubscribed'
+            . ($failed ? ", $failed failed (retried next run)" : ''));
+        return count($done);
     }
 
     /** Cache Reach statistics for copies sent in the last 30 days (max 5 a run). */

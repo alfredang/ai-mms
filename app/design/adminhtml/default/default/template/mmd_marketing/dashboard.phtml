@@ -96,24 +96,29 @@ $_admDashTopSignups = $read->fetchAll("
     LIMIT 10
 ");
 
-// ---- MailerLite KPIs (cached 5 min in core/cache) ----
+// ---- Newsletter KPIs: Hostinger Reach once the site uses it, else MailerLite (cached 5 min) ----
 $_mlSubsSG    = null;
 $_mlCampSent  = null;
 $_mlConfigured = false;
 $_mlPerf = array(); $_mlSent = array(); $_mlSent10 = array(); $_mlScheduled = array(); $_mlGrowth = array();
+$_nlLatest = array();
+/** @var MMD_Marketing_Helper_Newsletterstats $nl */
+$nl = Mage::helper('mmd_marketing/newsletterstats');
+$_nlProvider = $nl->provider();
+$_nlSite     = $nl->siteCode();
+$_nlLog      = $nl->usesReach() ? 'var/log/reach.log' : 'var/log/mailerlite.log';
 try {
-    /** @var MMD_Marketing_Helper_Mailerlite $ml */
-    $ml = Mage::helper('mmd_marketing/mailerlite');
-    if ($ml->isConfigured()) {
+    if ($nl->isConfigured()) {
         $_mlConfigured = true;
-        $_mlSubsSG    = $ml->getSubscribersSG();
-        $_mlCampSent  = $ml->getCampaignsSentLast30Days();
-        $_mlPerf      = $ml->getPerformanceSummary();
-        $_mlSent      = $ml->getSentCampaigns(6);
-        $_mlSent10    = $ml->getSentCampaigns(10);  // same cached API payload, longer slice
-        $_mlScheduled = $ml->getScheduledCampaigns();
-        $ml->snapshotSubscribers();                    // record today's count (idempotent)
-        $_mlGrowth    = $ml->getMonthlySubscriberSnapshots(null, 13);  // SG monthly closing counts, oldest→newest
+        $_mlSubsSG    = $nl->getSubscribers();
+        $_mlCampSent  = $nl->getCampaignsSentLast30Days();
+        $_mlPerf      = $nl->getPerformanceSummary();
+        $_mlSent      = $nl->getSentCampaigns(8);
+        $_mlSent10    = $nl->getSentCampaigns(10);
+        $_mlScheduled = $nl->getScheduledCampaigns();
+        $nl->snapshotSubscribers();                    // record today's count (idempotent)
+        $_mlGrowth    = $nl->getMonthlySubscriberSnapshots(13);  // monthly closing counts, oldest→newest
+        $_nlLatest    = $nl->getLatestSubscribers(10);
     }
 } catch (Exception $e) {
     Mage::logException($e);
@@ -241,23 +246,23 @@ try {
          Leads/Blogs tiles are live (sourced from mmd_lead / mmd_blog_post). -->
     <div class="mmd-mkt-kpis">
         <div class="mmd-mkt-kpi">
-            <div class="mmd-mkt-kpi-label">MailerLite Subscribers (SG)</div>
+            <div class="mmd-mkt-kpi-label"><?php echo $_nlProvider ?> Subscribers (<?php echo $this->escapeHtml($_nlProvider === 'Reach' ? $_nlSite : 'SG') ?>)</div>
             <?php if ($_mlSubsSG !== null): ?>
                 <div class="mmd-mkt-kpi-value"><?php echo number_format((int)$_mlSubsSG) ?></div>
-                <div class="mmd-mkt-kpi-sub">Singapore group · active</div>
+                <div class="mmd-mkt-kpi-sub"><?php echo $this->escapeHtml($nl->audienceLabel()) ?></div>
             <?php else: ?>
                 <div class="mmd-mkt-kpi-value mmd-mkt-kpi-pending">—</div>
-                <div class="mmd-mkt-kpi-sub"><?php echo $_mlConfigured ? 'API error — see var/log/mailerlite.log' : 'Set MailerLite key in Credentials' ?></div>
+                <div class="mmd-mkt-kpi-sub"><?php echo $_mlConfigured ? 'API error — see ' . $_nlLog : 'Set MailerLite key in Credentials' ?></div>
             <?php endif; ?>
         </div>
         <div class="mmd-mkt-kpi">
             <div class="mmd-mkt-kpi-label">Campaigns Sent (30 Days)</div>
             <?php if ($_mlCampSent !== null): ?>
                 <div class="mmd-mkt-kpi-value"><?php echo number_format((int)$_mlCampSent) ?></div>
-                <div class="mmd-mkt-kpi-sub">Across all MailerLite lists</div>
+                <div class="mmd-mkt-kpi-sub"><?php echo $_nlProvider === 'Reach' ? 'Reach and MailerLite sends' : 'Across all MailerLite lists' ?></div>
             <?php else: ?>
                 <div class="mmd-mkt-kpi-value mmd-mkt-kpi-pending">—</div>
-                <div class="mmd-mkt-kpi-sub"><?php echo $_mlConfigured ? 'API error — see var/log/mailerlite.log' : 'Set MailerLite key in Credentials' ?></div>
+                <div class="mmd-mkt-kpi-sub"><?php echo $_mlConfigured ? 'API error — see ' . $_nlLog : 'Set MailerLite key in Credentials' ?></div>
             <?php endif; ?>
         </div>
         <div class="mmd-mkt-kpi">
@@ -282,15 +287,17 @@ try {
         </div>
     </div>
 
-    <?php /* ===== Marketing performance (live MailerLite) ===== */ ?>
+    <?php /* ===== Marketing performance (Reach, plus MailerLite history until it is cancelled) ===== */ ?>
     <?php if ($_mlConfigured && $_mlPerf): $p = $_mlPerf; ?>
     <div style="margin-bottom:22px;">
-      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;">
+      <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:14px;">
         <?php
           $perfTiles = array(
             array('Avg Open Rate',  number_format($p['avg_open_rate'],1).'%',  'across sent campaigns'),
             array('Avg Click Rate', number_format($p['avg_click_rate'],1).'%', 'across sent campaigns'),
+            array('Click-to-Open',  isset($p['avg_ctor']) && $p['avg_ctor'] !== null ? number_format($p['avg_ctor'],1).'%' : '—', 'clicks ÷ opens (Reach sends)'),
             array('Total Reached',  number_format($p['total_reached']),        'recipients (recent)'),
+            array('Unsubscribes',   isset($p['unsubscribes']) ? number_format((int)$p['unsubscribes']) : '—', 'from recent Reach sends'),
             array('Scheduled',      (int)$p['scheduled'],                       'upcoming campaigns'),
           );
           foreach ($perfTiles as $t): ?>
@@ -306,16 +313,26 @@ try {
       <div style="margin-top:16px;background:var(--d3,#1e293b);border:1px solid var(--b1,#374151);border-radius:12px;overflow:hidden;">
         <div style="font:700 12px var(--font-sans);text-transform:uppercase;letter-spacing:.6px;color:var(--t2,#e2e8f0);padding:12px 16px;border-bottom:1px solid var(--b1,#374151);">Recent Campaigns</div>
         <table class="mm-table" style="width:100%;">
-          <thead><tr><th>Campaign</th><th class="num">Sent</th><th class="num">Opens</th><th class="num">Open %</th><th class="num">Clicks</th><th class="num">Click %</th><th>Date</th></tr></thead>
+          <thead><tr><th>Campaign</th><th>Via</th><th class="num">Sent</th><th class="num">Opens</th><th class="num">Open %</th><th class="num">Clicks</th><th class="num">Click %</th><th class="num">CTOR</th><th class="num">Unsubs</th><th class="num">Bounces</th><th class="num">Delivered</th><th>Date</th></tr></thead>
           <tbody>
-          <?php foreach ($_mlSent as $c): ?>
+          <?php $_dash = function ($v, $fmt) { return $v === null ? '—' : $fmt($v); }; ?>
+          <?php foreach ($_mlSent as $c): $_pend = empty($c['has_stats']); ?>
             <tr>
               <td class="strong"><?php echo $this->escapeHtml($c['name']) ?></td>
+              <td class="muted"><?php echo $this->escapeHtml(isset($c['provider']) ? $c['provider'] : 'MailerLite') ?></td>
+              <?php if ($_pend): ?>
+              <td class="num muted" colspan="9">statistics arrive within minutes of the send</td>
+              <?php else: ?>
               <td class="num"><?php echo number_format($c['recipients']) ?></td>
               <td class="num"><?php echo number_format($c['opens']) ?></td>
               <td class="num"><?php echo number_format($c['open_rate'],1) ?>%</td>
               <td class="num"><?php echo number_format($c['clicks']) ?></td>
               <td class="num"><?php echo number_format($c['click_rate'],1) ?>%</td>
+              <td class="num"><?php echo $_dash(isset($c['ctor']) ? $c['ctor'] : null, function ($v) { return number_format($v,1).'%'; }) ?></td>
+              <td class="num"><?php echo $_dash(isset($c['unsubscribes']) ? $c['unsubscribes'] : null, 'number_format') ?></td>
+              <td class="num"><?php echo $_dash(isset($c['bounces']) ? $c['bounces'] : null, 'number_format') ?></td>
+              <td class="num"><?php echo $_dash(isset($c['delivery_rate']) ? $c['delivery_rate'] : null, function ($v) { return number_format($v,1).'%'; }) ?></td>
+              <?php endif; ?>
               <td class="muted"><?php echo $c['sent_at'] ? date('j M Y', strtotime($c['sent_at'])) : '—' ?></td>
             </tr>
           <?php endforeach; ?>
@@ -328,11 +345,12 @@ try {
       <div style="margin-top:14px;background:var(--d3,#1e293b);border:1px solid var(--b1,#374151);border-radius:12px;overflow:hidden;">
         <div style="font:700 12px var(--font-sans);text-transform:uppercase;letter-spacing:.6px;color:var(--t2,#e2e8f0);padding:12px 16px;border-bottom:1px solid var(--b1,#374151);">Scheduled Campaigns</div>
         <table class="mm-table" style="width:100%;">
-          <thead><tr><th>Campaign</th><th>Subject</th><th>Scheduled for</th></tr></thead>
+          <thead><tr><th>Campaign</th><th>Via</th><th>Subject</th><th>Scheduled for</th></tr></thead>
           <tbody>
           <?php foreach ($_mlScheduled as $c): ?>
             <tr>
               <td class="strong"><?php echo $this->escapeHtml($c['name']) ?></td>
+              <td class="muted"><?php echo $this->escapeHtml(isset($c['provider']) ? $c['provider'] : 'MailerLite') ?></td>
               <td class="muted"><?php echo $this->escapeHtml($c['subject']) ?></td>
               <td><?php echo $c['scheduled_for'] ? date('D, j M Y g:ia', strtotime($c['scheduled_for'].' UTC')) : '—' ?></td>
             </tr>
@@ -341,6 +359,28 @@ try {
         </table>
       </div>
       <?php endif; ?>
+    </div>
+    <?php endif; ?>
+
+    <?php if ($_nlLatest): ?>
+    <!-- Latest newsletter subscribers on this site (Reach, newest first). -->
+    <div style="margin-bottom:22px;background:var(--d3,#1e293b);border:1px solid var(--b1,#374151);border-radius:12px;overflow:hidden;">
+      <div style="font:700 12px var(--font-sans);text-transform:uppercase;letter-spacing:.6px;color:var(--t2,#e2e8f0);padding:12px 16px;border-bottom:1px solid var(--b1,#374151);">Latest Subscribers (<?php echo $this->escapeHtml($_nlSite) ?>)</div>
+      <table class="mm-table" style="width:100%;">
+        <thead><tr><th>Email</th><th>Name</th><th>How they joined</th><th>Subscribed</th></tr></thead>
+        <tbody>
+        <?php foreach ($_nlLatest as $s):
+            $_how = $s['note'] !== '' ? $s['note'] : $s['source'];
+            $_when = $s['subscribed_at'] ? Mage::app()->getLocale()->date(strtotime($s['subscribed_at']), null, null, true)->toString('d MMM yyyy, HH:mm') : '—'; ?>
+          <tr>
+            <td class="strong"><?php echo $this->escapeHtml($s['email']) ?></td>
+            <td><?php echo $this->escapeHtml($s['name'] !== '' ? $s['name'] : '—') ?></td>
+            <td class="muted"><?php echo $this->escapeHtml($_how !== '' ? $_how : '—') ?></td>
+            <td class="muted"><?php echo $this->escapeHtml($_when) ?></td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
     </div>
     <?php endif; ?>
 
@@ -353,7 +393,7 @@ try {
               if (!empty($_g['estimated'])) { $_gEst = true; }
           } ?>
     <div class="mmd-mkt-chart-card">
-        <div class="mmd-mkt-chart-head">MailerLite Subscriber Growth — Singapore (by month, last 13 months)</div>
+        <div class="mmd-mkt-chart-head"><?php echo $_nlProvider === 'Reach' ? 'Newsletter Subscriber Growth — ' . $this->escapeHtml($_nlSite) . ' (MailerLite history, then Reach; by month, last 13 months)' : 'MailerLite Subscriber Growth — Singapore (by month, last 13 months)' ?></div>
         <?php if (!empty($_gEst)): ?>
         <div class="mmd-mkt-chart-note">Lighter bars are reconstructed from subscriber signup dates — daily snapshots only began 13 Jul 2026. They exclude anyone who has since unsubscribed, so early months read slightly low.</div>
         <?php endif; ?>

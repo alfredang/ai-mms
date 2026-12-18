@@ -165,6 +165,9 @@ class MMD_Marketing_Helper_Flyer extends Mage_Core_Helper_Abstract
             // (detectSocialProofRequest); the numbers are always live data.
             'proof'     => !empty($pitch[$key]['social_proof']) ? $this->socialProof($productId) : null,
             'proof_flags' => isset($pitch[$key]['social_proof']) ? $pitch[$key]['social_proof'] : null,
+            // Trainer band: switched on per SKU by a brief (detectTrainerRequest);
+            // the profile is stored data (trainerProfile), never AI copy.
+            'trainer'   => !empty($pitch[$key]['trainer']) ? $this->trainerProfile($sku) : null,
         );
     }
 
@@ -412,6 +415,32 @@ class MMD_Marketing_Helper_Flyer extends Mage_Core_Helper_Abstract
         }
     }
 
+    /** Does a brief / change request ask to show the trainer (name, credentials, LinkedIn, GitHub)? */
+    public function detectTrainerRequest($text)
+    {
+        return (bool) preg_match('/\b(trainers?|instructors?|facilitators?|taught\s+by|linkedin|github)\b/i', (string) $text);
+    }
+
+    /**
+     * Trainer shown on a course's flyer: {name, title, credentials[], bio, linkedin, github},
+     * stored in core_config `mmd_marketing/newsletter/trainer_profiles` (JSON keyed by SKU).
+     * Stored, not generated: credentials and links must be exactly what the trainer gave.
+     */
+    public function trainerProfile($sku)
+    {
+        try {
+            $res = Mage::getSingleton('core/resource');
+            $raw = $res->getConnection('core_read')->fetchOne(
+                'SELECT value FROM ' . $res->getTableName('core/config_data')
+              . " WHERE path = 'mmd_marketing/newsletter/trainer_profiles' AND scope = 'default' AND scope_id = 0 LIMIT 1");
+            $all = json_decode((string) $raw, true);
+            $t = (is_array($all) && isset($all[trim((string) $sku)])) ? $all[trim((string) $sku)] : null;
+            return (is_array($t) && !empty($t['name'])) ? $t : null;
+        } catch (Exception $e) {
+            return null;
+        }
+    }
+
     /**
      * QA: does the rendered flyer satisfy EVERY instruction it was built from?
      * $instructions = ordered list of ['label' => 'Design brief'|'Change request N',
@@ -485,7 +514,7 @@ class MMD_Marketing_Helper_Flyer extends Mage_Core_Helper_Abstract
         return array(
             'rating'    => 'average learner rating on our website',
             'reviews'   => 'number of learner reviews on our website',
-            'sf_rating' => 'the course rating on the MySkillsFuture / SkillsFuture website',
+            'sf_rating' => 'the TRAQOM course rating on the MySkillsFuture / SkillsFuture website',
             'enrolled'  => 'number of learners enrolled',
             'views'     => 'number of course page views',
             'quotes'    => 'two real 5-star learner review quotes',
@@ -714,6 +743,11 @@ class MMD_Marketing_Helper_Flyer extends Mage_Core_Helper_Abstract
         $wantsProof = $this->detectSocialProofRequest($fb0);
         $ex1 = $this->_designRefinements();
         if ($wantsProof && empty($ex1[$sku]['social_proof'])) { $this->_persistRefinement($sku, array('social_proof' => true)); }
+        if ($this->detectTrainerRequest($fb0) && empty($ex1[$sku]['trainer'])) { $this->_persistRefinement($sku, array('trainer' => true)); }
+        $ex1 = $this->_designRefinements();
+        if (!empty($ex1[$sku]['trainer'])) {
+            $prompt .= "\n\nThe flyer has a MEET YOUR TRAINER block built from stored data (name, credentials, LinkedIn, GitHub). Never put the trainer's name, credentials or links in your copy.";
+        }
 
         // The social-proof block is DATA, but WHICH parts show is the instruction's
         // call ("drop page views, use the SkillsFuture rating") — so the model
@@ -1200,8 +1234,8 @@ class MMD_Marketing_Helper_Flyer extends Mage_Core_Helper_Abstract
             }
             if ($on('sf_rating') && !empty($pf['sf'])) {
                 $tiles[] = array(number_format((float) $pf['sf']['rating'], 1) . $small('/5'),
-                    'MySkillsFuture rating' . (!empty($pf['sf']['ratings']) ? ' &middot; ' . number_format((int) $pf['sf']['ratings']) . ' ratings' : ''));
-                $heroBits[] = '<span style="color:#ffffff;">' . number_format((float) $pf['sf']['rating'], 1) . '/5</span> <span style="color:#b7c4e0;font-weight:600;">on MySkillsFuture'
+                    'TRAQOM rating (MySkillsFuture)' . (!empty($pf['sf']['ratings']) ? ' &middot; ' . number_format((int) $pf['sf']['ratings']) . ' ratings' : ''));
+                $heroBits[] = '<span style="color:#ffffff;">' . number_format((float) $pf['sf']['rating'], 1) . '/5</span> <span style="color:#b7c4e0;font-weight:600;">TRAQOM rating on MySkillsFuture'
                     . (!empty($pf['sf']['ratings']) ? ' (' . number_format((int) $pf['sf']['ratings']) . ' ratings)' : '') . '</span>';
             }
             if ($heroBits) {
@@ -1233,6 +1267,38 @@ class MMD_Marketing_Helper_Flyer extends Mage_Core_Helper_Abstract
                     . ($qHtml !== '' ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">' . $qHtml . '</table>' : '')
                     . '</td></tr>';
             }
+        }
+
+        // ---- Meet your trainer (stored profile; only when a brief asked for it) ----
+        $trainerHtml = '';
+        $tr = isset($c['trainer']) && is_array($c['trainer']) ? $c['trainer'] : null;
+        if ($tr) {
+            $initials = '';
+            foreach (preg_split('/\s+/u', trim(preg_replace('/^(Dr|Mr|Ms|Mrs|Prof)\.?\s+/i', '', (string) $tr['name']))) as $w) {
+                if (mb_strlen($initials) < 2 && $w !== '') { $initials .= mb_strtoupper(mb_substr($w, 0, 1)); }
+            }
+            $chips = '';
+            foreach ((array) (isset($tr['credentials']) ? $tr['credentials'] : array()) as $cr) {
+                $chips .= '<span style="display:inline-block;font:700 11.5px/1 ' . $sans . ';color:' . $accent . ';background:' . $accentBg . ';border:1px solid ' . $accentBr . ';padding:6px 10px;border-radius:999px;margin:0 6px 6px 0;">&#10003; ' . $h($cr) . '</span>';
+            }
+            $links = '';
+            foreach (array('linkedin' => 'LinkedIn profile', 'github' => 'GitHub repositories') as $k => $label) {
+                if (!empty($tr[$k]) && preg_match('#^https://#', (string) $tr[$k])) {
+                    $links .= '<a href="' . $h($tr[$k]) . '" style="display:inline-block;margin:4px 8px 0 0;background:#ffffff;color:#0a1020;text-decoration:none;font:700 13px ' . $sans . ';padding:9px 15px;border-radius:9px;border:1.5px solid #d7e0ee;">' . $label . ' &rarr;</a>';
+                }
+            }
+            $trainerHtml = '<tr><td style="padding:22px 30px 6px;">'
+                . '<div style="font:800 13px ' . $sans . ';text-transform:uppercase;letter-spacing:.8px;color:' . $accent . ';margin-bottom:14px;">Meet your trainer</div>'
+                . '<table role="presentation" width="100%" style="background:#f8fafc;border:1px solid #e4e9f0;border-radius:14px;"><tr>'
+                .   '<td width="74" valign="top" style="padding:18px 0 18px 18px;"><div style="width:56px;height:56px;line-height:56px;text-align:center;border-radius:50%;background:' . $ink . ';color:#ffffff;font:800 20px/56px ' . $sans . ';">' . $h($initials) . '</div></td>'
+                .   '<td valign="top" style="padding:18px 18px 16px 14px;">'
+                .     '<div style="font:800 18px ' . $sans . ';color:#0a1020;">' . $h($tr['name']) . '</div>'
+                .     (!empty($tr['title']) ? '<div style="font:600 13px ' . $sans . ';color:#42506a;margin-top:3px;">' . $h($tr['title']) . '</div>' : '')
+                .     ($chips !== '' ? '<div style="margin-top:12px;">' . $chips . '</div>' : '')
+                .     (!empty($tr['bio']) ? '<div style="font:400 13.5px/1.55 ' . $sans . ';color:#42506a;margin-top:6px;">' . $h($tr['bio']) . '</div>' : '')
+                .     ($links !== '' ? '<div style="margin-top:10px;">' . $links . '</div>' : '')
+                .   '</td>'
+                . '</tr></table></td></tr>';
         }
 
         $badgesHtml = '';
@@ -1375,6 +1441,8 @@ class MMD_Marketing_Helper_Flyer extends Mage_Core_Helper_Abstract
         . '</td></tr>'
         // social proof (only when a brief / change request asked for it)
         . $proofHtml
+        // meet your trainer (only when a brief asked for it)
+        . $trainerHtml
         // FUNNEL body: value stack -> learning journey -> urgency -> friction-killer
         . $learnHtml
         // the learning journey (numbered class timeline)
