@@ -146,7 +146,10 @@ from stored data, never from AI copy): social proof (`detectSocialProofRequest`;
 website rating/reviews/quotes + the TRAQOM rating from `newsletter/sf_ratings`) and
 **Meet your trainer** (`detectTrainerRequest`: trainer / instructor / LinkedIn /
 GitHub; profile from `newsletter/trainer_profiles`, JSON keyed by SKU: name, title,
-credentials[], bio, linkedin, github). A brief asking for a trainer whose SKU has no
+credentials[], bio, linkedin, github, photo = a media/ path such as
+wysiwyg/trainers/alfred-ang.jpg, committed, or an https URL). To change a flyer that is already
+booked, rebook the same HTML (cancel + createAndSchedule, then Reach mirrorBooking) rather than a
+change request, which rewrites the AI copy. A brief asking for a trainer whose SKU has no
 stored profile shows nothing: add the profile first. Refresh `sf_ratings` from
 MySkillsFuture before a brief that asks for the TRAQOM rating.
 
