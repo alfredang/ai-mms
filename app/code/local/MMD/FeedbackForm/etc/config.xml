@@ -19,12 +19,13 @@
         </models>
     </global>
 
-    <!-- Class evaluation email to the trainer — daily 18:30, on the class's
-         last day. Cc list per site in Model/Cron/Digest.php. -->
+    <!-- Class evaluation email to the trainer + course-page reviews — daily 18:30, on the
+         class's last day; 22:30 catches classes still running at 18:30 (evening classes).
+         Cc list per site in Model/Cron/Digest.php. -->
     <crontab>
         <jobs>
             <mmd_feedbackform_digest>
-                <schedule><cron_expr>30 18 * * *</cron_expr></schedule>
+                <schedule><cron_expr>30 18,22 * * *</cron_expr></schedule>
                 <run><model>mmd_feedbackform/cron_digest::run</model></run>
             </mmd_feedbackform_digest>
         </jobs>

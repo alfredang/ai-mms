@@ -57,12 +57,18 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
         return $field;
     }
 
-    /** To / Cc of the "no trainer left to invite" alert: its own lists, else the staff alert lists. */
+    /**
+     * To / Cc of the "no trainer left to invite" alert: its own lists, else the staff alert lists,
+     * list by list (a Cc saved here without a To is still used, with the staff To).
+     */
     public function noTrainerAddresses()
     {
         $to = $this->addresses(self::NO_TRAINER_TO_PATH);
-        if (!$to) return array($this->addresses(self::ALERT_TO_PATH), $this->addresses(self::ALERT_CC_PATH));
-        return array($to, $this->addresses(self::NO_TRAINER_CC_PATH));
+        $cc = $this->addresses(self::NO_TRAINER_CC_PATH);
+        return array(
+            $to ?: $this->addresses(self::ALERT_TO_PATH),
+            ($to || $cc) ? $cc : $this->addresses(self::ALERT_CC_PATH),
+        );
     }
 
     public function isSg()
@@ -93,41 +99,63 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                     : $this->_make('inactive', 'off', $this->__('Sending WSQ orders to the LMS is off on this site (mmd/lms_order_trigger/enabled).'), null);
             case 'trainer-invitation':
             case 'trainer-assignment-subflow':
-                return $this->_scheduled('mmd_rolemanager_trainer_invitation', $this->__('Trainer invitations (Monday 10:00); reminders after 3 days and expiry after 7 days (checked hourly)'),
-                    $this->autoInviteOn() ? '' : $this->__('Automated Invitations is off: invitations go out only when staff click Send Invitation (switch: Class Management → All Classes).'));
+                return $this->_scheduled(array(
+                        'mmd_rolemanager_trainer_invitation'          => $this->__('Trainer invitations (Monday 10:00)'),
+                        'mmd_rolemanager_trainer_invitation_reminder' => $this->__('Reminders after 3 days and expiry after 7 days (hourly)'),
+                    ),
+                    $this->autoInviteOn() ? '' : $this->__('Automated Invitations is off: no automatic invitation, reminder or expiry. Staff start the invitations with Send Invitation; a decline still passes to the next approved trainer (switch: Class Management → All Classes).'));
             case 'trainer-ranking-subflow':
                 return $this->_make('active', 'ok', $this->__('Worked out each time an invitation goes out. It has no job of its own.'), null);
             case 'pre-class-info':
-                return $this->_scheduled('mmd_rolemanager_class_learner_mail', $this->__('Class learner emails (daily 10:00; hourly check 07:30 to 21:30)'),
+                return $this->_scheduled(array(
+                        'mmd_rolemanager_class_learner_mail'       => $this->__('Class learner emails (daily 10:00)'),
+                        'mmd_rolemanager_class_learner_mail_sweep' => $this->__('Class learner emails check (hourly 07:30 to 21:30)'),
+                    ),
                     Mage::getModel('mmd_rolemanager/classLearnerMail')->isEnabled() ? '' : $this->__('Class learner emails are switched off on this site (mmd/class_learner_mail/enabled).'));
-            case 'lesson-delivery':
-                return $this->_scheduled('mmd_feedbackform_digest', $this->__('Reviews and Class Evaluation (daily 18:30)'), '');
+            case 'class-evaluation-subflow':
+                return $this->_scheduled(array('mmd_feedbackform_digest' => $this->__('Class Evaluation email and reviews (daily 18:30 and 22:30)')), '');
             case 'certificate':
-                return $this->_scheduled('mmd_certificate_auto_send', $this->__('Certificate auto-send (daily 18:30)'),
+                return $this->_scheduled(array('mmd_certificate_auto_send' => $this->__('Certificate auto-send (daily 18:30)')),
                     Mage::getStoreConfigFlag('mmd/certificate/auto_enabled') ? '' : $this->__('Auto-send is off: staff send certificates from the class\'s Certificate page.'));
         }
         return $this->_make('active', 'manual', $this->__('This workflow runs when staff act. It has no scheduled job.'), null);
     }
 
     /**
-     * A workflow run by one job that is not every minute: Inactive when its switch is off ($offDetail),
-     * Stopped when its last run failed, else Active. (No staleness check: these jobs run days apart.)
+     * A workflow run by jobs that are not every minute ($jobs: job code => name): Inactive when its
+     * switch is off ($offDetail), Stopped when the last run of any of its jobs failed, else Active.
+     * (No staleness check: these jobs run hours or days apart.)
      */
-    protected function _scheduled($code, $name, $offDetail)
+    protected function _scheduled(array $jobs, $offDetail)
     {
-        $job = $this->_job($code);
+        $last = null;
+        $bad  = null;
+        foreach ($jobs as $code => $name) {
+            $job = $this->_job($code);
+            if ($job['last_success'] && (!$last || $job['last_success'] > $last)) {
+                $last = $job['last_success'];
+            }
+            if (!$bad && $job['failed']) {
+                $bad = array('job_failed:' . $code, $this->__('The job "%s" failed on its last run%s', $name, $job['message'] !== '' ? ': ' . $job['message'] : '.'));
+            }
+        }
         if ($offDetail !== '') {
-            return $this->_make('inactive', 'off', $offDetail, $job['last_success']);
+            return $this->_make('inactive', 'off', $offDetail, $last);
         }
-        if ($job['failed']) {
-            return $this->_make('stopped', 'job_failed:' . $code, $this->__('The job "%s" failed on its last run%s', $name, $job['message'] !== '' ? ': ' . $job['message'] : '.'), $job['last_success']);
+        if ($bad) {
+            return $this->_make('stopped', $bad[0], $bad[1], $last);
         }
-        return $this->_make('active', 'ok', $this->__('Running. Job: %s.', $name), $job['last_success']);
+        return $this->_make('active', 'ok', $this->__('Running. Jobs: %s.', implode('; ', $jobs)), $last);
     }
 
     /** Admin → Registration and its Non-WSQ Registration Subflow: the job that turns a website order into a class. */
     public function registration()
     {
+        // The switch that stops orders forming classes (CourseRunEnrolmentService; absent = on).
+        $cf = Mage::getStoreConfig('mmd/class_formation/enabled');
+        if ($cf !== null && $cf !== '' && !(int) $cf) {
+            return $this->_make('inactive', 'off', $this->__('Orders do not form classes on this site (mmd/class_formation/enabled = 0).'), null);
+        }
         // The TMS website order workflow has no job: the order is sent when it is placed (LmsOrderPush).
         $jobs = array(self::JOB_CLASS => $this->__('Create the class (every minute)'));
         $last = null;
@@ -222,7 +250,7 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
         };
         list($ntTo, $ntCc) = $this->noTrainerAddresses();
         $noTrainerAlert = array('name' => $this->__('No trainer left to invite (escalation)'), 'kind' => 'alert', 'lane' => '',
-            'when' => $this->__('When every approved trainer of the course has been invited for a class and none accepted; once until a trainer is invited again'),
+            'when' => $this->__('When no approved trainer of the course is left to invite for a class (all invited and none accepted, none on the course, or the rest have no email or a clashing class); once until a trainer is invited again; from the live site only'),
             'to' => $ntTo, 'cc' => $ntCc,
             'note' => $ntTo ? '' : $this->__('No To address yet: no alert is sent until one is saved below'),
             'configure' => $this->__('To and Cc: the form below'));
@@ -283,15 +311,17 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                 );
 
             case 'pre-class-info':
+                $classSite = Mage::getModel('mmd_rolemanager/classLearnerMail')->site();
+                $classTo   = $classSite && !empty($classSite['to']) ? array($classSite['to']) : $this->__('The site\'s class-mail address');
                 return array(
                     array('name' => $this->__('Final Class Confirmation'), 'kind' => 'email', 'lane' => 'Non-WSQ',
-                        'when' => $this->__('10:00, 7 days before a confirmed class'),
-                        'to' => $this->__('The learners (Bcc)'), 'cc' => $this->__('The template\'s CC field'), 'note' => '',
+                        'when' => $this->__('10:00, 7 days before a confirmed class; a class confirmed later (up to 09:00 on the class day) gets it within a minute or at the hourly check'),
+                        'to' => $classTo, 'cc' => $this->__('The template\'s CC field'), 'note' => $this->__('Every learner of the class in Bcc'),
                         'configure' => $this->__('Email Templates'),
                         'templates' => $this->templateLinks(array(MMD_RoleManager_Model_ClassLearnerMail::TEMPLATE_FINAL))),
                     array('name' => $this->__('Welcome to LMS'), 'kind' => 'email', 'lane' => 'Non-WSQ',
                         'when' => $this->__('10:00, 3 days before a confirmed class; a class confirmed later gets it within a minute, and an hourly check (07:30 to 21:30) sends it to anyone still missing it; latest 09:00 on the class day'),
-                        'to' => $this->__('The learners (Bcc)'), 'cc' => $this->__('The template\'s CC field'), 'note' => '',
+                        'to' => $classTo, 'cc' => $this->__('The template\'s CC field'), 'note' => $this->__('Every learner of the class in Bcc'),
                         'configure' => $this->__('Email Templates'),
                         'templates' => $this->templateLinks(array(MMD_RoleManager_Model_ClassLearnerMail::TEMPLATE_WELCOME))),
                     array('name' => $this->__('Trainer copy of both emails'), 'kind' => 'email', 'lane' => 'Non-WSQ',
@@ -300,13 +330,24 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                         'configure' => $this->__('Same templates; the checklist is added by the system')),
                 );
 
-            case 'lesson-delivery':
-                $cc = array('SG' => 'angch@, tansc@', 'MY' => 'angch@, saeid@', 'GH' => 'angch@, siraj@');
-                $site = Mage::helper('mmd_mobileapi')->countryCode();
+            case 'certificate':
+                $cert = Mage::helper('mmd_certificate');
+                return array(
+                    array('name' => $cert->certificateName(), 'kind' => 'email', 'lane' => 'Non-WSQ',
+                        'when' => Mage::getStoreConfigFlag('mmd/certificate/auto_enabled')
+                            ? $this->__('18:30 after the class (auto-send), or when staff click Send to All / Send Selected')
+                            : $this->__('When staff click Send to All / Send Selected (auto-send is off)'),
+                        'to' => $this->__('The learner'), 'cc' => $cert->certificateBcc(),
+                        'note' => $this->__('Reply-To %s; the Cc column lists the Bcc', $cert->certificateReplyTo()),
+                        'configure' => $this->__('Set in code (Certificate module)')),
+                );
+
+            case 'class-evaluation-subflow':
                 return array(
                     array('name' => $this->__('Class Evaluation'), 'kind' => 'email', 'lane' => 'Non-WSQ',
-                        'when' => $this->__('18:30 on the class\'s last day'),
-                        'to' => $this->__('The class\'s trainer'), 'cc' => isset($cc[$site]) ? $cc[$site] : '', 'note' => '',
+                        'when' => $this->__('18:30 on the class\'s last day (22:30 for a class still running at 18:30), when learners gave feedback through the class QR'),
+                        'to' => $this->__('The class\'s trainer (the Cc list when the trainer has no email)'),
+                        'cc' => Mage::getModel('mmd_feedbackform/cron_digest')->siteCc(), 'note' => '',
                         'configure' => $this->__('Set in code (FeedbackForm digest)')),
                 );
         }

@@ -15,12 +15,15 @@
  * must be there; when the answer is slow or does not list an item, the LMS is asked again
  * (GET ?orderItemIds=) after RECHECK_SECS. An item it still does not hold is emailed as an
  * escalation alert, To mmd/lms_order_trigger/alert_to, Cc mmd/lms_order_trigger/alert_cc (the
- * Agentic Workflows page → Registration → Email alerts and escalation). No To, or not the live
- * site: nothing is sent, the log says so.
+ * Agentic Workflows page → WSQ Registration → Email Alerts). No To, or not the live site:
+ * nothing is sent, the log says so.
  *
- * Storefront safety: the observer only notes the order. The call runs in a shutdown function
- * after the buyer's page has been sent (fastcgi_finish_request), and every error is caught and
- * logged, so checkout is never slowed or broken by the LMS.
+ * Storefront safety: the observer only notes the order. At the end of the request each noted
+ * order is handed to its own background process (scripts/maintenance/lms-order-push.php
+ * --checkout), so the buyer's page never waits for the LMS: Apache mod_php, which this image
+ * runs, has no fastcgi_finish_request() and holds the page open until every shutdown function
+ * has finished (measured 2026-12-18). Only when the process cannot be started is the call made
+ * in the request itself. Every error is caught and logged, so checkout is never broken.
  *
  * Settings (core_config_data, default scope):
  *   mmd/lms_order_trigger/enabled    1 = on. Off unless set: each site opts in. Singapore only.
@@ -81,9 +84,13 @@ class MMD_Courses_Model_LmsOrderPush
         }
     }
 
-    /** Shutdown: hand the buyer their page first, then tell the LMS. */
+    /** Shutdown: each order goes to the LMS from a background process, so the buyer's page is not held. */
     public static function flushQueue()
     {
+        if (!self::$_queue) return;
+        foreach (self::$_queue as $increment => $why) {
+            if (self::_spawn($increment, $why)) unset(self::$_queue[$increment]);
+        }
         if (!self::$_queue) return;
         try {
             if (function_exists('session_status') && session_status() === PHP_SESSION_ACTIVE) session_write_close();
@@ -106,6 +113,29 @@ class MMD_Courses_Model_LmsOrderPush
         }
     }
 
+    /**
+     * Start `php scripts/maintenance/lms-order-push.php <order> --checkout [--cancelled]` detached from
+     * this request. False when it cannot be started (exec off, no php binary): the caller sends inline.
+     * MMS_COUNTRY_CODE is passed on because isOn() was already true here and the script checks it again.
+     */
+    private static function _spawn($increment, $why)
+    {
+        try {
+            if (PHP_SAPI === 'cli' || !function_exists('exec') || !preg_match('/^[A-Za-z0-9-]+$/', (string) $increment)) return false;
+            $php    = PHP_BINDIR . '/php';
+            $script = Mage::getBaseDir() . '/scripts/maintenance/lms-order-push.php';
+            if (!is_executable($php) || !is_file($script)) return false;
+            $cmd = 'MMS_COUNTRY_CODE=SG ' . escapeshellarg($php) . ' ' . escapeshellarg($script) . ' ' . escapeshellarg((string) $increment)
+                . ' --checkout' . ($why === 'cancelled' ? ' --cancelled' : '') . ' < /dev/null > /dev/null 2>&1 &';
+            $out = array();
+            $rc  = 1;
+            exec($cmd, $out, $rc);
+            return $rc === 0;
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
+
     public function isOn()
     {
         if (strtoupper((string) getenv('MMS_COUNTRY_CODE')) !== 'SG') return false;
@@ -121,7 +151,14 @@ class MMD_Courses_Model_LmsOrderPush
         $order = Mage::getModel('sales/order')->loadByIncrementId((string) $incrementId);
         if (!$order->getId()) return "SKIP order $incrementId ($why): not saved (checkout did not complete)";
         $receipts = Mage::getModel('courses/tmsRegistrationFeed')->orderReceipts($order->getId());
-        if (!$receipts) return "SKIP order $incrementId ($why): no funded item in the registration feed scope";
+        if (!$receipts) {
+            // The order has a TGS- course (that is why it was noted), but the registration feed does not
+            // carry it (feed scope not configured, another store, an unusual course code): the LMS will
+            // never get it, so this is the "LMS has the order? No" escalation of the WSQ Registration Subflow.
+            $line = "NOT SENT order $incrementId ($why): no funded item in the registration feed scope";
+            if ($dryRun) return $line;
+            return $line . '. Alert: ' . $this->escalate($incrementId, array(), 'The order is not in the registration feed the LMS reads (check mmd/tms_registration/* and the course code), so it was not sent.', $order);
+        }
         $company = $this->_company($order);
         if ($company) {
             foreach ($receipts as $i => $receipt) $receipts[$i]['company'] = $company;
@@ -261,7 +298,7 @@ class MMD_Courses_Model_LmsOrderPush
         $status = Mage::helper('mmd_workflowguides/status');
         $to = $status->addresses(self::ALERT_TO_PATH);
         $cc = array_values(array_diff($status->addresses(self::ALERT_CC_PATH), $to));
-        if (!$to) return 'not sent: no To address saved (Agentic Workflows → Registration → Email alerts and escalation)';
+        if (!$to) return 'not sent: no To address saved (Agentic Workflows → WSQ Registration → Email Alerts)';
         // Local copies of the database hold the live Gmail account: only the live site sends.
         if (!Mage::getModel('mmd_rolemanager/classLearnerMail')->isProductionSite()) return 'not sent: this is not the live site';
 

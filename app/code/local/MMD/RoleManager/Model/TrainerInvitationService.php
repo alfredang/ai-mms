@@ -97,7 +97,7 @@ class MMD_RoleManager_Model_TrainerInvitationService
                 // invited), with an email, and not teaching another class at the same time.
                 foreach ($queue as $t) {
                     if (isset($skipSet[$t['name']]) || empty($t['email'])) continue;
-                    if (!empty($t['user_id']) && $this->_hasClash($run, (int) $t['user_id'])) {
+                    if ($this->_hasClash($run, empty($t['user_id']) ? 0 : (int) $t['user_id'], (string) $t['email'])) {
                         Mage::log(sprintf('run_id=%d: %s skipped, teaching another class at the same time', $runId, $t['name']), Zend_Log::INFO, self::LOG_FILE);
                         continue;
                     }
@@ -297,8 +297,15 @@ class MMD_RoleManager_Model_TrainerInvitationService
 
         $this->_sendConfirmationEmail($inv, 'decline');
 
-        // Auto-escalate to next trainer — non-fatal if it fails.
+        // Auto-escalate to next trainer — non-fatal if it fails. Only while the class is still
+        // "Ready to invite?" (2026-12-18): a trainer assigned by hand while this invitation was out,
+        // a paused class, an ended class or an LMS-run class gets no further invitation.
         try {
+            $why = $this->notReadyReason((int)$inv['run_id']);
+            if ($why !== '') {
+                Mage::log(sprintf('No next invitation after the decline for run_id=%d: %s', $inv['run_id'], $why), Zend_Log::INFO, self::LOG_FILE);
+                return array('success' => true, 'message' => 'Invitation declined.', 'html' => 'declined');
+            }
             $this->sendNextInvitation((int)$inv['run_id']);
         } catch (Exception $e) {
             Mage::log('Auto-escalation failed after decline: ' . $e->getMessage(), Zend_Log::WARN, self::LOG_FILE);
@@ -401,17 +408,32 @@ class MMD_RoleManager_Model_TrainerInvitationService
 
     /**
      * Does the trainer teach another class whose dates and times overlap this one? (ai-lms-tms
-     * findTrainerClashes.) A class with no times counts as the whole day.
+     * findTrainerClashes.) A class with no times counts as the whole day. The trainer is matched by
+     * account (trainer_user_id, or any account with the same email) and by the legacy trainer list
+     * (trainer_option_id whose courses_trainers row has the same email).
      */
-    protected function _hasClash(array $run, $userId)
+    protected function _hasClash(array $run, $userId, $email = '')
     {
         $start = (string) $run['course_start_date'];
         if ($start === '') return false;
         $end = (string) ($run['course_end_date'] ?: $start);
+        $email = strtolower(trim((string) $email));
+        $userIds = $userId ? array((int) $userId) : array();
+        $optIds  = array();
+        if ($email !== '') {
+            foreach ($this->_read->fetchCol('SELECT user_id FROM ' . $this->_resource->getTableName('admin/user')
+                . ' WHERE LOWER(email) = ?', array($email)) as $u) $userIds[] = (int) $u;
+            $optIds = array_map('intval', $this->_read->fetchCol('SELECT relation_id FROM '
+                . $this->_resource->getTableName(self::TABLE_TRAINERS) . ' WHERE LOWER(email) = ? AND relation_id > 0', array($email)));
+        }
+        $who = array();
+        if ($userIds) $who[] = 'trainer_user_id IN (' . implode(',', array_unique($userIds)) . ')';
+        if ($optIds)  $who[] = '(COALESCE(trainer_user_id, 0) = 0 AND trainer_option_id IN (' . implode(',', array_unique($optIds)) . '))';
+        if (!$who) return false;
         $sql = 'SELECT run_id FROM ' . $this->_resource->getTableName(self::TABLE_RUNS)
-            . ' WHERE trainer_user_id = ? AND run_id <> ?
+            . ' WHERE (' . implode(' OR ', $who) . ') AND run_id <> ?
                  AND course_start_date <= ? AND COALESCE(course_end_date, course_start_date) >= ?';
-        $bind = array((int) $userId, (int) $run['run_id'], substr($end, 0, 10), substr($start, 0, 10));
+        $bind = array((int) $run['run_id'], substr($end, 0, 10), substr($start, 0, 10));
         if (!empty($run['course_start_time']) && !empty($run['course_end_time'])) {
             $sql .= ' AND (course_start_time IS NULL OR course_end_time IS NULL
                            OR (course_start_time < ? AND course_end_time > ?))';
@@ -427,7 +449,8 @@ class MMD_RoleManager_Model_TrainerInvitationService
     }
 
     /**
-     * Everyone on the course's list has been invited and nobody took the class: one email to the
+     * No approved trainer is left to invite for the class (all invited and none accepted, none on the
+     * course, or the rest have no email or a clashing class): one email to the
      * staff alert lists (Agentic Workflows → Trainer Assignment → Email Alerts), once until a new
      * invitation goes out for the class (as ai-lms-tms sendExhaustedListAlert).
      */
@@ -447,10 +470,10 @@ class MMD_RoleManager_Model_TrainerInvitationService
         $e = function ($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); };
         $classId = $run['class_id'] ?: $run['course_sku'];
         $subject = 'No trainer for ' . $run['course_title'] . ' (' . $classId . ')';
-        $body = $this->_emailWrap('<p style="margin:0 0 12px;">Every approved trainer of <strong>' . $e($run['course_title'])
-            . '</strong> has been invited for class <strong>' . $e($classId) . '</strong> (starts '
+        $body = $this->_emailWrap('<p style="margin:0 0 12px;">No approved trainer of <strong>' . $e($run['course_title'])
+            . '</strong> is left to invite for class <strong>' . $e($classId) . '</strong> (starts '
             . $e($run['course_start_date'] ? date('d M Y', strtotime($run['course_start_date'])) : '-')
-            . '), and nobody has accepted.</p>'
+            . '): every one on the course\'s list has been invited without accepting, has no email address or is teaching another class at that time, or the course has no approved trainers.</p>'
             . '<p style="margin:0 0 12px;">Add trainers to the course (Edit Course → Approved Trainers) and click Send Invitation for the class, or assign a trainer by hand in Class Management → All Classes.</p>');
         try {
             $cc = array_values(array_diff($ccList, $to));
@@ -760,7 +783,7 @@ class MMD_RoleManager_Model_TrainerInvitationService
 
     /**
      * Cc of every trainer invitation email (invitation, accept and decline thank-you): the list saved on
-     * SOP → Registration → Email alerts and escalation (mmd/trainer_invitation/cc). Empty = no Cc.
+     * Agentic Workflows → Trainer Assignment → Email Alerts (mmd/trainer_invitation/cc). Empty = no Cc.
      */
     protected function _ccList($toEmail)
     {

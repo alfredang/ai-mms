@@ -1,8 +1,8 @@
 <?php
 /**
- * Hourly: when the Registration workflow is Stopped (MMD_WorkflowGuides_Helper_Status), email
+ * Hourly: when the Non-WSQ Registration workflow is Stopped (MMD_WorkflowGuides_Helper_Status), email
  * the "workflow stopped" alert, once a day for the same cause. To and Cc are saved on the Agentic
- * Workflows page (Email alerts and escalation); the wording is the email template "Agentic Workflow Stopped
+ * Workflows page (Non-WSQ Registration → Email Alerts); the wording is the email template "Agentic Workflow Stopped
  * Alert" (System → Email Templates), else the locale file mmd/sop_flow_stopped.html.
  * No To address, or not the live site: nothing is sent. Changes nothing else.
  */
@@ -33,10 +33,14 @@ class MMD_WorkflowGuides_Model_FlowAlert
         if (!$to) {
             return 'stopped, not sent: no To address saved (' . $status['detail'] . ')';
         }
-        $key = Mage::getModel('core/date')->date('Y-m-d') . ':' . $status['reason'];
-        if ($previewTo === '' && $this->_lastKey() === $key) {
+        // Every cause alerted today is kept ("<date>:<reason>|<reason>…"), so each cause is sent once a
+        // day even when the cause changes back and forth.
+        $today = Mage::getModel('core/date')->date('Y-m-d');
+        $sent  = $this->_sentToday($today);
+        if ($previewTo === '' && in_array($status['reason'], $sent, true)) {
             return 'stopped, already alerted today: ' . $status['reason'];
         }
+        $key = $today . ':' . implode('|', array_merge($sent, array($status['reason'])));
         $mail = $this->render($status);
         if ($dryRun) {
             return 'would send "' . $mail['subject'] . '" to ' . implode(', ', $to) . ($cc ? ' cc ' . implode(', ', $cc) : '');
@@ -60,7 +64,7 @@ class MMD_WorkflowGuides_Model_FlowAlert
             $tpl = Mage::getModel('core/email_template')->loadDefault('mmd_sop_flow_stopped');
         }
         $vars = array(
-            'workflow' => 'Registration',
+            'workflow' => 'Non-WSQ Registration',
             'reason'   => $status['detail'],
             'last_run' => $status['last_run'] !== '' ? $status['last_run'] : 'none on record',
             'link'     => Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('guide' => 'nonwsq-registration', '_nosecret' => true)),
@@ -70,6 +74,14 @@ class MMD_WorkflowGuides_Model_FlowAlert
             'subject' => trim(preg_replace('/\s+/', ' ', $tpl->getProcessedTemplateSubject($vars))),
             'html'    => $tpl->getProcessedTemplate($vars),
         );
+    }
+
+    /** The causes already alerted on $today. */
+    protected function _sentToday($today)
+    {
+        $key = $this->_lastKey();
+        if (strpos($key, $today . ':') !== 0) return array();
+        return array_values(array_filter(explode('|', substr($key, strlen($today) + 1)), 'strlen'));
     }
 
     /** Read straight from the table: the config cache can be an hour behind. */

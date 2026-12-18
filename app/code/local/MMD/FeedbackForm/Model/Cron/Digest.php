@@ -1,6 +1,7 @@
 <?php
 /**
- * Class evaluation email — daily 18:30 (site time), on the class's last day.
+ * Class evaluation email — daily 18:30 (site time), on the class's last day; a class still running
+ * then (evening classes end 21:00 to 22:00) waits for the 22:30 run (user request 2026-12-18).
  *
  * For every class that ended today or earlier (within a 7-day lookback) and
  * has at least one QR feedback response, emails every response to the class's
@@ -20,6 +21,18 @@ class MMD_FeedbackForm_Model_Cron_Digest
 {
     const LOG_FILE  = 'feedback_digest.log';
     const DAYS_BACK = 7;
+
+    /**
+     * SQL condition: the class has ended (its last day is past, or it is today and its end time
+     * has passed, site time). Both runs (18:30 and 22:30) skip a class still in session.
+     */
+    protected function _endedSql($today)
+    {
+        $read = Mage::getSingleton('core/resource')->getConnection('core_read');
+        $now  = Mage::getModel('core/date')->date('H:i:s');
+        return $read->quoteInto('NOT (DATE(COALESCE(cr.course_end_date, cr.course_start_date)) = ?', $today)
+            . $read->quoteInto(' AND COALESCE(cr.course_end_time, \'00:00:00\') > ?)', $now);
+    }
 
     /** Site => cc list, subject prefix, sender name, sign-off. */
     protected $_sites = array(
@@ -43,6 +56,22 @@ class MMD_FeedbackForm_Model_Cron_Digest
         ),
     );
 
+    /**
+     * This site's country, as every other per-site rule reads it (store code first, then
+     * MMS_COUNTRY_CODE): a partner site whose env variable is missing still gets its own list.
+     */
+    public function siteCode()
+    {
+        return Mage::helper('mmd_mobileapi')->countryCode();
+    }
+
+    /** The Cc list of the Class Evaluation email on this site (shown on the Agentic Workflows page). */
+    public function siteCc()
+    {
+        $code = $this->siteCode();
+        return isset($this->_sites[$code]) ? $this->_sites[$code]['cc'] : array();
+    }
+
     /** Email wording per rating (same layout as the lms-tms "[TIA] Class Evaluation" email). */
     protected $_ratingLabels = array(
         1 => 'The course effectively met its learning objectives',
@@ -58,7 +87,7 @@ class MMD_FeedbackForm_Model_Cron_Digest
             Mage::log('Class review publish error: ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
         }
 
-        $code = strtoupper((string)(getenv('MMS_COUNTRY_CODE') ?: 'SG'));
+        $code = $this->siteCode();
         if (!isset($this->_sites[$code])) {
             Mage::log('Class evaluation email skipped — no recipients for site ' . $code, Zend_Log::WARN, self::LOG_FILE);
             return;
@@ -82,7 +111,8 @@ class MMD_FeedbackForm_Model_Cron_Digest
                LEFT JOIN `$sentTbl` s ON s.run_id = cr.run_id
               WHERE s.run_id IS NULL
                 AND DATE(COALESCE(cr.course_end_date, cr.course_start_date)) >= ?
-                AND DATE(COALESCE(cr.course_end_date, cr.course_start_date)) <= ?",
+                AND DATE(COALESCE(cr.course_end_date, cr.course_start_date)) <= ?
+                AND " . $this->_endedSql($today),
             array($from, $today)
         );
 
@@ -133,7 +163,8 @@ class MMD_FeedbackForm_Model_Cron_Digest
                JOIN `" . $resource->getTableName('review') . "` r ON r.review_id = l.review_id
                JOIN `" . $resource->getTableName('course_runs') . "` cr ON cr.run_id = l.run_id
               WHERE r.status_id = ?
-                AND DATE(COALESCE(cr.course_end_date, cr.course_start_date)) <= ?",
+                AND DATE(COALESCE(cr.course_end_date, cr.course_start_date)) <= ?
+                AND " . $this->_endedSql($today),
             array(Mage_Review_Model_Review::STATUS_PENDING, $today)
         );
         if (!$rows) return 0;
