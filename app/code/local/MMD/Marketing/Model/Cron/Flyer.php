@@ -293,7 +293,11 @@ class MMD_Marketing_Model_Cron_Flyer
                 throw new Exception('Only a scheduled, unsent flyer can be reopened. Refresh the page.');
             }
             $campaignId = (string) $row['mailerlite_id'];
-            Mage::helper('mmd_marketing/mailerlite')->cancelScheduledCampaign($campaignId);
+            if (MMD_Marketing_Model_Cron_Reach::isBookingId($campaignId)) {
+                Mage::getModel('mmd_marketing/cron_reach')->cancelBooking($campaignId);
+            } else {
+                Mage::helper('mmd_marketing/mailerlite')->cancelScheduledCampaign($campaignId);
+            }
             $decisions = json_decode((string) $row['review_decisions'], true);
             if (!is_array($decisions)) { $decisions = array(); }
             foreach ($this->_guard()->reviewers() as $email) { unset($decisions[strtolower($email)]); }
@@ -1105,16 +1109,21 @@ class MMD_Marketing_Model_Cron_Flyer
             $this->_write()->update($this->_tbl(), array('body_html' => $fresh), array('newsletter_id = ?' => $newsletterId));
         }
 
-        // Create + schedule the MailerLite campaign for the chosen Mon/Thu 08:00 slot.
+        // Book the chosen Mon/Thu 08:00 slot: in Hostinger Reach when it is this site's
+        // primary sender (mmd_marketing/reach/mode = primary; sent at the slot by the
+        // mmd_marketing_reach_senddue cron), else in MailerLite.
+        $provider = Mage::helper('mmd_marketing/reach')->isPrimary() ? 'Reach' : 'MailerLite';
         try {
-            $mlId = Mage::helper('mmd_marketing/mailerlite')
-                ->createAndSchedule((string) $row['subject'], (string) $row['body_html'], $slot);
+            $mlId = $provider === 'Reach'
+                ? Mage::getModel('mmd_marketing/cron_reach')->bookPrimary($newsletterId, $row, $slot)
+                : Mage::helper('mmd_marketing/mailerlite')
+                    ->createAndSchedule((string) $row['subject'], (string) $row['body_html'], $slot);
         } catch (Exception $e) {
             // release the claim so a retry is possible
             $this->_write()->update($this->_tbl(), array('status' => 'draft'),
                 array('newsletter_id = ?' => $newsletterId, "status = 'scheduling'"));
-            $this->_log('scheduleApproved: MailerLite FAILED for #' . $newsletterId . ': ' . $e->getMessage());
-            return array(false, 'MailerLite scheduling failed: ' . $e->getMessage());
+            $this->_log('scheduleApproved: ' . $provider . ' FAILED for #' . $newsletterId . ': ' . $e->getMessage());
+            return array(false, $provider . ' scheduling failed: ' . $e->getMessage());
         }
 
         $g->recordBlast($newsletterId, (string) $row['country_code'], $mlId, $slot, null);
@@ -1124,7 +1133,7 @@ class MMD_Marketing_Model_Cron_Flyer
             'mailerlite_id'     => $mlId,
             'scheduled_send_at' => $slot->format('Y-m-d H:i:s'),
         ), array('newsletter_id = ?' => $newsletterId));
-        $this->_log('scheduleApproved: #' . $newsletterId . ' -> MailerLite ' . $mlId . ' for ' . $slot->format('Y-m-d H:i'));
+        $this->_log('scheduleApproved: #' . $newsletterId . ' -> ' . $provider . ' ' . $mlId . ' for ' . $slot->format('Y-m-d H:i'));
 
         // Hostinger Reach copy for the same slot (parallel run, Dec 2026). Inert
         // unless mmd_marketing/reach/mode is set; never touches the MailerLite booking.
@@ -1264,21 +1273,29 @@ class MMD_Marketing_Model_Cron_Flyer
         $row = $this->_read()->fetchRow('SELECT * FROM ' . $this->_tbl() . ' WHERE mailerlite_id = ?', array($campaignId));
         if (!$row) { return false; }
 
-        try {
-            $c = Mage::helper('mmd_marketing/mailerlite')->getCampaign($campaignId);
-        } catch (Exception $e) {
-            $this->_log('markBlasted: getCampaign failed for ' . $campaignId . ': ' . $e->getMessage());
-            return false;
-        }
-        $d = isset($c['data']) ? $c['data'] : $c;
-        if (!isset($d['status']) || (string) $d['status'] !== 'sent') {
-            return false; // not blasted yet — the cron will try again
+        $isReach = MMD_Marketing_Model_Cron_Reach::isBookingId($campaignId);
+        if ($isReach) {
+            // Reach booking: sent once the send-due cron has sent it.
+            $booking = Mage::getModel('mmd_marketing/cron_reach')->getBooking($campaignId);
+            if (!$booking || (string) $booking['status'] !== 'sent') { return false; }
+            $d = array('finished_at' => null);
+        } else {
+            try {
+                $c = Mage::helper('mmd_marketing/mailerlite')->getCampaign($campaignId);
+            } catch (Exception $e) {
+                $this->_log('markBlasted: getCampaign failed for ' . $campaignId . ': ' . $e->getMessage());
+                return false;
+            }
+            $d = isset($c['data']) ? $c['data'] : $c;
+            if (!isset($d['status']) || (string) $d['status'] !== 'sent') {
+                return false; // not blasted yet — the cron will try again
+            }
         }
 
         if ((string) $row['status'] !== 'sent') {
             // MailerLite timestamps are UTC without a zone marker — convert to
             // local (Asia/Singapore) or the blast shows 8h early on the dashboard.
-            $sentAt = $this->_nowStr();
+            $sentAt = $isReach && !empty($booking['sent_at']) ? (string) $booking['sent_at'] : $this->_nowStr();
             if (!empty($d['finished_at'])) {
                 try {
                     $dt = new DateTime($d['finished_at'], new DateTimeZone('UTC'));
@@ -1286,7 +1303,7 @@ class MMD_Marketing_Model_Cron_Flyer
                     $sentAt = $dt->format('Y-m-d H:i:s');
                 } catch (Exception $e) { /* keep local now */ }
             }
-            $stats  = $this->_statsFromCampaign($d);
+            $stats  = $isReach ? $this->_campaignStats($campaignId) : $this->_statsFromCampaign($d);
             $this->_write()->update($this->_tbl(), array(
                 'status'      => 'sent',
                 'sent_at'     => $sentAt,
@@ -1403,9 +1420,39 @@ class MMD_Marketing_Model_Cron_Flyer
     /** Fetch + normalise campaign stats. Returns array or null. */
     protected function _campaignStats($campaignId)
     {
+        if (MMD_Marketing_Model_Cron_Reach::isBookingId($campaignId)) {
+            $b = Mage::getModel('mmd_marketing/cron_reach')->getBooking($campaignId);
+            if (!$b || empty($b['campaign_uuid']) || (string) $b['status'] !== 'sent') { return null; }
+            return $this->_statsFromReach(Mage::helper('mmd_marketing/reach')->getStatistics((string) $b['campaign_uuid']));
+        }
         $c = Mage::helper('mmd_marketing/mailerlite')->getCampaign($campaignId);
         $d = isset($c['data']) ? $c['data'] : $c;
         return $this->_statsFromCampaign($d);
+    }
+
+    /** Reach campaign statistics in the same shape (Reach rates are percentages). */
+    protected function _statsFromReach($s)
+    {
+        if (!is_array($s) || !isset($s['total_sent'])) { return null; }
+        $n = function ($k) use ($s) { return isset($s[$k]) ? (int) $s[$k] : 0; };
+        $r = function ($k) use ($s) { return isset($s[$k]) ? ((float) $s[$k]) / 100 : 0.0; };
+        $sent = $n('total_sent');
+        return array(
+            'sent'          => $sent,
+            'opens'         => $n('opened_count'),
+            'unique_opens'  => $n('opened_count'),
+            'open_rate'     => $r('open_rate'),
+            'clicks'        => $n('clicked_count'),
+            'unique_clicks' => $n('clicked_count'),
+            'click_rate'    => $r('click_rate'),
+            'ctor'          => $r('click_to_open_rate'),
+            'unsubscribes'  => $n('unsubscribed_count'),
+            'hard_bounces'  => $n('bounced_count'),
+            'soft_bounces'  => $n('soft_bounced_count'),
+            'delivery_rate' => $sent > 0 ? $n('delivered_count') / $sent : 0,
+            'provider'      => 'reach',
+            'updated_at'    => $this->_nowStr(),
+        );
     }
 
     /** Normalise MailerLite's campaign stats blob into the fields the dashboard shows. */

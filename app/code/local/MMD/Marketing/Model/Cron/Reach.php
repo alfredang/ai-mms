@@ -6,6 +6,10 @@
  *                     booked a flyer: queue a Reach copy for the same slot and
  *                     create its draft campaign straight away.
  *   cancel()        - called when a booked flyer is reopened for changes.
+ *   bookPrimary()   - primary mode: Cron_Flyer::scheduleApproved books the flyer
+ *                     HERE instead of MailerLite; the booking id stored in
+ *                     newsletters.mailerlite_id is "reach:<reach_id>".
+ *   cancelBooking() - primary mode: reopen a booked flyer (refused once sending).
  *   sendDue()       - every 5 min: send copies whose slot has come, then
  *                     refresh stats for recent sends.
  *
@@ -38,7 +42,7 @@ class MMD_Marketing_Model_Cron_Reach
     public function mirrorBooking($newsletterId)
     {
         $reach = $this->_reach();
-        if (!$reach->isEnabled()) { return null; }
+        if (!$reach->isEnabled() || $reach->mode() !== 'mirror') { return null; }
         $db  = $this->_db();
         $row = $db->fetchRow('SELECT * FROM ' . $this->_nlTbl() . ' WHERE newsletter_id = ?', array((int) $newsletterId));
         if (!$row || (string) $row['status'] !== 'scheduled' || empty($row['scheduled_send_at'])) {
@@ -80,6 +84,93 @@ class MMD_Marketing_Model_Cron_Reach
         return $reachId;
     }
 
+    const BOOKING_PREFIX = 'reach:';
+
+    /** True for a newsletters.mailerlite_id that is a Reach booking. */
+    public static function isBookingId($id)
+    {
+        return strpos((string) $id, self::BOOKING_PREFIX) === 0;
+    }
+
+    /** reach_id from a "reach:<id>" booking id. */
+    public static function bookingRowId($id)
+    {
+        return (int) substr((string) $id, strlen(self::BOOKING_PREFIX));
+    }
+
+    /**
+     * Primary mode: book a flyer in Reach for $slot and create its draft now, so a
+     * problem shows at approval (the caller then releases its claim, exactly as for
+     * a MailerLite failure). $row = the newsletters row (subject, body_html,
+     * preview_text, country_code). Returns the booking id "reach:<reach_id>".
+     */
+    public function bookPrimary($newsletterId, array $row, DateTime $slot)
+    {
+        if (!$this->_reach()->isPrimary()) { throw new Exception('Reach is not the primary sender on this site.'); }
+        $db  = $this->_db();
+        $now = $this->_now();
+        $existing = $db->fetchRow('SELECT * FROM ' . $this->_tbl() . ' WHERE newsletter_id = ?', array((int) $newsletterId));
+        if ($existing && in_array((string) $existing['status'], array('sending', 'sent'), true)) {
+            throw new Exception('Newsletter #' . (int) $newsletterId . ' was already sent through Reach.');
+        }
+        $data = array(
+            'country_code'  => $row['country_code'],
+            'subject'       => (string) $row['subject'],
+            'send_at'       => $slot->format('Y-m-d H:i:s'),
+            'status'        => 'pending',
+            'attempts'      => 0,
+            'last_error'    => null,
+            'campaign_uuid' => null,
+            'template_uuid' => null,
+            'updated_at'    => $now,
+        );
+        if ($existing) {
+            $db->update($this->_tbl(), $data, array('reach_id = ?' => (int) $existing['reach_id']));
+            $reachId = (int) $existing['reach_id'];
+        } else {
+            $data['newsletter_id'] = (int) $newsletterId;
+            $data['created_at']    = $now;
+            $db->insert($this->_tbl(), $data);
+            $reachId = (int) $db->lastInsertId();
+        }
+        try {
+            $campaign = $this->_createCampaign($reachId, (string) $row['body_html'], (string) $row['preview_text']);
+        } catch (Exception $e) {
+            $this->_set($reachId, 'cancelled', 'draft not created: ' . $e->getMessage());
+            throw $e;
+        }
+        $this->_reach()->_log('bookPrimary #' . (int) $newsletterId . ' -> reach_id ' . $reachId
+            . ', campaign ' . $campaign . ' for ' . $data['send_at']);
+        return self::BOOKING_PREFIX . $reachId;
+    }
+
+    /** Primary mode: release an unsent booking. Throws once Reach has started sending. */
+    public function cancelBooking($bookingId)
+    {
+        $id  = self::bookingRowId($bookingId);
+        $row = $this->getBooking($bookingId);
+        if (!$row) { throw new Exception('Reach booking ' . $bookingId . ' not found.'); }
+        if (in_array((string) $row['status'], array('sending', 'sent'), true)) {
+            throw new Exception('Cannot cancel: Reach has already started sending this flyer.');
+        }
+        $n = $this->_db()->update($this->_tbl(),
+            array('status' => 'cancelled', 'updated_at' => $this->_now()),
+            array('reach_id = ?' => $id, "status IN ('pending','failed','cancelled','skipped')"));
+        if (!$n && (string) $row['status'] !== 'cancelled') {
+            throw new Exception('Cannot cancel: the Reach booking changed state. Refresh and retry.');
+        }
+        $this->_reach()->_log('cancelBooking ' . $bookingId);
+    }
+
+    /** The mmd_reach_campaign row of a "reach:<id>" booking, or null. */
+    public function getBooking($bookingId)
+    {
+        if (!self::isBookingId($bookingId)) { return null; }
+        $row = $this->_db()->fetchRow('SELECT * FROM ' . $this->_tbl() . ' WHERE reach_id = ?',
+            array(self::bookingRowId($bookingId)));
+        return $row ?: null;
+    }
+
     /** A booked flyer was reopened: drop its unsent Reach copy. */
     public function cancel($newsletterId)
     {
@@ -116,6 +207,8 @@ class MMD_Marketing_Model_Cron_Reach
         // The flyer must still be booked (or already blasted by MailerLite).
         $nlStatus = (string) $db->fetchOne('SELECT status FROM ' . $this->_nlTbl() . ' WHERE newsletter_id = ?',
             array((int) $r['newsletter_id']));
+        // 'scheduling' = primary booking whose approval request has not finished yet.
+        if ($nlStatus === 'scheduling') { return; }
         if (!in_array($nlStatus, array('scheduled', 'sent'), true)) {
             $this->_set($id, 'cancelled', 'newsletter status is ' . ($nlStatus === '' ? 'missing' : $nlStatus));
             return;
@@ -158,13 +251,17 @@ class MMD_Marketing_Model_Cron_Reach
     }
 
     /** Create the draft campaign for a row and store its ids. Returns the campaign uuid. */
-    protected function _createCampaign($reachId)
+    protected function _createCampaign($reachId, $bodyHtml = null, $previewText = null)
     {
         $db = $this->_db();
         $r  = $db->fetchRow('SELECT rc.*, n.body_html, n.preview_text FROM ' . $this->_tbl() . ' rc JOIN '
             . $this->_nlTbl() . ' n ON n.newsletter_id = rc.newsletter_id WHERE rc.reach_id = ?', array((int) $reachId));
         if (!$r) { throw new Exception('reach_id ' . (int) $reachId . ' not found'); }
         if ((string) $r['campaign_uuid'] !== '') { return (string) $r['campaign_uuid']; }
+        // The caller's copy wins: scheduleApproved may have re-rendered the fee
+        // in the same request, before its newsletters row update.
+        if ($bodyHtml !== null && $bodyHtml !== '') { $r['body_html'] = $bodyHtml; }
+        if ($previewText !== null) { $r['preview_text'] = $previewText; }
         list($campaign, $template) = $this->_reach()->createCampaign((string) $r['subject'], (string) $r['body_html'],
             (string) $r['preview_text'], 'Newsletter #' . (int) $r['newsletter_id'] . ' - ' . $r['subject']);
         $db->update($this->_tbl(), array('campaign_uuid' => $campaign, 'template_uuid' => $template,
@@ -177,6 +274,84 @@ class MMD_Marketing_Model_Cron_Reach
         $data = array('status' => $status, 'last_error' => $error, 'updated_at' => $this->_now());
         if ($stampSent) { $data['sent_at'] = $this->_now(); }
         $this->_db()->update($this->_tbl(), $data, array('reach_id = ?' => (int) $reachId));
+    }
+
+    const CFG_ORDERS_SYNCED = 'mmd_marketing/reach/orders_synced_at';
+
+    /** This site's single live store (config override, else the default store view). */
+    protected function _storeId()
+    {
+        $cfg = trim((string) Mage::getStoreConfig('mmd_company/mailerlite/store_id'));
+        return ($cfg !== '' && ctype_digit($cfg)) ? (int) $cfg : (int) Mage::app()->getDefaultStoreView()->getId();
+    }
+
+    /**
+     * Hourly: every order email placed since the last run goes to Reach with this
+     * site's tag and src-order (junk / gov.sg skipped). Reach never overwrites an
+     * existing contact, so anyone who unsubscribed stays unsubscribed. Independent
+     * of MailerLite. The first run only marks "now"; history is the one-off import.
+     */
+    public function syncOrders()
+    {
+        $reach = $this->_reach();
+        if (!$reach->isEnabled()) { return; }
+        $db    = $this->_db();
+        $since = trim((string) Mage::getStoreConfig(self::CFG_ORDERS_SYNCED));
+        $nowUtc = gmdate('Y-m-d H:i:s');
+        if ($since === '') {
+            Mage::getConfig()->saveConfig(self::CFG_ORDERS_SYNCED, $nowUtc);
+            Mage::getConfig()->cleanCache();
+            return;
+        }
+        $rows = $db->fetchAll('SELECT LOWER(TRIM(customer_email)) AS email, MAX(created_at) AS last_at FROM '
+            . Mage::getSingleton('core/resource')->getTableName('sales/order')
+            . " WHERE store_id = ? AND created_at > ? AND customer_email IS NOT NULL AND customer_email <> ''"
+            . ' GROUP BY LOWER(TRIM(customer_email))', array($this->_storeId(), $since));
+        if (!$rows) { return; }
+        $emails = array(); $max = $since;
+        foreach ($rows as $r) {
+            if ($r['last_at'] > $max) { $max = $r['last_at']; }
+            if (MMD_Marketing_Helper_Reach::junkReason($r['email']) === null) { $emails[] = $r['email']; }
+        }
+        $tags = array_values($reach->tagUuids(array('src-order')));
+        $site = trim((string) Mage::getStoreConfig('mmd_marketing/reach/lead_tag_uuid'));
+        if ($site !== '') { $tags[] = $site; }
+        foreach (array_chunk($emails, 1000) as $chunk) { $reach->bulkAdd($chunk, $tags, 'order email'); }
+        Mage::getConfig()->saveConfig(self::CFG_ORDERS_SYNCED, $max);
+        Mage::getConfig()->cleanCache();
+        $reach->_log('syncOrders: ' . count($emails) . ' order emails added (' . (count($rows) - count($emails)) . ' junk/gov skipped), up to ' . $max);
+    }
+
+    /**
+     * Daily: unsubscribe every subscribed contact that breaks the junk rule
+     * (gov.sg, role / no-reply mailboxes) and tag it junk-filter. Catches contacts
+     * added outside ai-mms (n8n writes to Reach directly). Unsubscribed, not
+     * deleted, so nothing can add them back as subscribed.
+     */
+    public function cleanupJunk()
+    {
+        $reach = $this->_reach();
+        if (!$reach->isEnabled()) { return 0; }
+        $terms = array('gov.sg', 'reply', 'admin', 'hello', 'info', 'newsletter', 'contact', 'enquir', 'inquir',
+            'inqury', 'postmaster', 'webmaster', 'hostmaster', 'mailer-daemon', 'abuse', 'test');
+        $found = array();
+        foreach ($terms as $t) {
+            for ($page = 1; $page <= 200; $page++) {
+                list($rows, $total) = $reach->listContacts(array('search' => $t, 'subscription_status' => 'subscribed',
+                    'per_page' => 100, 'page' => $page));
+                foreach ($rows as $c) {
+                    if (MMD_Marketing_Helper_Reach::junkReason($c['email']) !== null) { $found[$c['uuid']] = $c['email']; }
+                }
+                if (count($rows) < 100 || $page * 100 >= $total) { break; }
+            }
+        }
+        $ids = $reach->tagUuids(array('junk-filter'));
+        foreach ($found as $uuid => $email) {
+            $reach->updateContact($uuid, array('subscription_status' => 'unsubscribed'));
+        }
+        foreach (array_chunk(array_keys($found), 500) as $chunk) { $reach->tagContacts($ids['junk-filter'], $chunk); }
+        $reach->_log('cleanupJunk: ' . count($found) . ' junk/gov contacts unsubscribed');
+        return count($found);
     }
 
     /** Cache Reach statistics for copies sent in the last 30 days (max 5 a run). */

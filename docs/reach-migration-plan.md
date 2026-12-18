@@ -1,0 +1,105 @@
+# MailerLite → Hostinger Reach migration plan (Dec 2026)
+
+Goal: every newsletter and every subscriber feed runs on Hostinger Reach, and the MailerLite
+Power plan (USD 239/mo, next charge **1 Jan 2027**) is cancelled after the tests pass.
+First real launch: **Monday 21 Dec 2026, 08:00 SGT**, small and SG only.
+
+## Progress log
+
+- 18 Dec: Reach 50000 bought (24 months, to 18 Dec 2028) on newsletter@tertiaryinfotech.com, resource 64027543.
+  (Google sign-in lands on sales@tertiarycourses.com.sg, which has its own free Reach 64027197.)
+- 18 Dec: imported 26,741 MailerLite opt-outs (tag ML-unsubscribed, marked unsubscribed), SG 18,263 active
+  (waves 1-3), MY 3,162, GH 16, past order emails SG 10,119 / MY 17 / GH 3 (orders-recent / orders-2019-22 /
+  orders-old). Junk and gov.sg skipped everywhere.
+- 18 Dec: n8n.tertiaryinfotech.com: "Email Automation v8" (32 steps) and "SSG Course Enquiry V6" add enquirers
+  to Reach (tags SG + src-enquiry) through the credential "Hostinger Reach API (newsletter)". Backups in var/n8n-backup/.
+- Code: `contacts` mode (leads, orders, API into Reach; blasts stay on MailerLite), hourly order sync, daily
+  junk clean-up (gov.sg, role and no-reply mailboxes are unsubscribed and tagged junk-filter).
+
+## Where things stood (18 Dec, start of day)
+
+| Item | State |
+|---|---|
+| Reach account | newsletter@tertiaryinfotech.com, **still the Free plan** (100 recipients, 200 emails) |
+| Sending domain | tertiaryinfotech.com verified: DKIM reach-a/b, SPF include (9/10 lookups), DMARC pass |
+| Step 1 code (98ec0dce5) | Live on SG in `mirror` mode: 5 Reach copies sent at the slot, 1 correctly cancelled, none doubled |
+| Reach contacts | 14 (2 testers + about 12 SG leads mirrored since 2 Dec) |
+| MailerLite | SG 18,202 active / 18,617 unsubscribed, MY 3,180 / 4,661, GH 14 / 1 (2 Dec figures) |
+| Import scripts from 2 Dec | Lost (temporary folder wiped). Rebuild them in the repo. |
+
+## Every way a contact reaches MailerLite today
+
+| # | Source | Where | Volume | Change |
+|---|---|---|---|---|
+| 1 | Website lead forms (course enquiry, corporate, customised, franchise, hiring, SFEC/UTAP) | ai-mms `Mailerlite::subscribeLead` (8 controllers + Leads helper) | about 200 rows on SG | Reach in primary mode; **stop adding hiring applicants** |
+| 2 | Order emails | ai-mms cron `mmd_marketing_subscriber_sync` (04:00, `syncOrderEmails`) | 29,559 distinct order emails on SG | Reach |
+| 3 | Admin Users page "add to MailerLite" | `RolemanagementController` | manual | Reach |
+| 4 | Enquiry emails | n8n on the MY server (`n8n.srv1427406.hstgr.cloud`), workflow "AI Email Classifier v6": 24 HTTP steps | every classified email | Replace with one call to the new ai-mms endpoint. **Bug: all 24 add to the MALAYSIA group.** |
+| 5 | Google Sheet "MailerLite Emails" → MailerLite | same n8n, 2 workflows | inactive since Jul | Leave off; backfill the sheet once |
+| 6 | WSQ / TGS learners | ai-lms-tms daily 03:00 job `sync_learners_to_mailerlite` | all active LMS learners (gov.sg excluded) | Point at the new ai-mms endpoint |
+| 7 | Newsletter blasts, stats, dashboard, admin composer, sent webhook | ai-mms Flyer cron, `MarketingnewsletterController`, dashboard, `Subscriberhistory` | 2 blasts/week per site | `primary` mode (below) |
+
+Not fed into any list today (backfill opportunities, with an existing customer relationship):
+- non-WSQ class rosters incl. QR check-in walk-ins and `/lmslogin` sign-ups: 5,734 distinct emails on SG;
+- registered customer accounts: 8,133 on SG;
+- order emails never synced (the gap between 29,559 order emails and the list);
+- the same sources on MY and GH.
+
+Never add: hiring applicants, trainer applicants, gov.sg addresses (kept from the LMS rule), anyone
+unsubscribed, bounced or junk in MailerLite.
+
+## Design
+
+1. **One subscriber service in ai-mms** (`Helper_Reach::addContact`) is the only writer to Reach.
+   Every contact gets the site tag (SG / MY / GH) and a source tag (`src-order`, `src-lead`,
+   `src-enquiry`, `src-lms`, `src-roster`, `src-backfill`). Reach never overwrites an existing
+   contact, so importing the unsubscribed people first keeps them unsubscribed for good.
+2. **New endpoint `POST /courses/api_subscriber`** (own API key) for n8n and ai-lms-tms. The
+   Hostinger token can stop or rebuild VPSs, so it stays on the ai-mms servers only; n8n and the
+   LMS never hold it. Update the admin API Summary panel and the API docs in the same change.
+3. **`primary` mode per site**: a booked flyer goes to Reach only (send at its slot through the
+   existing scheduler). Dashboard stats, "Blasted" status, LinkedIn/Facebook posts and the admin
+   composer read Reach. `mirror` stays for testing; `off` = MailerLite as today.
+4. **One Reach profile per site**: Reach has no reply-to, so the sender address is where replies
+   go. SG keeps newsletter@tertiaryinfotech.com (profile exists). MY and GH each get a profile
+   whose sender replies where MailerLite's reply-to points today (sales@tertiarycourses.com.my,
+   siraj@tertiarycourses.com.gh), which needs Reach DNS records on each domain (Cloudflare).
+5. **Warm-up by engagement**: Reach recipients are tagged `wave-1` (most opens), `wave-2`, `wave-3`
+   from MailerLite's open counts; each launch sends to a wider segment.
+
+## Timeline
+
+| When | Step | Who | Check before moving on |
+|---|---|---|---|
+| Fri 18 | Upgrade Reach to **Pro, 50,000 recipients** (same account) | You | `limits` shows 50,000 / 350,000 |
+| Fri 18 | Rebuild the import tool in `scripts/maintenance/` (fresh pull from the MailerLite API per group, incl. bounced/junk) | Me | dry run counts match MailerLite |
+| Fri 18 night | Import unsubscribed + bounced + junk first (tag `ML-unsubscribed`, then marked unsubscribed, about 5 h), then active with site + wave tags | Me (script) | Reach counts per tag = MailerLite counts |
+| Sat 19 | Build `primary` mode, `api_subscriber`, Reach lead/order/admin feeds, dashboard on Reach stats; local tests | Me | lint, instantiate, routes, apply.php dry run |
+| Sat 19 | **Small test 1**: a flyer booked in `primary` mode on localhost, sent by the scheduler to an internal test segment (5-10 staff addresses: Gmail, Outlook, iPhone) | Me + you check inboxes | inbox (not spam), layout, one unsubscribe link works, stats arrive |
+| Sun 20 | Push (one batch). **Small test 2 on SG prod**: same test through the live scheduler; a test lead via the website form and via `api_subscriber` lands in Reach with the right tags | Me | all pass |
+| Sun 20 10:00 | The pipeline proposes Monday's SG flyer; you approve as usual; it books into Reach | You | booking shows in Reach, nothing in MailerLite |
+| **Mon 21 08:00** | **First launch: SG wave 1** (about 3,000 most engaged). Others skip this blast. MY/GH stay on MailerLite. | Auto | delivered, bounces < 2%, spam complaints 0, opens vs MailerLite's 32-40% |
+| Mon 21-Tue 22 | n8n: replace the 24 MailerLite steps with one `api_subscriber` call, site tag by mailbox (fixes the Malaysia bug). ai-lms-tms: point its daily job at `api_subscriber`. | Me | a test enquiry lands in Reach |
+| Tue 22 | MY + GH Reach profiles: sender, DNS on Cloudflare, small test to internal addresses | Me + you (DNS access) | dkim/spf/dmarc pass |
+| Thu 24 08:00 | SG waves 1+2 (about 10,000) | Auto | same checks |
+| Mon 28 08:00 | **SG all + MY + GH on Reach** | Auto | same checks |
+| Mon 28 | Final MailerLite delta: anyone who unsubscribed since the import is marked unsubscribed in Reach | Me | counts match |
+| Tue 29-Wed 30 | **You cancel MailerLite** ("Cancel subscription", never "Pause"); it keeps working until 1 Jan | You | no charge on 1 Jan |
+| Thu 31 08:00 | Normal blasts, Reach only | Auto | |
+| Early Jan | Backfill old contacts (orders, rosters, customers, the Google Sheet) as `src-backfill`, only people not already in Reach; remove MailerLite code; remove `include:_spf.mlsend.com` from SPF | Me | recipients stay under 50,000 |
+
+## Stop rules
+
+- Any test email lands in spam, or the unsubscribe link fails → stop, the blast stays on MailerLite.
+- Bounce rate over 2% or any spam complaints spike in a wave → hold the next wave.
+- Monthly emails: at about 40,000 recipients x 8.5 blasts the 350,000 cap is close. Check
+  `limits` before each wave; never add backfill contacts in the same week as a wave.
+
+## Decisions needed
+
+1. MY and GH sender (= reply address): sales@tertiarycourses.com.my and siraj@tertiarycourses.com.gh?
+2. n8n.tertiaryinfotech.com (72.60.197.117) answered with a **changed SSH host key** on 18 Dec:
+   was that server reinstalled? Until confirmed, nobody connects to it.
+3. Which mailbox the n8n enquiry classifier watches (its Gmail credential is just "Gmail account"),
+   so its enquirers get the right site tag.
+4. OK to stop adding hiring applicants to the newsletter (they are added today)?

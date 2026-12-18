@@ -107,6 +107,17 @@
                 <schedule><cron_expr>*/5 * * * *</cron_expr></schedule>
                 <run><model>mmd_marketing/cron_reach::sendDue</model></run>
             </mmd_marketing_reach_senddue>
+            <!-- Hourly: new order emails into this site's Reach list (src-order). -->
+            <mmd_marketing_reach_syncorders>
+                <schedule><cron_expr>40 * * * *</cron_expr></schedule>
+                <run><model>mmd_marketing/cron_reach::syncOrders</model></run>
+            </mmd_marketing_reach_syncorders>
+            <!-- Daily 03:30: unsubscribe gov.sg and role / no-reply contacts in Reach
+                 (also catches contacts n8n adds straight into Reach). -->
+            <mmd_marketing_reach_cleanupjunk>
+                <schedule><cron_expr>30 3 * * *</cron_expr></schedule>
+                <run><model>mmd_marketing/cron_reach::cleanupJunk</model></run>
+            </mmd_marketing_reach_cleanupjunk>
             <!-- Daily 04:00 — push new order emails into this site's own
                  MailerLite subscriber group. Every parameter (API key, group,
                  store, on/off) is a Company Setting so each franchisee points

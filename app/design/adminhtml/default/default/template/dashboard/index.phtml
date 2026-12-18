@@ -12559,6 +12559,7 @@ $_apiKeys = array(
     'tmsfeed'  => array('label' => 'LMS Registration Feed', 'style' => 'header', 'header' => 'X-API-Key', 'config' => 'mmd/tms_registration/feed_api_key', 'mask' => $_apiKeyMask('mmd/tms_registration/feed_api_key')),
     'sync'     => array('label' => 'Course/Class Sync',   'style' => 'header', 'header' => 'X-API-Key', 'config' => 'mmd/course_sync/api_key', 'mask' => $_apiKeyMask('mmd/course_sync/api_key')),
     'reindex'  => array('label' => 'Reindex',             'style' => 'query',  'param'  => 'token',     'config' => 'mmd_reindex/api/token',   'mask' => $_apiKeyMask('mmd_reindex/api/token')),
+    'subscriber' => array('label' => 'Newsletter Subscribers (Reach)', 'style' => 'header', 'header' => 'X-API-Key', 'config' => 'mmd_marketing/reach/subscriber_api_key', 'mask' => $_apiKeyMask('mmd_marketing/reach/subscriber_api_key')),
 );
 
 /**
@@ -13016,6 +13017,25 @@ $_apiCategories = array(
                 'method' => 'PLANNED', 'path' => '(not built)', 'authKey' => null,
                 'title' => 'Orders API',
                 'description' => 'Place a registration on behalf of a learner (skipping web checkout), generate invoices, mark paid. Use case: bank-transfer reconciliation, training-grant claims.',
+            ),
+        ),
+    ),
+    array(
+        'title' => 'Newsletter Subscribers',
+        'description' => 'Adds people to this site\'s Hostinger Reach newsletter list. Used by n8n (enquiry emails) and the LMS (WSQ learners), so neither holds the Hostinger token.',
+        'endpoints' => array(
+            array(
+                'method' => 'POST', 'path' => '/courses/api_subscriber', 'authKey' => 'subscriber',
+                'title' => 'Add Subscriber API',
+                'description' => 'Adds one contact to this site\'s Reach list with the site tag and a source tag (src-<source>). Reach never overwrites an existing contact, so anyone who unsubscribed stays unsubscribed.',
+                'bodyFields' => array(
+                    array('name' => 'email', 'type' => 'string', 'required' => true, 'description' => 'Subscriber email'),
+                    array('name' => 'name', 'type' => 'string', 'required' => false, 'description' => 'Full name'),
+                    array('name' => 'source', 'type' => 'string', 'required' => false, 'description' => 'One word: enquiry, lms, order, lead... Default api. Stored as the tag src-<source>.'),
+                ),
+                'notes' => array('gov.sg addresses and invalid emails are skipped (200, status "skipped").', '503 until mmd_marketing/reach/subscriber_api_key is set and Reach is enabled on the site.', 'Implementation: MMD_Courses_Api_SubscriberController -> MMD_Marketing_Helper_Reach::mirrorLead.'),
+                'exampleRequest' => "curl -X POST '__BASE_URL__/courses/api_subscriber' \\\n  -H 'Content-Type: application/json' \\\n  -H 'X-API-Key: <key>' \\\n  -d '{\"email\":\"jane@example.com\",\"name\":\"Jane Tan\",\"source\":\"enquiry\"}'",
+                'exampleResponse' => "{\"ok\": true, \"email\": \"jane@example.com\", \"status\": \"added\", \"source\": \"src-enquiry\"}\n\n// Errors: 400 missing email, 401 bad key, 405 not POST, 502 Reach error, 503 not configured",
             ),
         ),
     ),

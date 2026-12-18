@@ -7,13 +7,16 @@
  *
  * Every setting is per site (core_config_data), and nothing runs until
  * mmd_marketing/reach/mode is set:
- *   mode           ''/off = inert; mirror = also send each booked flyer through
- *                  Reach at the MailerLite slot (MailerLite is untouched)
+ *   mode           ''/off = inert; contacts = leads, orders and the API feed this
+ *                  site's Reach list, blasts stay on MailerLite; mirror = also send each booked flyer through
+ *                  Reach at the MailerLite slot (MailerLite is untouched);
+ *                  primary = flyers are booked in Reach ONLY (MailerLite not used)
  *   api_token      Hostinger API token. It carries the WHOLE Hostinger account's
  *                  power, so it must come from an account with no VPS on it.
  *                  Never put it in a migration.
  *   profile_uuid   Reach profile (one sending domain per profile)
- *   segment_uuid   audience; required, a send to all contacts is never made
+ *   segment_uuid   audience: one segment uuid or a comma-separated list (their
+ *                  union is sent to); required, a send to all contacts is never made
  *   lead_tag_uuid  optional tag put on form leads mirrored into Reach
  *   sender_name / sender_email  optional; default = the MailerLite sender
  *                  (mmd_marketing/api/from_name, from_email)
@@ -24,10 +27,27 @@ class MMD_Marketing_Helper_Reach extends Mage_Core_Helper_Abstract
     const CFG        = 'mmd_marketing/reach/';
     const UNSUB_TAG  = '{{unsubscribe-link}}';
 
+    /**
+     * Never on the newsletter list (user rule 2026-12-18): Singapore government
+     * addresses (gov.sg and every *.gov.sg, e.g. swda.gov.sg) and role / system
+     * mailboxes. Enforced on every way in (forms, orders, API, import) and by the
+     * daily clean-up, which also catches contacts n8n adds straight into Reach.
+     */
+    public static $JUNK_LOCAL_PARTS = array('admin', 'administrator', 'hello', 'info', 'information',
+        'newsletter', 'newsletters', 'contact', 'contactus', 'contact-us', 'contact_us', 'enquiry',
+        'enquiries', 'inquiry', 'inquiries', 'inqury', 'postmaster', 'webmaster', 'hostmaster',
+        'mailer-daemon', 'abuse', 'test');
+
     public function mode()
     {
         $m = strtolower(trim((string) Mage::getStoreConfig(self::CFG . 'mode')));
-        return in_array($m, array('mirror'), true) ? $m : 'off';
+        return in_array($m, array('contacts', 'mirror', 'primary'), true) ? $m : 'off';
+    }
+
+    /** True when booked flyers go to Reach instead of MailerLite. */
+    public function isPrimary()
+    {
+        return $this->isEnabled() && $this->mode() === 'primary';
     }
 
     protected function _cfg($key)
@@ -43,6 +63,12 @@ class MMD_Marketing_Helper_Reach extends Mage_Core_Helper_Abstract
 
     public function segmentUuid() { return $this->_cfg('segment_uuid'); }
 
+    /** @return string[] audience segment uuids */
+    public function segmentUuids()
+    {
+        return array_values(array_filter(array_map('trim', explode(',', $this->_cfg('segment_uuid')))));
+    }
+
     public function senderName()
     {
         $v = $this->_cfg('sender_name');
@@ -57,6 +83,48 @@ class MMD_Marketing_Helper_Reach extends Mage_Core_Helper_Abstract
         if ($v !== '') { return $v; }
         $cfg = Mage::helper('mmd_rolemanager')->getMarketingApiConfig();
         return (string) $cfg['from_email'];
+    }
+
+    /** Why an address must not be on the list ('gov.sg', 'role', 'invalid'), or null when it may. */
+    public static function junkReason($email)
+    {
+        $email = strtolower(trim((string) $email));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { return 'invalid'; }
+        list($local, $domain) = explode('@', $email, 2);
+        if ($domain === 'gov.sg' || substr($domain, -7) === '.gov.sg') { return 'gov.sg'; }
+        if (in_array($local, self::$JUNK_LOCAL_PARTS, true)
+            || preg_match('/^(no[-_.]?reply|do[-_.]?not[-_.]?reply)/', $local)) { return 'role'; }
+        return null;
+    }
+
+    /** One page of profile contacts. @return array(rows, total) */
+    public function listContacts(array $query)
+    {
+        $res = $this->_request('GET', $this->_p('/contacts?' . http_build_query($query)));
+        $rows = $this->_data($res);
+        return array(is_array($rows) ? $rows : array(), isset($res['meta']['total']) ? (int) $res['meta']['total'] : 0);
+    }
+
+    public function updateContact($uuid, array $body)
+    {
+        return $this->_request('PATCH', $this->_p('/contacts/' . rawurlencode($uuid)), $body);
+    }
+
+    public function tagContacts($tagUuid, array $contactUuids)
+    {
+        if (!$contactUuids) { return null; }
+        return $this->_request('POST', $this->_p('/tags/' . rawurlencode($tagUuid) . '/contacts'),
+            array('contact_uuids' => array_values($contactUuids)));
+    }
+
+    /** Bulk-create up to 1,000 contacts with the given tags (Reach queues them). */
+    public function bulkAdd(array $emails, array $tagUuids, $note = '')
+    {
+        if (!$emails) { return null; }
+        $body = array('contacts' => array_map(function ($e) { return array('email' => $e); }, array_values($emails)),
+            'tag_uuids' => array_values($tagUuids));
+        if ($note !== '') { $body['note'] = mb_substr($note, 0, 75); }
+        return $this->_request('POST', $this->_p('/contacts/bulk'), $body);
     }
 
     // ---------- campaigns ----------
@@ -92,8 +160,8 @@ class MMD_Marketing_Helper_Reach extends Mage_Core_Helper_Abstract
      */
     public function createCampaign($subject, $html, $preheader = '', $title = '')
     {
-        $segment = $this->segmentUuid();
-        if ($segment === '') {
+        $segments = $this->segmentUuids();
+        if (!$segments) {
             throw new Exception('Reach segment_uuid is not set: refusing to create a campaign without an audience.');
         }
         $tpl = $this->_data($this->_request('POST', $this->_p('/templates'), array(
@@ -114,7 +182,7 @@ class MMD_Marketing_Helper_Reach extends Mage_Core_Helper_Abstract
         if (empty($camp['uuid'])) { throw new Exception('Reach campaign create returned no uuid.'); }
 
         $this->_request('PATCH', $this->_p('/campaigns/' . rawurlencode($camp['uuid'])),
-            array('all_contacts' => false, 'segment_uuids' => array($segment)));
+            array('all_contacts' => false, 'segment_uuids' => $segments));
         $back = $this->getCampaign($camp['uuid']);
         if (!isset($back['is_all_contacts']) || $back['is_all_contacts'] !== false) {
             throw new Exception('Reach campaign ' . $camp['uuid'] . ' audience could not be confirmed as the segment.');
@@ -149,27 +217,58 @@ class MMD_Marketing_Helper_Reach extends Mage_Core_Helper_Abstract
      * Add one contact. Reach never overwrites an existing contact (only empty
      * fields are filled), so an unsubscribed person stays unsubscribed.
      */
-    public function addContact($email, $name = '')
+    public function addContact($email, $name = '', array $extraTagUuids = array())
     {
         $email = strtolower(trim((string) $email));
-        if ($email === '') { return false; }
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { return false; }
         $body = array('email' => $email);
         if (trim((string) $name) !== '') { $body['name'] = mb_substr(trim((string) $name), 0, 100); }
+        $tags = $extraTagUuids;
         $tag = $this->_cfg('lead_tag_uuid');
-        if ($tag !== '') { $body['tag_uuids'] = array($tag); }
+        if ($tag !== '') { $tags[] = $tag; }
+        if ($tags) { $body['tag_uuids'] = array_values(array_unique($tags)); }
         $this->_request('POST', $this->_p('/contacts'), $body);
         return true;
     }
 
-    /** Copy a form lead to Reach. Never throws; logs the outcome. */
-    public function mirrorLead($email, $name = '')
+    /**
+     * Tag uuids by name, created when missing (Reach returns existing tags
+     * instead of duplicating). Cached for a day.
+     * @return array name => uuid
+     */
+    public function tagUuids(array $names)
     {
-        if (!$this->isEnabled()) { return; }
+        $cache = Mage::app()->getCache();
+        $key   = 'MMD_REACH_TAGS_' . md5($this->_cfg('profile_uuid') . '|' . implode('|', $names));
+        $hit   = $cache ? $cache->load($key) : false;
+        if ($hit) { return json_decode($hit, true); }
+        $out = array();
+        foreach ((array) $this->_data($this->_request('POST', $this->_p('/tags'), array('names' => $names))) as $t) {
+            $out[isset($t['value']) ? $t['value'] : $t['name']] = $t['uuid'];
+        }
+        if ($cache && count($out) === count($names)) { $cache->save(json_encode($out), $key, array(), 86400); }
+        return $out;
+    }
+
+    /**
+     * Copy a contact to Reach with this site's tag plus a source tag (src-lead,
+     * src-order, src-enquiry, ...). gov.sg addresses are never added. Never
+     * throws; logs the outcome. Returns true when Reach accepted it.
+     */
+    public function mirrorLead($email, $name = '', $source = 'lead')
+    {
+        if (!$this->isEnabled()) { return false; }
+        $email = strtolower(trim((string) $email));
+        if (self::junkReason($email) !== null) { return false; }
         try {
-            $this->addContact($email, $name);
-            $this->_log('lead mirrored: ' . strtolower(trim((string) $email)));
+            $src = 'src-' . preg_replace('/[^a-z0-9-]/', '', strtolower((string) $source));
+            $ids = $this->tagUuids(array($src));
+            $ok  = $this->addContact($email, $name, isset($ids[$src]) ? array($ids[$src]) : array());
+            $this->_log(($ok ? 'contact added' : 'contact skipped (invalid)') . ' [' . $src . ']: ' . $email);
+            return (bool) $ok;
         } catch (Exception $e) {
-            $this->_log('lead mirror FAILED for ' . strtolower(trim((string) $email)) . ': ' . $e->getMessage());
+            $this->_log('contact add FAILED for ' . $email . ': ' . $e->getMessage());
+            return false;
         }
     }
 

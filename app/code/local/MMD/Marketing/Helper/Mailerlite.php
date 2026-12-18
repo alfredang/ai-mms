@@ -523,6 +523,12 @@ class MMD_Marketing_Helper_Mailerlite extends Mage_Core_Helper_Abstract
     public function subscribeLead(Mage_Core_Model_Abstract $lead)
     {
         $label = get_class($lead) . ' #' . $lead->getId();
+        // Hostinger Reach first, whatever MailerLite says below: every form lead goes to
+        // this site's Reach list (no-op unless Reach is enabled; junk / gov.sg skipped;
+        // anyone unsubscribed in Reach stays unsubscribed). Tagged by form: src-lead,
+        // src-corporate, src-customised, src-franchise, src-hiring.
+        $src = preg_match('/^MMD_([A-Za-z]+)_/', get_class($lead), $m) ? strtolower($m[1]) : 'lead';
+        Mage::helper('mmd_marketing/reach')->mirrorLead((string) $lead->getEmail(), (string) $lead->getName(), $src === 'leads' ? 'lead' : $src);
         try {
             $email   = strtolower(trim((string) $lead->getEmail()));
             $groupId = $this->getSyncGroupId();
@@ -547,8 +553,6 @@ class MMD_Marketing_Helper_Mailerlite extends Mage_Core_Helper_Abstract
             $this->addSubscriber($email, $groupId, array('name' => (string) $lead->getName()));
             Mage::log($label . ': subscribed ' . $email . ' to group ' . $groupId, null, 'mailerlite.log');
             $this->_saveLeadStatus($lead, 'sent');
-            // Same lead into Hostinger Reach during the move (no-op unless enabled).
-            Mage::helper('mmd_marketing/reach')->mirrorLead($email, (string) $lead->getName());
         } catch (Exception $e) {
             Mage::logException($e);
             Mage::log($label . ': subscribe failed — ' . $e->getMessage(), null, 'mailerlite.log');
