@@ -11,7 +11,7 @@
 .tcr-s{display:inline-flex;align-items:center;gap:10px;background:#f4511e;color:#fff;border:0;border-radius:999px;padding:14px 30px;font-size:16px;font-weight:700;cursor:pointer}.tcr-s:hover{background:#d63c0c}
 </style>
 <div class="tcr-w" id="refund-enquiry">
-  <div class="tcr-h"><h3><?php echo $this->__('Submit a Refund Request') ?></h3><p><?php echo $this->__('Complete the form below and our team will review your refund request.') ?></p></div>
+  <div class="tcr-h"><h3><?php echo $this->__('Submit a Withdrawal Form') ?></h3><p><?php echo $this->__('Complete the form below. Your request goes to our Finance and Operations teams.') ?></p></div>
   <div class="tcr-b"><form action="<?php echo $u ?>" method="post" id="refundForm" name="refundForm">
     <div class="tcr-e" id="refund-error"></div>
     <div class="tcr-row"><div class="tcr-f"><label><?php echo $this->__('Name') ?> <span class="r">*</span></label><input type="text" name="name" maxlength="255"/></div>
@@ -24,7 +24,7 @@
       <div class="tcr-f"><label><?php echo $this->__('Net Amount Paid') ?> <span class="r">*</span></label><input type="text" name="net_amount_paid" maxlength="32" placeholder="<?php echo $this->__('e.g. S$500.00') ?>"/></div></div>
     <div class="tcr-row"><div class="tcr-f"><label><?php echo $this->__('SkillsFuture Claimed Amount') ?></label><input type="text" name="skillsfuture_claimed" maxlength="32" placeholder="<?php echo $this->__('optional') ?>"/></div>
       <div class="tcr-f"><label><?php echo $this->__('Amount to Refund') ?> <span class="r">*</span></label><input type="text" name="refund_amount" maxlength="32" placeholder="<?php echo $this->__('e.g. S$500.00') ?>"/></div></div>
-    <div class="tcr-f full"><label><?php echo $this->__('Message') ?></label><textarea name="comment" placeholder="<?php echo $this->__('Reason for refund (optional)') ?>"></textarea></div>
+    <div class="tcr-f full"><label><?php echo $this->__('Message') ?></label><textarea name="comment" placeholder="<?php echo $this->__('Reason for withdrawal (optional)') ?>"></textarea></div>
     <input type="text" name="hideit" value="" tabindex="-1" autocomplete="off" style="display:none !important;"/>
     <input type="hidden" name="cf-turnstile-response" id="refund-tk" value=""/>
     <?php if ($k): ?><div class="cf-turnstile" data-sitekey="<?php echo $this->htmlEscape($k) ?>" data-appearance="interaction-only" data-callback="onRfTs" data-error-callback="onRfTsE" data-expired-callback="onRfTsX"></div><?php endif; ?>

@@ -1,6 +1,7 @@
 <?php
-/** Refund Request handler — refund/index/post. Honeypot + Turnstile.
- *  To: sales@ + tansc@ + zulaikha@ + lakshaya@; CC: angch@. */
+/** Withdrawal Form handler (was Refund Request) — refund/index/post. Honeypot + Turnstile.
+ *  Saved in mmd_refund_lead; emailed To the Finance team, Cc the Operations team
+ *  (MMD_Email_Helper_Teams, user rule 2026-12-18); the constants are the fallback when no team is set. */
 class MMD_Refund_IndexController extends Mage_Core_Controller_Front_Action
 {
     const RETURN_URL = 'refund-request.html';
@@ -41,7 +42,8 @@ class MMD_Refund_IndexController extends Mage_Core_Controller_Front_Action
                 ->setNetAmountPaid($netPaid)->setSkillsfutureClaimed($sfClaimed)->setRefundAmount($refundAmt)
                 ->setMessage($comment)->setSource('refund-request')->setIp($turnstile->getRemoteIp())
                 ->setUserAgent(substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255))->setStatus('new')->save();
-            Mage::helper('mmd_leadmail')->notify('Refund Request', $name, $email, $telephone, array(
+            $teams = Mage::helper('mmd_email/teams');
+            Mage::helper('mmd_leadmail')->notify('Withdrawal Request', $name, $email, $telephone, array(
                 array('NRIC', $nric),
                 array('Course Title', $course),
                 array('Course Code', $courseCode),
@@ -49,7 +51,7 @@ class MMD_Refund_IndexController extends Mage_Core_Controller_Front_Action
                 array('Net Amount Paid', $netPaid),
                 array('SkillsFuture Claimed Amount', $sfClaimed),
                 array('Amount to Refund', $refundAmt),
-            ), $comment, explode(',', self::EXTRA_TO), explode(',', self::CC_TO));
+            ), $comment, $teams->emails('finance') ?: explode(',', self::EXTRA_TO), $teams->emails('operations') ?: explode(',', self::CC_TO));
             $session->addSuccess($this->__('Thank you for your submission. We will respond in 7 working days. If you do not receive any response from us, please call our office hotline +65 6100 0613 for further assistance.'));
         } catch (Mage_Core_Exception $e) { $session->addError($e->getMessage()); }
         catch (Exception $e) { Mage::logException($e); $session->addError($this->__('Unable to submit your request. Please try again later.')); }

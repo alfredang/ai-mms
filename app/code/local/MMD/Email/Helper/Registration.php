@@ -167,6 +167,7 @@ class MMD_Email_Helper_Registration extends Mage_Core_Helper_Abstract
         $table = '<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="font-size:14px;line-height:22px;">';
         $label = '<p style="margin:0 0 6px;font-size:12px;font-weight:bold;letter-spacing:.5px;color:#6B7280;text-transform:uppercase;">';
 
+        $funded = 0;
         $html  = '<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background:#F7F9FC;border:1px solid #E3E8EF;border-radius:8px;">'
             . '<tr><td style="padding:14px 18px;font-size:14px;line-height:22px;">' . $label . 'Your registration</p>' . $table
             . $row('Registration No', $e($order->getIncrementId()), true)
@@ -185,18 +186,32 @@ class MMD_Email_Helper_Registration extends Mage_Core_Helper_Abstract
                 $html .= $row(strlen($name) > 28 ? 'Message' : $name, nl2br($e($value)));
             }
             if ((float) $item->getQtyOrdered() > 1) $html .= $row('Learners', $e((float) $item->getQtyOrdered()));
-            $html .= $row('Course Fee', $order->formatPriceTxt($item->getRowTotal())) . '</table></div>';
+            $fee = $this->itemFee($order, $item);
+            if ($fee) {
+                $html .= $row('Original course fee', $order->formatPriceTxt($fee['original']))
+                    . $row('Course fee after ' . $fee['rate'] . '% subsidy', $order->formatPriceTxt($fee['net']))
+                    . $row('GST (9%)', $order->formatPriceTxt($fee['gst']))
+                    . $row('Final amount', $order->formatPriceTxt($fee['final']), true) . '</table></div>';
+                $funded++;
+            } else {
+                $html .= $row('Course Fee', $order->formatPriceTxt($item->getRowTotal())) . '</table></div>';
+            }
         }
 
-        $html .= '<div style="margin:12px 0 0;padding:12px 0 0;border-top:1px solid #E3E8EF;">' . $table
-            . $row('Subtotal', $order->formatPriceTxt($order->getSubtotal()));
-        if (abs((float) $order->getDiscountAmount()) > 0.004) {
-            $html .= $row($order->getDiscountDescription() ? 'Discount (' . $order->getDiscountDescription() . ')' : 'Discount', $order->formatPriceTxt($order->getDiscountAmount()));
+        // One funded course: its Final amount is the order total, so the totals block would only repeat it.
+        if (!($funded === 1 && count($order->getAllVisibleItems()) === 1)) {
+            $html .= '<div style="margin:12px 0 0;padding:12px 0 0;border-top:1px solid #E3E8EF;">' . $table;
+            if (!$funded) {
+                $html .= $row('Subtotal', $order->formatPriceTxt($order->getSubtotal()));
+                if (abs((float) $order->getDiscountAmount()) > 0.004) {
+                    $html .= $row($order->getDiscountDescription() ? 'Discount (' . $order->getDiscountDescription() . ')' : 'Discount', $order->formatPriceTxt($order->getDiscountAmount()));
+                }
+            }
+            if ((float) $order->getTaxAmount() > 0.004) {
+                $html .= $row($this->isSingapore($order) ? 'GST' : 'Tax', $order->formatPriceTxt($order->getTaxAmount()));
+            }
+            $html .= $row('Total', $order->formatPriceTxt($order->getGrandTotal()), true) . '</table></div>';
         }
-        if ((float) $order->getTaxAmount() > 0.004) {
-            $html .= $row($this->isSingapore($order) ? 'GST' : 'Tax', $order->formatPriceTxt($order->getTaxAmount()));
-        }
-        $html .= $row('Total', $order->formatPriceTxt($order->getGrandTotal()), true) . '</table></div>';
 
         $billing = $order->getBillingAddress();
         $html .= '<div style="margin:12px 0 0;padding:12px 0 0;border-top:1px solid #E3E8EF;">' . $table
@@ -211,6 +226,23 @@ class MMD_Email_Helper_Registration extends Mage_Core_Helper_Abstract
         if ($note !== '') $html .= $row('Your message', nl2br($e($note)));
         $html .= '</table></div></td></tr></table>';
         return $html;
+    }
+
+    /**
+     * Fee of one funded (TGS-) SG course, as the proforma: SG GST is 9% of the ORIGINAL list price,
+     * so original = item GST / 0.09; the learner pays the subsidised fee (row total less discount)
+     * plus that GST. Null when the course carries no subsidy (the plain Course Fee row is shown).
+     */
+    public function itemFee($order, $item)
+    {
+        if (!$this->isSingapore($order) || strncasecmp((string) $item->getSku(), 'TGS-', 4) !== 0) return null;
+        $gst = round((float) $item->getTaxAmount(), 2);
+        $net = round((float) $item->getRowTotal() - (float) $item->getDiscountAmount(), 2);
+        if ($gst < 0.01) return null;
+        $original = round($gst / 0.09, 2);
+        if ($original - $net < 0.01) return null;
+        return array('original' => $original, 'net' => $net, 'gst' => $gst, 'final' => round($net + $gst, 2),
+            'rate' => (int) round((1 - $net / $original) * 100));
     }
 
     /** One card per funded course: the QR code of its form and a button that opens it. */

@@ -1,7 +1,8 @@
 <?php
 /** Class Reschedule handler — reschedule/index/post. Honeypot + Turnstile.
- *  Learner identified by Name + NRIC; Email + Phone mandatory. Notification goes
- *  to sales@ + angss@ (To), CC angch@ + tansc@. */
+ *  Learner identified by Name + NRIC; Email + Phone mandatory. Saved in mmd_reschedule_lead;
+ *  emailed To the Finance team + angss@, Cc the Operations team (MMD_Email_Helper_Teams,
+ *  user rule 2026-12-18; no team set = the configured lead-mail Cc). */
 class MMD_Reschedule_IndexController extends Mage_Core_Controller_Front_Action
 {
     const RETURN_URL = 'class-reschedule.html';
@@ -37,13 +38,14 @@ class MMD_Reschedule_IndexController extends Mage_Core_Controller_Front_Action
                 ->setCourse($course)->setCourseCode($courseCode)->setCourseStartDate($startDate)->setNextCourseStartDate($nextDate)
                 ->setMessage($comment)->setSource('class-reschedule')->setIp($turnstile->getRemoteIp())
                 ->setUserAgent(substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255))->setStatus('new')->save();
+            $teams = Mage::helper('mmd_email/teams');
             Mage::helper('mmd_leadmail')->notify('Class Reschedule Request', $name, $email, $telephone, array(
                 array('NRIC', $nric),
                 array('Course Title', $course),
                 array('Course Code', $courseCode),
                 array('Course Start Date', $startDate),
                 array('Next Course Start Date', $nextDate),
-            ), $comment, array(self::EXTRA_TO));
+            ), $comment, array_merge($teams->emails('finance'), array(self::EXTRA_TO)), $teams->emails('operations') ?: null);
             $session->addSuccess($this->__('Thank you for your submission. We will respond in 7 working days. If you do not receive any response from us, please call our office hotline +65 6100 0613 for further assistance.'));
         } catch (Mage_Core_Exception $e) { $session->addError($e->getMessage()); }
         catch (Exception $e) { Mage::logException($e); $session->addError($this->__('Unable to submit your request. Please try again later.')); }
