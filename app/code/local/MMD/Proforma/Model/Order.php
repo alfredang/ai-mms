@@ -23,4 +23,24 @@ class MMD_Proforma_Model_Order extends Mage_Sales_Model_Order
     {
         return Mage::helper('proforma')->isOrderSelfSponsored($this);
     }
+
+    // Course registration email (user request 2026-12-18): see MMD_Email_Helper_Registration.
+
+    public function getRegistrationDetailsHtml() { return $this->_registration()->detailsHtml($this); }
+    public function getRegistrationFormsHtml()   { return $this->_registration()->formsHtml($this); }
+    public function getRegistrationPaynowQrUrl() { return htmlspecialchars($this->_registration()->payNowQrUrl($this), ENT_QUOTES, 'UTF-8'); }
+    public function getRegistrationTotalText() { return htmlspecialchars($this->_registration()->totalText($this), ENT_QUOTES, 'UTF-8'); }
+    public function getIsGrantOrder()   { return $this->_registration()->scheme($this) !== ''; }
+    public function getIsSwdaPersonal() { return $this->_registration()->scheme($this) === 'swda_personal'; }
+    public function getIsSwdaCompany()  { return $this->_registration()->scheme($this) === 'swda_company'; }
+    public function getIsIbfPersonal()  { return $this->_registration()->scheme($this) === 'ibf_personal'; }
+    public function getIsIbfCompany()   { return $this->_registration()->scheme($this) === 'ibf_company'; }
+    public function getShowSfec()       { return $this->_registration()->offers($this, 'company', 'SFEC'); }
+    public function getShowPsea()       { return $this->_registration()->offers($this, 'personal', 'PSEA'); }
+    public function getShowUtap()       { return $this->_registration()->offers($this, 'personal', 'UTAP'); }
+    public function getRegistrationSfecCourseUrl() { return htmlspecialchars($this->_registration()->sfecCourseUrl($this), ENT_QUOTES, 'UTF-8'); }
+    public function getIsPaymentDue()   { return $this->_registration()->isPaymentDue($this); }
+
+    /** @return MMD_Email_Helper_Registration */
+    protected function _registration() { return Mage::helper('mmd_email/registration'); }
 }
