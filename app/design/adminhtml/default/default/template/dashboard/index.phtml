@@ -10841,9 +10841,10 @@ $_csv = function ($path, $default = '') use ($_cs) {
                     <div class="cs-card-title">QuickBooks Online API</div>
                     <p style="margin:8px 0 12px;font-size:12px;color:var(--t4, #94a3b8);line-height:1.6">
                         Creates the tax invoice of a non-WSQ registration from the order page (Create QuickBooks Invoice).
-                        Funded (TGS-) courses are invoiced by the LMS. This site needs its own QuickBooks sign-in:
-                        save the Client ID and Client Secret, then press Connect to QuickBooks. Do not paste the refresh
-                        token another system uses; QuickBooks replaces it daily and the other system would lose access.
+                        Funded (TGS-) courses are invoiced by the LMS. This site needs its own Intuit app and its own
+                        QuickBooks sign-in: save that app's Client ID and Client Secret, then press Connect to QuickBooks.
+                        Never use the LMS's Intuit apps (app1 / app2) or paste a refresh token another system uses:
+                        QuickBooks replaces it daily and the LMS would lose access to QuickBooks.
                         On the Intuit app, register this redirect URI:
                         <code style="word-break:break-all"><?php echo htmlspecialchars($_qbH->redirectUri(), ENT_QUOTES) ?></code>
                     </p>

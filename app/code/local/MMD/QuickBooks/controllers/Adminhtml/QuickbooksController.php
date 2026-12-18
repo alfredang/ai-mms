@@ -61,7 +61,8 @@ class MMD_QuickBooks_Adminhtml_QuickbooksController extends Mage_Adminhtml_Contr
         $h   = Mage::helper('mmd_quickbooks');
         $out = array('success' => false, 'mode' => $h->mode());
         try {
-            $rows = Mage::getSingleton('mmd_quickbooks/client')->rows('select CompanyName from CompanyInfo', 'CompanyInfo');
+            // QuickBooks refuses a field list on CompanyInfo: select *.
+            $rows = Mage::getSingleton('mmd_quickbooks/client')->rows('select * from CompanyInfo', 'CompanyInfo');
             $out['success'] = true;
             $out['company'] = $rows ? (string) $rows[0]['CompanyName'] : '';
         } catch (Exception $e) {
