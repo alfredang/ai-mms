@@ -14,6 +14,8 @@
  * Organisation = company, Self = self, anything else (none chosen) = other.
  * MY / GH are not touched. The cheque method is titled "WSQ/CASL Funding"
  * (no SFC) only when every item is company-sponsored: see companyFundingTitle().
+ * Where the company options show, WSQ/CASL and IBF-STS carry a company note:
+ * see companyNote().
  */
 class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
 {
@@ -118,6 +120,41 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
         }
         $title = trim((string) Mage::getStoreConfig('payment/cheque/title_company', $holder->getStoreId()));
         return $title !== '' ? $title : null;
+    }
+
+    /**
+     * The quote or order behind a payment method instance (quote at checkout,
+     * order afterwards: admin order view, invoices, emails), or null.
+     */
+    public function holderOf(Mage_Payment_Model_Method_Abstract $method)
+    {
+        try {
+            $info = $method->getInfoInstance();
+        } catch (Exception $e) {
+            return null;
+        }
+        if ($info instanceof Mage_Sales_Model_Order_Payment) {
+            return $info->getOrder();
+        }
+        if ($info instanceof Mage_Sales_Model_Quote_Payment) {
+            return $info->getQuote();
+        }
+        return null;
+    }
+
+    /**
+     * Company note under the WSQ/CASL (cheque) or IBF-STS (citrep) option:
+     * payment/<code>/customtext_company, shown where the company options are
+     * offered (any funded SG cart except an all-self-sponsored funded-only one;
+     * user rule 2026-12-19). Returns null when the method's own text applies.
+     */
+    public function companyNote($holder, $code)
+    {
+        if (!$holder || !$this->canClaimSfec($holder)) {
+            return null;
+        }
+        $text = trim((string) Mage::getStoreConfig('payment/' . $code . '/customtext_company', $holder->getStoreId()));
+        return $text !== '' ? $text : null;
     }
 
     /** Did the learner tick Enhanced SFEC? Works on a quote or order payment. */

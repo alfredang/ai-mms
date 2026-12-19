@@ -12,7 +12,7 @@
 <config>
     <modules>
         <MMD_FundedPayment>
-            <version>1.1.0</version>
+            <version>1.2.0</version>
         </MMD_FundedPayment>
     </modules>
     <global>
@@ -25,6 +25,11 @@
                     <cheque>MMD_FundedPayment_Model_Cheque</cheque>
                 </rewrite>
             </cheque>
+            <citrep>
+                <rewrite>
+                    <citrep>MMD_FundedPayment_Model_Citrep</citrep>
+                </rewrite>
+            </citrep>
         </models>
         <helpers>
             <mmd_fundedpayment>
@@ -47,7 +52,12 @@
             <cheque>
                 <!-- Company-sponsored funded SG cart: no SFC (individuals only). -->
                 <title_company>WSQ/CASL Funding (Only for SWDA funded courses)</title_company>
+                <!-- Shown where the company options are offered (companyNote()). -->
+                <customtext_company>We will send an invoice to your company contact for the nett fee payment after SWDA funding or Enhanced SFEC.</customtext_company>
             </cheque>
+            <citrep>
+                <customtext_company>We will send an invoice to your company contact for the nett fee payment after IBF-STS funding or Enhanced SFEC.</customtext_company>
+            </citrep>
         </payment>
     </default>
     <frontend>
