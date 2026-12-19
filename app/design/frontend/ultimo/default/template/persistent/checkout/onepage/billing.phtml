@@ -100,25 +100,25 @@ if ($_regFunded):
 endif;
 $_regHtml = ob_get_clean();
 
-/* Every course, every site (user requests 2026-12-19): one row per pax of each course, the
-   learner's name and email, also for a single registration. Learner 1 defaults to the contact
-   person. The certificate follows the learner name: class formation enrols each row of a non-WSQ
-   course, and the rows of a funded course go to the LMS with the order. */
+/* Non-WSQ (C-) courses, every site (user requests 2026-12-19): one row per pax of each course,
+   the learner's name and email. Learner 1 defaults to the contact person. Class formation enrols
+   each row; the certificate carries the learner name given here. Funded (TGS-) courses have no
+   rows: the SWDA form collects the learner and the LMS certificate follows the NRIC name. */
 $_learnerItems = $_reg->learnerItems($_quote);
 $_pax = 0;
 foreach ($_learnerItems as $_li) $_pax += $_li['qty'];
 /* The one name box in place of First Name / Last Name: "Learner Name as per NRIC" (funded,
    self-sponsored), "Contact Person Name" (company-sponsored, or more than one learner) or
-   "Learner Name". A person registering only themself gives the name once, in the name box: the
-   learner row then keeps it in a hidden field and shows the email only. Behind the address book
-   the name box is not on screen, so the row shows both. */
+   "Learner Name". A person registering only themself for one non-WSQ course gives one name, in
+   the name box: it is the certificate name and no learner row is asked for (the buyer is
+   enrolled). Behind the address book the name box is not on screen, so the row is shown. */
 $_contactKind = $_reg->contactKind($_quote);
 $_nameInBox = $_contactKind !== MMD_FundedPayment_Helper_Registration::CONTACT_PERSON && $_pax === 1 && !$this->customerHasAddresses();
 $_contact = $this->getAddress()->getFirstname() ? $this->getAddress() : $_quote->getCustomer();
 $_contactName = trim(preg_replace('/\s+\.$/', '', trim($_contact->getFirstname() . ' ' . $_contact->getLastname())));
 $_contactEmail = $this->isCustomerLoggedIn() ? (string) $_quote->getCustomer()->getEmail() : (string) $this->getAddress()->getEmail();
 ob_start();
-foreach ($_learnerItems as $_li):
+foreach ($_nameInBox ? [] : $_learnerItems as $_li):
     if (count($_learnerItems) > 1): ?>
                 <li class="wide"><h4 class="mmd-reg-heading"><?php echo $this->escapeHtml($_li['name']) ?></h4></li>
 <?php elseif ($_pax > 1): ?>
@@ -132,16 +132,12 @@ foreach ($_learnerItems as $_li):
         $_lField = 'mmd_reg[learners][' . $_li['id'] . '][' . $_n . ']';
         $_no = $_li['qty'] > 1 ? ' ' . ($_n + 1) : ''; ?>
                 <li class="fields billing-row">
-                    <?php if ($_nameInBox): ?>
-                    <input type="hidden" id="<?php echo $_lId ?>:name" name="<?php echo $_lField ?>[name]" value="<?php echo $this->escapeHtml($_contactName) ?>" class="mmd-learner-first-name" />
-                    <?php else: ?>
                     <div class="field">
                         <label for="<?php echo $_lId ?>:name" class="required"><em>*</em><?php echo $this->__('Learner%s Name', $_no) ?></label>
                         <div class="input-box">
                             <input type="text" id="<?php echo $_lId ?>:name" name="<?php echo $_lField ?>[name]" value="<?php echo $this->escapeHtml($_lName) ?>" maxlength="200" class="input-text required-entry<?php if ($_n === 0): ?> mmd-learner-first-name<?php endif; ?>" autocomplete="off" />
                         </div>
                     </div>
-                    <?php endif; ?>
                     <div class="field">
                         <label for="<?php echo $_lId ?>:email" class="required"><em>*</em><?php echo $this->__('Learner%s Email', $_no) ?></label>
                         <div class="input-box">
@@ -151,7 +147,7 @@ foreach ($_learnerItems as $_li):
                 </li>
 <?php endfor;
 endforeach;
-if ($_learnerItems): ?>
+if ($_learnerItems && !$_nameInBox): ?>
                 <li class="wide"><p class="mmd-reg-hint"><?php echo $_pax > 1
                     ? $this->__('The certificate is issued in each learner name given here. Each learner gets the class details at their own email address.')
                     : $this->__('The certificate is issued in the learner name given here. The class details go to the learner email.') ?></p></li>
@@ -205,7 +201,7 @@ $_learnerHtml = ob_get_clean();
                     </div>
         <?php endif; ?>
                 </li>
-                <?php if (!$this->customerHasAddresses()) echo $_learnerHtml; /* a name + email per learner */ ?>
+                <?php if (!$this->customerHasAddresses()) echo $_learnerHtml; /* non-WSQ: a name + email per learner */ ?>
                 <?php if ($_regFunded): ?>
                 <?php if (!$this->customerHasAddresses()) echo $_regHtml; /* funded SG: company name + UEN and/or the learner's TPG details replace the optional Company */ ?>
                 <?php else: ?>
@@ -414,21 +410,19 @@ $_learnerHtml = ob_get_clean();
         splitName();
     })();
 <?php if ($_learnerItems): ?>
-    /* Learner rows: learner 1 follows the contact person until it is edited (always, when its
-       name is the hidden copy of the name box); the learners of one course each need their own
-       email (the class roster is keyed on it). */
+    /* Non-WSQ learner rows: learner 1 follows the contact person until it is edited; the
+       learners of one course each need their own email (the class roster is keyed on it). */
     (function () {
         function follow(srcId, selector) {
             var src = $(srcId);
             if (!src) return;
             var value = function () { return src.value.replace(/\s+/g, ' ').replace(/^ | $/g, ''); };
             $$(selector).each(function (target) {
-                var auto = target.value, hidden = target.type === 'hidden';
-                if (hidden) target.value = auto = value();
-                else if (auto !== '' && auto !== value()) return; /* a saved name or email of the learner's own */
+                var auto = target.value;
+                if (auto !== '' && auto !== value()) return; /* a saved name or email of the learner's own */
                 ['keyup', 'change', 'blur'].each(function (e) {
                     src.observe(e, function () {
-                        if (hidden || target.value === auto) target.value = auto = value();
+                        if (target.value === auto) target.value = auto = value();
                     });
                 });
             });

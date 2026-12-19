@@ -474,7 +474,7 @@ class MMD_Courses_Model_TmsRegistrationFeed
             'productId'=>(int)$row['product_id'],'courseCode'=>(string)$row['sku'],'courseTitle'=>(string)$row['name'],
             'sourceStatus'=>$cancelled?'Cancelled':'Received','paymentStatus'=>$payment,'emailSent'=>(bool)$row['email_sent'],
             'startDate'=>$dates?$dates[0]:null,'endDate'=>$dates?$dates[1]:null,'externalRunId'=>$runId,'sessions'=>$sessions,
-            'person'=>array('email'=>$quantity===1.0 || $calendarPurpose?$email:null,'name'=>trim($row['customer_firstname'].' '.$row['customer_lastname']),
+            'person'=>array('email'=>$quantity===1.0 || $calendarPurpose?$email:null,'name'=>trim(preg_replace('/\s+\.$/','',trim($row['customer_firstname'].' '.$row['customer_lastname']))),
                 'phone'=>$billing?(string)$billing['telephone']:null),
             'orderDetails'=>$billing?array('firstname'=>(string)$billing['firstname'],'lastname'=>(string)$billing['lastname'],
                 'telephone'=>(string)$billing['telephone'],'billing_street'=>(string)$billing['street'],'billing_city'=>(string)$billing['city'],
@@ -504,9 +504,6 @@ class MMD_Courses_Model_TmsRegistrationFeed
             // nationality and education. In every receipt, pushed or pulled, so a later feed copy
             // never replaces the LMS's stored payload with one that lacks them.
             'company'=>$company,'learner'=>$learner,
-            // The learners named at checkout step 2, one {name, email} per pax (user request 2026-12-19):
-            // the person to enrol when the contact person registers someone else. Empty for older orders.
-            'learners'=>$this->itemLearners($row['product_options']),
             'nativeClass'=>$nativeClass,'issues'=>array_values(array_unique($issues)));
     }
 
@@ -619,20 +616,6 @@ class MMD_Courses_Model_TmsRegistrationFeed
         }
         return null;
     }
-    /** product_options mmd_learners, written at checkout (MMD_FundedPayment_Model_Observer::copyLearnersToOrderItem). */
-    private function itemLearners($raw)
-    {
-        $raw=(string)$raw;
-        $options=$raw!==''?@unserialize($raw,array('allowed_classes'=>false)):array();
-        if (!is_array($options)) $options=json_decode($raw,true);
-        $out=array();
-        foreach (is_array($options) && is_array($options['mmd_learners']??null)?$options['mmd_learners']:array() as $row) {
-            if (is_array($row) && is_string($row['name']??null) && is_string($row['email']??null) && $row['email']!=='')
-                $out[]=array('name'=>mb_substr($row['name'],0,255),'email'=>mb_substr(strtolower(trim($row['email'])),0,255));
-        }
-        return $out;
-    }
-
     private function bookingOptionLabels($raw, array &$issues)
     {
         $raw=(string)$raw;

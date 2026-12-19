@@ -92,6 +92,8 @@ class MMD_RoleManager_Model_CourseRunEnrolmentService
         if ($name === '') {
             $name = trim($order->getCustomerFirstname() . ' ' . $order->getCustomerLastname());
         }
+        // Checkout's one name box stores a one-word name with last name "." (it is the certificate name).
+        $name = trim(preg_replace('/\s+\.$/', '', $name));
 
         // Learners named at checkout step 2 (one per pax, certificate name + email) are the
         // roster; an order without them (older orders, admin registrations) enrols the buyer.

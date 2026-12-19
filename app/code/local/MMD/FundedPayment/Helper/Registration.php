@@ -19,17 +19,21 @@
  * SWDA forms (ai-lms-tms lib/forms/swdaFieldRules.ts, lib/learner/enrolmentDetailRules.ts), and the
  * nationality values are the LMS's own. MY / GH are not touched (mode() is null there).
  *
- * Every course, every site (user requests 2026-12-19): step 2 has one name box in place of First
+ * Every cart, every site (user requests 2026-12-19): step 2 has one name box in place of First
  * Name / Last Name (contactKind(): "Learner Name as per NRIC", "Learner Name" or "Contact Person
- * Name") and asks for each learner's name and email, one row per pax of each course
- * (learnerItems()); learner 1 defaults to the contact person, and a person registering only
- * themself gives the name once, in the name box. The certificate follows the learner name. The
- * course page no longer shows the "Name(s) on Certificate" box, nor the message boxes of non-WSQ
- * courses (isCheckoutOption()). The rows are kept on the cart item (option mmd_learners) and
- * copied to the order item (product_options mmd_learners + a "Learners" line). For a non-WSQ
- * course, class formation enrols each of them (MMD_RoleManager_Model_CourseRunEnrolmentService)
- * and the certificate carries the roster name; for a funded course they go to the LMS in the
- * registration receipt (`learners`).
+ * Name").
+ *
+ * Non-WSQ (C-) courses, every site: a person registering only themself gives one name, which is
+ * the certificate name (no learner rows: the buyer is enrolled). Otherwise (more than one pax, or
+ * a company registering someone) step 2 asks for each learner's name and email, one row per pax
+ * of each course (learnerItems()); learner 1 defaults to the contact person. The rows are kept on
+ * the cart item (option mmd_learners), copied to the order item (product_options mmd_learners + a
+ * "Learners" line), and class formation enrols each of them
+ * (MMD_RoleManager_Model_CourseRunEnrolmentService); the certificate carries the roster name.
+ *
+ * Funded (TGS-) courses never have learner rows: the SWDA form collects the learner's details
+ * and the LMS issues the certificate in the NRIC name. The course page no longer shows the
+ * "Name(s) on Certificate" box, nor the message boxes of non-WSQ courses (isCheckoutOption()).
  */
 class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
 {
@@ -115,7 +119,7 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
     }
 
     /**
-     * The courses of the cart: each needs one learner row per pax.
+     * The non-WSQ courses of the cart, which can have learner rows (one per pax).
      *
      * @return array[] each {id: quote item id, name, qty: rows to ask for, learners: saved rows}
      */
@@ -123,6 +127,9 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
     {
         $out = [];
         foreach ($quote->getAllVisibleItems() as $item) {
+            if (!$this->isNonWsqSku($item->getSku())) {
+                continue;
+            }
             $out[] = [
                 'id'       => (int) $item->getId(),
                 'name'     => (string) $item->getName(),
@@ -202,6 +209,20 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
             }
             // Saved here: the quote save of saveBilling skips its items when nothing else changed.
             $item->getOptionByCode(self::LEARNERS_OPTION)->save();
+        }
+    }
+
+    /** No rows were asked for (a person registering only themself): drop rows left from an earlier visit. */
+    public function clearLearners($quote)
+    {
+        foreach ($quote->getAllVisibleItems() as $item) {
+            $option = $item->getOptionByCode(self::LEARNERS_OPTION);
+            if ($option) {
+                $item->removeOption(self::LEARNERS_OPTION);
+                if ($option->getId()) {
+                    $option->delete();
+                }
+            }
         }
     }
 
