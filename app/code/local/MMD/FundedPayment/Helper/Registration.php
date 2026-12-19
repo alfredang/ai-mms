@@ -9,7 +9,9 @@
  *   funded (TGS-) items, all company-sponsored -> "Company Contact Person Info and Company Details":
  *       Company Name and UEN required, Address reads "Company Address"
  *   funded items with both sponsorships -> "Learner and Company Details": both sets
- *   no funded item (non-WSQ, C-) -> "Learner Details", the standard fields; step 3 "Payment Information"
+ *   any non-WSQ (C-) item, alone or with funded items -> "Learner Details", the standard fields
+ *       (user rule 2026-12-19: a TGS- + C- cart is a non-WSQ cart in step 2 and keeps every
+ *       payment option); with no funded item, step 3 reads "Payment Information"
  *
  * The sponsorship of a funded item is its "Sponsorship" custom option (see
  * MMD_FundedPayment_Helper_Data::itemSponsorship). The values are kept on the quote and copied to
@@ -70,7 +72,7 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
         $self = false;
         foreach ($quote->getAllVisibleItems() as $item) {
             if (stripos((string) $item->getSku(), 'TGS-') !== 0) {
-                continue;
+                return self::MODE_NON_WSQ; // a cart with any non-WSQ course is a non-WSQ cart (user rule 2026-12-19)
             }
             $funded = true;
             if (preg_match('/employer|company|organi[sz]ation/i', $data->itemSponsorship($item))) {
@@ -120,8 +122,10 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
                     return $this->__('Learner Details');
             }
         }
-        if ($step === 'payment' && $mode === self::MODE_NON_WSQ) {
-            // No funding for non-WSQ courses. Not through __(): Mage_Checkout.csv turns every
+        $profile = Mage::helper('mmd_fundedpayment')->cartProfile($quote);
+        if ($step === 'payment' && $mode === self::MODE_NON_WSQ && !$profile['funded']) {
+            // No funding for non-WSQ courses (a TGS- + C- cart keeps every payment option and
+            // the usual title). Not through __(): Mage_Checkout.csv turns every
             // "Payment Information" into "Funding/Payment Information".
             return 'Payment Information';
         }

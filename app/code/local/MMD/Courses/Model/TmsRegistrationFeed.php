@@ -493,7 +493,12 @@ class MMD_Courses_Model_TmsRegistrationFeed
                 // The LMS order enrolment flow sends the SWDA form or the company form by it.
                 'sponsorship'=>$this->sponsorshipLabel($labels),
                 // The order's Enhanced SFEC tick at checkout (SG funded company or mixed carts), for the LMS invoice.
-                'enhancedSfec'=>$this->enhancedSfec($read,$resource,(int)$row['order_id'])),
+                'enhancedSfec'=>$this->enhancedSfec($read,$resource,(int)$row['order_id']),
+                // The funding the learner chose (user request 2026-12-19, for the grant application): the item's
+                // "Funding Eligibility" option and the order's payment option code (cheque = WSQ/CASL/SFC
+                // Funding, citrep = IBF-STS, purchaseorder, invoicing, bankpayment, cash = PayNow, hitpay).
+                'fundingEligibility'=>$this->optionLabel($labels,'Funding Eligibility'),
+                'paymentMethod'=>$this->paymentMethod($read,$resource,(int)$row['order_id'])),
             // TPG enrolment details from SG checkout step 2 (user request 2026-12-19): the sponsoring
             // company (with UEN and contact) and a self-sponsored learner's NRIC/FIN, date of birth,
             // nationality and education. In every receipt, pushed or pulled, so a later feed copy
@@ -589,11 +594,25 @@ class MMD_Courses_Model_TmsRegistrationFeed
         return is_array($info) && !empty($info[MMD_FundedPayment_Helper_Data::SFEC_KEY]);
     }
 
+    /** The order's payment option code, or null. */
+    private function paymentMethod($read,$resource,$orderId)
+    {
+        $code=(string)$read->fetchOne($read->select()->from($resource->getTableName('sales_flat_order_payment'),array('method'))
+            ->where('parent_id = ?',$orderId)->limit(1));
+        return $code!==''?$code:null;
+    }
+
     /** The value of the order item's "Sponsorship" option (same match as MMD_Proforma_Helper_Data). */
     private function sponsorshipLabel(array $labels)
     {
+        return $this->optionLabel($labels,'Sponsorship');
+    }
+
+    /** The value of the order item's option whose title contains $title, or null. */
+    private function optionLabel(array $labels,$title)
+    {
         foreach ($labels as $label=>$value) {
-            if (stripos((string)$label,'Sponsorship')!==false && trim((string)$value)!=='') return mb_substr(trim((string)$value),0,100);
+            if (stripos((string)$label,$title)!==false && trim((string)$value)!=='') return mb_substr(trim((string)$value),0,100);
         }
         return null;
     }
