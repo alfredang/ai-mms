@@ -92,7 +92,8 @@ class MMD_FundedPayment_Model_Observer
         $errors = [];
         $data = [];
         if ($mode !== null) {
-            $result = $reg->validate($mode, $posted);
+            $billing = $request->getPost('billing', []);
+            $result = $reg->validate($mode, $posted, is_array($billing) && isset($billing['telephone']) ? $billing['telephone'] : null);
             $errors = $result['errors'];
             $data = $result['data'];
         }

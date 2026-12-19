@@ -42,7 +42,11 @@
                 <observers><mmd_fpc_serve><class>mmd_fpc/observer</class><method>serve</method></mmd_fpc_serve></observers>
             </controller_action_predispatch>
             <controller_front_send_response_before>
-                <observers><mmd_fpc_store><class>mmd_fpc/observer</class><method>store</method></mmd_fpc_store></observers>
+                <observers>
+                    <mmd_fpc_store><class>mmd_fpc/observer</class><method>store</method></mmd_fpc_store>
+                    <!-- after the page is stored: save the session before a redirect / POST response leaves (MMD_FullPageCache_Model_SessionWrite) -->
+                    <mmd_session_write><class>mmd_fpc/sessionWrite</class><method>beforeResponse</method></mmd_session_write>
+                </observers>
             </controller_front_send_response_before>
         </events>
     </frontend>

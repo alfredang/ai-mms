@@ -5,7 +5,8 @@
  *
  *   funded (TGS-) items, all self-sponsored (or none chosen) -> "Learner Details for SWDA/IBF Funding
  *       Application": no Company field; NRIC/FIN, date of birth, nationality (default Singaporean),
- *       highest education level, all required
+ *       highest education level, Singapore mobile and "Will you use SkillsFuture Credit?" (No by
+ *       default), all required: with them the LMS enrols the learner without the SWDA Personal Form
  *   funded (TGS-) items, all company-sponsored -> "Company Contact Person Info and Company Details":
  *       Company Name and UEN required, Address reads "Company Address"
  *   funded items with both sponsorships -> "Learner and Company Details": both sets
@@ -328,16 +329,20 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
     }
 
     /**
-     * Clean and check the posted mmd_reg[] values for this mode.
+     * Clean and check the posted mmd_reg[] values for this mode. A self-sponsored learner also gives
+     * an 8-digit Singapore mobile ($telephone, the billing Telephone) and says whether they will use
+     * SkillsFuture Credit (user request 2026-12-20): with every detail valid the LMS enrols the
+     * learner on TPGateway at once, without the SWDA Personal Form; Yes to SkillsFuture Credit still
+     * sends that form, whose claim step gives the proforma invoice for the claim.
      *
      * @return array{data: array, errors: string[]}  data = quote column => value (null clears it)
      */
-    public function validate($mode, array $in)
+    public function validate($mode, array $in, $telephone = null)
     {
         $errors = [];
         $data = [
             'mmd_learner_nric' => null, 'mmd_learner_dob' => null, 'mmd_learner_nationality' => null,
-            'mmd_learner_education' => null, 'mmd_company_uen' => null,
+            'mmd_learner_education' => null, 'mmd_learner_uses_sfc' => null, 'mmd_company_uen' => null,
         ];
         $clean = function ($key) use ($in) {
             return isset($in[$key]) && is_scalar($in[$key]) ? trim((string) $in[$key]) : '';
@@ -370,6 +375,14 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
             if (!in_array($education, $this->educationOptions(), true)) {
                 $errors[] = $this->__('Select your highest education level.');
             }
+            if (!$this->sgMobileValid($telephone)) {
+                $errors[] = $this->__('Enter your 8-digit Singapore mobile number, e.g. 91234567.');
+            }
+            $usesSfc = $clean('uses_sfc');
+            if (!in_array($usesSfc, ['0', '1'], true)) {
+                $errors[] = $this->__('Say whether you will use SkillsFuture Credit.');
+            }
+            $data['mmd_learner_uses_sfc'] = $usesSfc === '1' ? 1 : 0;
             $data['mmd_learner_nric'] = $nric;
             $data['mmd_learner_dob'] = $dob;
             $data['mmd_learner_nationality'] = $nationality;
@@ -411,6 +424,16 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
         }
         $letters = ($m[1] === 'S' || $m[1] === 'T') ? 'JZIHGFEDCBA' : 'XWUTRQPNMLK';
         return $letters[$sum % 11] === $m[3];
+    }
+
+    /** An 8-digit Singapore mobile number (8 or 9 first), spaces, dashes and +65 allowed (as the LMS forms). */
+    public function sgMobileValid($v)
+    {
+        $d = preg_replace('/\D/', '', (string) $v);
+        if (strlen($d) === 10 && strpos($d, '65') === 0) {
+            $d = substr($d, 2);
+        }
+        return (bool) preg_match('/^[89]\d{7}$/', $d);
     }
 
     /** Citizens and PRs hold an NRIC (S/T); foreigners a FIN (F/G/M). */

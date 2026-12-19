@@ -37,6 +37,7 @@ if ($_regFunded):
     $_nat = (string) $_quote->getMmdLearnerNationality();
     if ($_nat === '') $_nat = 'Singapore Citizen';
     $_edu = (string) $_quote->getMmdLearnerEducation();
+    $_sfc = (string) $_quote->getMmdLearnerUsesSfc() === '1' ? '1' : '0';
     $_dobBounds = $_reg->dobBounds();
 ?>
                 <?php if ($_regCompany): ?>
@@ -94,6 +95,16 @@ if ($_regFunded):
                             </select>
                         </div>
                     </div>
+                </li>
+                <?php /* 2026-12-20: with every detail here the LMS enrols the learner at once (no SWDA
+                         Personal Form); Yes sends that form for its SkillsFuture Credit claim step. */ ?>
+                <li class="wide mmd-reg-sfc">
+                    <label class="required"><em>*</em><?php echo $this->__('Will you use SkillsFuture Credit (SFC) to pay part of the fee?') ?></label>
+                    <div class="input-box">
+                        <label style="margin-right:18px;font-weight:normal;"><input type="radio" class="radio" name="mmd_reg[uses_sfc]" value="0"<?php if ($_sfc === '0'): ?> checked="checked"<?php endif; ?> /> <?php echo $this->__('No') ?></label>
+                        <label style="font-weight:normal;"><input type="radio" class="radio" name="mmd_reg[uses_sfc]" value="1"<?php if ($_sfc === '1'): ?> checked="checked"<?php endif; ?> /> <?php echo $this->__('Yes') ?></label>
+                    </div>
+                    <p class="mmd-reg-note" style="clear:both;display:block;margin:6px 0 0;font-size:13px;"><?php echo $this->__('No: you are enrolled with SWDA straight after you register. Yes: we email you a short form with your proforma invoice for the SkillsFuture Credit claim. Make sure you have enough SkillsFuture Credit balance; this course is not eligible for the $4,000 SkillsFuture Credit (Mid-Career) top-up.') ?></p>
                 </li>
                 <?php endif; ?>
 <?php
@@ -188,9 +199,10 @@ $_learnerHtml = ob_get_clean();
                 <li class="fields billing-row" style="display:none;"><?php echo $this->getLayout()->createBlock('customer/widget_name')->setObject($this->getAddress()->getFirstname() ? $this->getAddress() : $this->getQuote()->getCustomer())->setForceUseCustomerRequiredAttributes(!$this->isCustomerLoggedIn())->setFieldIdFormat('billing:%s')->setFieldNameFormat('billing[%s]')->toHtml() ?></li>
                 <li class="fields billing-row">
                     <div class="field">
-                        <label for="billing:telephone" class="required"><em>*</em><?php echo $this->__('Telephone') ?></label>
+                        <label for="billing:telephone" class="required"><em>*</em><?php echo $_regLearner ? $this->__('Mobile Number') : $this->__('Telephone') ?></label>
                         <div class="input-box">
-                            <input type="tel" name="billing[telephone]" value="<?php echo $this->escapeHtml($this->getAddress()->getTelephone()) ?>" title="<?php echo Mage::helper('core')->quoteEscape($this->__('Telephone')) ?>" class="input-text <?php echo $this->helper('customer/address')->getAttributeValidationClass('telephone') ?>" id="billing:telephone" autocomplete="tel" />
+                            <?php /* A self-sponsored funded learner: the 8-digit Singapore mobile TPG enrolment needs (2026-12-20). */ ?>
+                            <input type="tel" name="billing[telephone]" value="<?php echo $this->escapeHtml($this->getAddress()->getTelephone()) ?>" title="<?php echo Mage::helper('core')->quoteEscape($_regLearner ? $this->__('Mobile Number') : $this->__('Telephone')) ?>" class="input-text <?php echo $_regLearner ? 'required-entry validate-sg-mobile' : $this->helper('customer/address')->getAttributeValidationClass('telephone') ?>" id="billing:telephone" autocomplete="tel"<?php if ($_regLearner): ?> placeholder="<?php echo $this->quoteEscape($this->__('e.g. 91234567')) ?>"<?php endif; ?> />
                         </div>
                     </div>
         <?php if(!$this->isCustomerLoggedIn()): ?>
@@ -387,6 +399,11 @@ $_learnerHtml = ob_get_clean();
             ['validate-sg-uen', <?php echo Mage::helper('core')->jsonEncode($this->__('Enter the company UEN, e.g. 201200696W.')) ?>, function (v) {
                 v = (v || '').replace(/\s+/g, '').toUpperCase();
                 return Validation.get('IsEmpty').test(v) || /^\d{8}[A-Z]$/.test(v) || /^(18|19|20)\d{2}\d{5}[A-Z]$/.test(v) || /^[TSR]\d{2}[A-Z]{2}\d{4}[A-Z]$/.test(v);
+            }],
+            ['validate-sg-mobile', <?php echo Mage::helper('core')->jsonEncode($this->__('Enter your 8-digit Singapore mobile number, e.g. 91234567.')) ?>, function (v) {
+                var d = (v || '').replace(/\D/g, '');
+                if (d.length === 10 && d.indexOf('65') === 0) d = d.substring(2);
+                return Validation.get('IsEmpty').test(v) || /^[89]\d{7}$/.test(d);
             }],
             ['validate-learner-dob', <?php echo Mage::helper('core')->jsonEncode($this->__('Check your date of birth: learners are 13 to 100 years old.')) ?>, function (v) {
                 if (Validation.get('IsEmpty').test(v)) return true;
