@@ -118,11 +118,12 @@ $_contact = $this->getAddress()->getFirstname() ? $this->getAddress() : $_quote-
 $_contactName = trim(preg_replace('/\s+\.$/', '', trim($_contact->getFirstname() . ' ' . $_contact->getLastname())));
 $_contactEmail = $this->isCustomerLoggedIn() ? (string) $_quote->getCustomer()->getEmail() : (string) $this->getAddress()->getEmail();
 ob_start();
+if ($_learnerItems && !$_nameInBox): ?>
+                <li class="wide"><h4 class="mmd-reg-heading"><?php echo $this->__('Learner Information') ?></h4></li>
+<?php endif;
 foreach ($_nameInBox ? [] : $_learnerItems as $_li):
     if (count($_learnerItems) > 1): ?>
                 <li class="wide"><h4 class="mmd-reg-heading"><?php echo $this->escapeHtml($_li['name']) ?></h4></li>
-<?php elseif ($_pax > 1): ?>
-                <li class="wide"><h4 class="mmd-reg-heading"><?php echo $this->__('Learners') ?></h4></li>
 <?php endif;
     for ($_n = 0; $_n < $_li['qty']; $_n++):
         $_saved = isset($_li['learners'][$_n]) ? $_li['learners'][$_n] : null;
@@ -201,7 +202,6 @@ $_learnerHtml = ob_get_clean();
                     </div>
         <?php endif; ?>
                 </li>
-                <?php if (!$this->customerHasAddresses()) echo $_learnerHtml; /* non-WSQ: a name + email per learner */ ?>
                 <?php if ($_regFunded): ?>
                 <?php if (!$this->customerHasAddresses()) echo $_regHtml; /* funded SG: company name + UEN and/or the learner's TPG details replace the optional Company */ ?>
                 <?php else: ?>
@@ -257,6 +257,7 @@ $_learnerHtml = ob_get_clean();
                         </div>
                     </div>
                 </li>
+                <?php if (!$this->customerHasAddresses()) echo $_learnerHtml; /* non-WSQ: "Learner Information", a name + email per learner, after the address (user request 2026-12-20) */ ?>
                 <li class="no-display billing-region">
                     <div class="field">
                         <label for="billing:region_id" class="required"><em>*</em><?php echo $this->__('State/Province') ?></label>
