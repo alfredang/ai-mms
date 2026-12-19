@@ -45,7 +45,9 @@
         <?php endif; */ ?>
         
     </div>
-    <?php if (Mage::app()->getStore()->getCode() === 'singapore'): /* SG-only: WSQ / SkillsFuture / e-invoice funding flows */ ?>
+    <?php /* SG-only, and only when the cart holds a WSQ (TGS-) course (user request 2026-12-19) */
+    $_cartProfile = Mage::helper('mmd_fundedpayment')->cartProfile($this->getQuote()); ?>
+    <?php if (Mage::app()->getStore()->getCode() === 'singapore' && !empty($_cartProfile['funded'])): ?>
     <div class="cart-info-callout" role="note" aria-label="<?php echo $this->__('Payment information') ?>">
         <div class="cart-info-callout__icon" aria-hidden="true">
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>

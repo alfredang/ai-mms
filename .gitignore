@@ -184,3 +184,6 @@ compose.coolify.local-test.yml
 /media/flyer-n8n-preview.html
 __pycache__/
 /0
+
+# Reference PDFs (regulator briefings, emails): never pushed to the public repo
+/docs/**/*.pdf
