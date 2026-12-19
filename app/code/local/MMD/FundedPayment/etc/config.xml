@@ -3,7 +3,8 @@
   MMD_FundedPayment - SG storefront checkout payment rules (user rule 2026-12-19;
   see Helper/Data.php):
     funded (TGS-) + self-sponsored     -> cheque, citrep, bankpayment, cash, hitpay
-    funded (TGS-) + company-sponsored  -> + purchaseorder, invoicing, and the Enhanced SFEC checkbox
+    funded (TGS-) + company-sponsored  -> + purchaseorder, invoicing, and the Enhanced SFEC checkbox;
+                                          cheque is titled payment/cheque/title_company ("WSQ/CASL Funding")
     non-WSQ (C-) only                  -> purchaseorder, invoicing, bankpayment, cash, hitpay
   The sfec radio is replaced by the checkbox (payment additional_information
   "enhanced_sfec"), shown on payment info blocks. MY/GH are not affected.
@@ -19,6 +20,11 @@
             <mmd_fundedpayment>
                 <class>MMD_FundedPayment_Model</class>
             </mmd_fundedpayment>
+            <cheque>
+                <rewrite>
+                    <cheque>MMD_FundedPayment_Model_Cheque</cheque>
+                </rewrite>
+            </cheque>
         </models>
         <helpers>
             <mmd_fundedpayment>
@@ -36,6 +42,14 @@
             </core_block_abstract_to_html_after>
         </events>
     </global>
+    <default>
+        <payment>
+            <cheque>
+                <!-- Company-sponsored funded SG cart: no SFC (individuals only). -->
+                <title_company>WSQ/CASL Funding (Only for SWDA funded courses)</title_company>
+            </cheque>
+        </payment>
+    </default>
     <frontend>
         <layout>
             <updates>

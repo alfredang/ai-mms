@@ -13,6 +13,8 @@
  * item says Self and none says Employer / Company / Organisation. A funded cart
  * with no sponsorship chosen gets the company list (every funded option open).
  * A mixed cart (TGS- + C-) follows the funded rules. MY / GH are not touched.
+ * For a company-sponsored funded cart the cheque method is titled
+ * "WSQ/CASL Funding" (no SFC): see companyFundingTitle().
  */
 class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
 {
@@ -83,15 +85,41 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
         return $profile['funded'] && $profile['sponsor'] === 'company';
     }
 
+    /**
+     * Title of the WSQ/CASL/SFC funding method (cheque) for a quote or order:
+     * a company-sponsored funded SG registration cannot use SkillsFuture Credit
+     * (individuals only), so it reads payment/cheque/title_company
+     * ("WSQ/CASL Funding (Only for SWDA funded courses)", user rule 2026-12-19).
+     * Returns null when the default title applies.
+     */
+    public function companyFundingTitle($holder)
+    {
+        if (!$holder || !$this->isSgQuote($holder)) {
+            return null;
+        }
+        $profile = $this->cartProfile($holder);
+        if (!$profile['funded'] || $profile['sponsor'] !== 'company') {
+            return null;
+        }
+        $title = trim((string) Mage::getStoreConfig('payment/cheque/title_company', $holder->getStoreId()));
+        return $title !== '' ? $title : null;
+    }
+
     /** Did the learner tick Enhanced SFEC? Works on a quote or order payment. */
     public function hasSfecClaim($payment)
     {
         return $payment && (bool) $payment->getAdditionalInformation(self::SFEC_KEY);
     }
 
-    /** The quote item's "Sponsorship" custom-option value, or ''. */
+    /**
+     * The "Sponsorship" custom-option value of a quote or order item, or ''.
+     * cartProfile() therefore also works on an order (admin views, emails).
+     */
     public function itemSponsorship($item)
     {
+        if ($item instanceof Mage_Sales_Model_Order_Item) {
+            return Mage::helper('proforma')->getItemSponsorship($item);
+        }
         try {
             $options = Mage::helper('catalog/product_configuration')->getCustomOptions($item);
         } catch (Exception $e) {
