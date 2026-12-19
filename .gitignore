@@ -173,3 +173,14 @@ compose.coolify.local-test.yml
 /assessment\ /
 # Live database credentials — local only, never commit
 /live mms_database.txt
+
+# Local work output and runtime-generated debug files. The repo root is web-served and
+# output/ is not docker-ignored, so its PHP scripts and DB snapshots must never be pushed.
+/output/
+/media/migrations-reports/
+/media/health.json
+/media/flat-url-debug.json
+/media/n8n-sg.html
+/media/flyer-n8n-preview.html
+__pycache__/
+/0

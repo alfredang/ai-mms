@@ -23,6 +23,13 @@ First real launch: **Monday 21 Dec 2026, 08:00 SGT**, small and SG only.
   c34bd1d6-2df4-4c4b-b142-3a20b8ba5d7d (3,177) and "GH subscribers" b7f311f4-f0ac-4397-ac83-fc4c42a5e3c3 (19),
   each = site tag AND NOT ML-unsubscribed AND subscribed. Senders "Tertiary Courses Malaysia" / "Tertiary
   Courses Ghana" <newsletter@tertiaryinfotech.com>. MY and GH set `cleanup_junk = 0` (one clean-up per profile, on SG).
+- 19 Dec: **SG switched to Reach** (`primary`). The user chose to send Monday to ALL "SG subscribers"
+  (cce9f401, 28,593) instead of wave 1, accepting the deliverability risk. Plan limit 50,000 recipients/month.
+  The "SG wave 1" and "reach-test" segments were then deleted at the user's request (the wave-1/2/3 TAGS remain on the contacts).
+  Newsletter #103 (Mon 21 Dec 08:00) moved off MailerLite (campaign cancelled and deleted) to reach:7,
+  campaign 0451bf71. Segment "SG subscribers" cce9f401-8ed8-46b9-a2b7-3c73810ece8c = 28,593: MailerLite
+  actives in waves 1-3 (3,021 + 6,997 + 8,224 = 18,242) plus about 10,350 past-order and LMS contacts
+  that were never MailerLite subscribers. Thursday needs a wave-2 segment (5 conditions max per segment).
 - 18 Dec night: MY and GH n8n "AI Email Classifier v6" (24 steps each) now post enquirers to their own site's
   /courses/api_subscriber (tags MY/GH + src-enquiry) instead of the MY/GH MailerLite groups. Backup of MY in
   var/n8n-backup/.
@@ -97,6 +104,7 @@ unsubscribed, bounced or junk in MailerLite.
 | Tue 22 | MY + GH Reach profiles: sender, DNS on Cloudflare, small test to internal addresses | Me + you (DNS access) | dkim/spf/dmarc pass |
 | Thu 24 08:00 | SG waves 1+2 (about 10,000) | Auto | same checks |
 | Mon 28 08:00 | **SG all + MY + GH on Reach** | Auto | same checks |
+| **Mon 21 (moved up, user 19 Dec)** | After the 08:00 SG blast passes (bounces <= 2%, no spam complaints): final MailerLite opt-out delta into Reach; full MailerLite export (all statuses + campaign stats); save historic MailerLite campaign stats for the dashboard; clear the MailerLite API key on SG/MY/GH; turn off the LMS job `sync_learners_to_mailerlite`; delete the inactive MailerLite n8n workflows (SG + MY). Then you click "Cancel subscription" | Me, then you | dashboard + lead forms still work |
 | Mon 28 | Final MailerLite delta: anyone who unsubscribed since the import is marked unsubscribed in Reach | Me | counts match |
 | Tue 29-Wed 30 | **You cancel MailerLite** ("Cancel subscription", never "Pause"); it keeps working until 1 Jan | You | no charge on 1 Jan |
 | Thu 31 08:00 | Normal blasts, Reach only | Auto | |
