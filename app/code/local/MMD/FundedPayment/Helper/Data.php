@@ -6,7 +6,8 @@
  *   funded (TGS-) courses only, all self-sponsored    -> WSQ/CASL/SFC, IBF-STS, Bank Transfer, PayNow, HitPay
  *   funded (TGS-) courses only, all company-sponsored -> the above + e-Invoice + Company Invoicing,
  *                                                        plus the "Enhanced SFEC" checkbox
- *   non-WSQ (C-) courses only                         -> e-Invoice, Company Invoicing, Bank Transfer, PayNow, HitPay
+ *   non-WSQ (C-) courses only, all self-sponsored     -> Bank Transfer, PayNow, HitPay (user rule 2026-12-20)
+ *   non-WSQ (C-) courses only, any other sponsorship  -> e-Invoice, Company Invoicing, Bank Transfer, PayNow, HitPay
  *   mixed or any other cart (self + company items,    -> every option (METHODS_ALL) plus the checkbox
  *   TGS- + C- items, no sponsorship chosen)
  *
@@ -39,6 +40,7 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
     const METHODS_FUNDED_SELF    = ['cheque', 'citrep', 'bankpayment', 'cash', 'hitpay'];
     const METHODS_FUNDED_COMPANY = ['cheque', 'citrep', 'purchaseorder', 'invoicing', 'bankpayment', 'cash', 'hitpay'];
     const METHODS_NON_WSQ        = ['purchaseorder', 'invoicing', 'bankpayment', 'cash', 'hitpay'];
+    const METHODS_NON_WSQ_SELF   = ['bankpayment', 'cash', 'hitpay'];
     /** Mixed or any other cart: every SG payment option. */
     const METHODS_ALL            = ['cheque', 'citrep', 'purchaseorder', 'invoicing', 'bankpayment', 'cash', 'hitpay'];
 
@@ -89,7 +91,7 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
         }
         $profile = $this->cartProfile($quote);
         if (!$profile['funded']) {
-            return self::METHODS_NON_WSQ;
+            return $profile['sponsor'] === 'self' ? self::METHODS_NON_WSQ_SELF : self::METHODS_NON_WSQ;
         }
         if (!$profile['nonFunded'] && $profile['sponsor'] === 'self') {
             return self::METHODS_FUNDED_SELF;
