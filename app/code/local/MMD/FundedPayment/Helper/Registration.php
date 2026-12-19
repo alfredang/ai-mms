@@ -31,12 +31,9 @@
  * "Learners" line), and class formation enrols each of them
  * (MMD_RoleManager_Model_CourseRunEnrolmentService); the certificate carries the roster name.
  *
- * Funded (TGS-) courses ask for learner rows only when more than one pax is registered (user
- * request 2026-12-19): the rows go on the order item the same way and are sent to the LMS with
- * the order (receipt `learners`, MMD_Courses_Model_TmsRegistrationFeed), which enrols them; the
- * SWDA form collects each learner's details and the LMS certificate carries the NRIC name. One
- * pax of a funded course has no row. The course page no longer shows the "Name(s) on
- * Certificate" box, nor the message boxes of non-WSQ courses (isCheckoutOption()).
+ * Funded (TGS-) courses never have learner rows: the SWDA form collects the learner's details
+ * and the LMS issues the certificate in the NRIC name. The course page no longer shows the
+ * "Name(s) on Certificate" box, nor the message boxes of non-WSQ courses (isCheckoutOption()).
  */
 class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
 {
@@ -121,31 +118,22 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
         }
     }
 
-    /** A funded course code (TGS-): the courses the LMS enrols. */
-    public function isFundedSku($sku)
-    {
-        return stripos(trim((string) $sku), 'TGS-') === 0;
-    }
-
     /**
-     * The courses of the cart that can have learner rows (one per pax): every non-WSQ course, and
-     * a funded course registered for more than one pax.
+     * The non-WSQ courses of the cart, which can have learner rows (one per pax).
      *
-     * @return array[] each {id: quote item id, name, qty: rows to ask for, funded, learners: saved rows}
+     * @return array[] each {id: quote item id, name, qty: rows to ask for, learners: saved rows}
      */
     public function learnerItems($quote)
     {
         $out = [];
         foreach ($quote->getAllVisibleItems() as $item) {
-            $funded = $this->isFundedSku($item->getSku());
-            if (!$this->isNonWsqSku($item->getSku()) && !($funded && (int) $item->getQty() > 1)) {
+            if (!$this->isNonWsqSku($item->getSku())) {
                 continue;
             }
             $out[] = [
                 'id'       => (int) $item->getId(),
                 'name'     => (string) $item->getName(),
                 'qty'      => max(1, min(self::MAX_LEARNERS, (int) $item->getQty())),
-                'funded'   => $funded,
                 'learners' => $this->quoteItemLearners($item),
             ];
         }
@@ -205,12 +193,11 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
         return ['data' => $data, 'errors' => array_values(array_unique($errors))];
     }
 
-    /** Keep the checked learner rows on their cart items; an item asked no rows loses any left from an earlier visit. */
+    /** Keep the checked learner rows on their cart items. */
     public function storeLearners($quote, array $data)
     {
         foreach ($quote->getAllVisibleItems() as $item) {
             if (!isset($data[$item->getId()])) {
-                $this->_dropLearners($item);
                 continue;
             }
             $json = json_encode($data[$item->getId()]);
@@ -229,17 +216,12 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
     public function clearLearners($quote)
     {
         foreach ($quote->getAllVisibleItems() as $item) {
-            $this->_dropLearners($item);
-        }
-    }
-
-    protected function _dropLearners($item)
-    {
-        $option = $item->getOptionByCode(self::LEARNERS_OPTION);
-        if ($option) {
-            $item->removeOption(self::LEARNERS_OPTION);
-            if ($option->getId()) {
-                $option->delete();
+            $option = $item->getOptionByCode(self::LEARNERS_OPTION);
+            if ($option) {
+                $item->removeOption(self::LEARNERS_OPTION);
+                if ($option->getId()) {
+                    $option->delete();
+                }
             }
         }
     }
@@ -282,7 +264,7 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
         $company = false;
         $self = false;
         foreach ($quote->getAllVisibleItems() as $item) {
-            if (!$this->isFundedSku($item->getSku())) {
+            if (stripos((string) $item->getSku(), 'TGS-') !== 0) {
                 return self::MODE_NON_WSQ; // a cart with any non-WSQ course is a non-WSQ cart (user rule 2026-12-19)
             }
             $funded = true;

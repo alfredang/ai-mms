@@ -504,9 +504,6 @@ class MMD_Courses_Model_TmsRegistrationFeed
             // nationality and education. In every receipt, pushed or pulled, so a later feed copy
             // never replaces the LMS's stored payload with one that lacks them.
             'company'=>$company,'learner'=>$learner,
-            // The learners named at SG checkout step 2 for a funded course with more than one pax
-            // (user request 2026-12-19): [{name, email}, ...], one per pax; null when none were asked.
-            'learners'=>$this->itemLearners($row['product_options']),
             'nativeClass'=>$nativeClass,'issues'=>array_values(array_unique($issues)));
     }
 
@@ -619,22 +616,6 @@ class MMD_Courses_Model_TmsRegistrationFeed
         }
         return null;
     }
-    /** The order item's checkout learner rows (product_options mmd_learners), or null. */
-    private function itemLearners($raw)
-    {
-        $raw=(string)$raw;
-        $options=$raw!==''?@unserialize($raw,array('allowed_classes'=>false)):array();
-        if (!is_array($options)) $options=json_decode($raw,true);
-        $out=array();
-        foreach (is_array($options['mmd_learners']??null)?$options['mmd_learners']:array() as $l) {
-            if (!is_array($l) || !is_string($l['name']??null) || !is_string($l['email']??null)) continue;
-            $email=strtolower(trim($l['email']));
-            if (!filter_var($email,FILTER_VALIDATE_EMAIL)) continue;
-            $out[]=array('name'=>mb_substr(trim($l['name']),0,200),'email'=>mb_substr($email,0,200));
-        }
-        return $out?:null;
-    }
-
     private function bookingOptionLabels($raw, array &$issues)
     {
         $raw=(string)$raw;
