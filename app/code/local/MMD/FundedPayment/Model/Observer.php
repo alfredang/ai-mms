@@ -27,9 +27,11 @@ class MMD_FundedPayment_Model_Observer
     }
 
     /**
-     * sales_quote_payment_import_data_before (frontend): keep the Enhanced SFEC
-     * checkbox on the payment (additional_information, copied to the order
-     * payment). Only a company-sponsored funded SG cart can claim it.
+     * sales_quote_payment_import_data_before (frontend): keep the funding choices on the
+     * payment (additional_information, copied to the order payment).
+     *  - Company-sponsored funded SG cart (splitsFunding): the Funding Options choice is required
+     *    (WSQ/CASL or IBF-STS); the Enhanced SFEC payment option (sfec) is the SFEC claim.
+     *  - Other SG carts with a funded course: the Enhanced SFEC checkbox.
      */
     public function importSfecClaim(Varien_Event_Observer $observer)
     {
@@ -43,7 +45,25 @@ class MMD_FundedPayment_Model_Observer
         if (!$helper->isSgQuote($quote)) {
             return;
         }
-        if ($input->getData(MMD_FundedPayment_Helper_Data::SFEC_KEY) && $helper->canClaimSfec($quote)) {
+        if ($helper->splitsFunding($quote)) {
+            // Place Order posts the step again; a choice already saved stands if the post lacks it.
+            $funding = (string) $input->getData(MMD_FundedPayment_Helper_Data::FUNDING_KEY);
+            if ($funding === '') {
+                $funding = $helper->fundingOption($payment);
+            }
+            if (!isset(MMD_FundedPayment_Helper_Data::FUNDING_OPTIONS[$funding])) {
+                Mage::throwException($helper->__('Please choose a funding option.'));
+            }
+            $payment->setAdditionalInformation(MMD_FundedPayment_Helper_Data::FUNDING_KEY, $funding);
+            if ((string) $input->getMethod() === 'sfec') {
+                $payment->setAdditionalInformation(MMD_FundedPayment_Helper_Data::SFEC_KEY, 1);
+            } else {
+                $payment->unsAdditionalInformation(MMD_FundedPayment_Helper_Data::SFEC_KEY);
+            }
+            return;
+        }
+        $payment->unsAdditionalInformation(MMD_FundedPayment_Helper_Data::FUNDING_KEY);
+        if ($input->getData(MMD_FundedPayment_Helper_Data::SFEC_KEY) && $helper->showsSfecCheckbox($quote)) {
             $payment->setAdditionalInformation(MMD_FundedPayment_Helper_Data::SFEC_KEY, 1);
         } else {
             $payment->unsAdditionalInformation(MMD_FundedPayment_Helper_Data::SFEC_KEY);
@@ -196,13 +216,24 @@ class MMD_FundedPayment_Model_Observer
     }
 
     /**
-     * core_block_abstract_to_html_after: add "Enhanced SFEC: Yes" under the
-     * payment method wherever a payment info block is shown (admin order,
-     * invoice, order email), whatever the payment method.
+     * core_block_abstract_to_html_after:
+     *  - SG checkout step 3 of a company-sponsored funded cart: the Funding Options section above
+     *    the payment options, which become "Payment Options for the Net Fee Payment".
+     *  - Wherever a payment info block is shown (admin order, invoice, order email): the funding
+     *    option and "Enhanced SFEC: Yes" under the payment method (the second only when the
+     *    method is not Enhanced SFEC itself).
      */
     public function appendSfecToPaymentInfo(Varien_Event_Observer $observer)
     {
         $block = $observer->getEvent()->getBlock();
+        if ($block instanceof Mage_Checkout_Block_Onepage_Payment_Methods) {
+            // Only the radios (methods.phtml, loaded into the step by AJAX); the page itself renders the
+            // same block class as the empty <dl> they go into (payment/info.phtml).
+            if (substr((string) $block->getTemplate(), -strlen('payment/methods.phtml')) === 'payment/methods.phtml') {
+                $this->_prependFundingOptions($block, $observer->getEvent()->getTransport());
+            }
+            return;
+        }
         if (!$block instanceof Mage_Payment_Block_Info) {
             return;
         }
@@ -211,12 +242,37 @@ class MMD_FundedPayment_Model_Observer
         } catch (Exception $e) {
             return;
         }
-        if (!Mage::helper('mmd_fundedpayment')->hasSfecClaim($info)) {
+        $helper = Mage::helper('mmd_fundedpayment');
+        $html = '';
+        $funding = $helper->fundingOption($info);
+        if ($funding !== '') {
+            $html .= '<div class="mmd-funding-option"><strong>' . $block->__('Funding') . ':</strong> '
+                . $block->escapeHtml($block->__(MMD_FundedPayment_Helper_Data::FUNDING_LABELS[$funding])) . '</div>';
+        }
+        if ($helper->hasSfecClaim($info) && (string) $info->getMethod() !== 'sfec') {
+            $html .= '<div class="mmd-enhanced-sfec"><strong>' . $block->__('Enhanced SFEC') . ':</strong> '
+                . $block->__('Yes') . '</div>';
+        }
+        if ($html !== '') {
+            $transport = $observer->getEvent()->getTransport();
+            $transport->setHtml($transport->getHtml() . $html);
+        }
+    }
+
+    /** The Funding Options section (mmd/fundedpayment/funding-options.phtml) before the payment radios. */
+    protected function _prependFundingOptions(Mage_Core_Block_Abstract $block, Varien_Object $transport)
+    {
+        $quote = Mage::getSingleton('checkout/session')->getQuote();
+        if (!Mage::helper('mmd_fundedpayment')->splitsFunding($quote)) {
             return;
         }
-        $transport = $observer->getEvent()->getTransport();
-        $transport->setHtml($transport->getHtml()
-            . '<div class="mmd-enhanced-sfec"><strong>' . $block->__('Enhanced SFEC') . ':</strong> '
-            . $block->__('Yes') . '</div>');
+        // Read it first: Magento passes every block the same transport object, so rendering the
+        // template below overwrites it.
+        $methodsHtml = $transport->getHtml();
+        $html = $block->getLayout()->createBlock('core/template')
+            ->setTemplate('mmd/fundedpayment/funding-options.phtml')
+            ->setQuote($quote)
+            ->toHtml();
+        $transport->setHtml($html . $methodsHtml);
     }
 }

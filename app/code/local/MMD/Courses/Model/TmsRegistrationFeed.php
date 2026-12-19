@@ -498,7 +498,12 @@ class MMD_Courses_Model_TmsRegistrationFeed
                 // "Funding Eligibility" option and the order's payment option code (cheque = WSQ/CASL/SFC
                 // Funding, citrep = IBF-STS, purchaseorder, invoicing, bankpayment, cash = PayNow, hitpay).
                 'fundingEligibility'=>$this->optionLabel($labels,'Funding Eligibility'),
-                'paymentMethod'=>$this->paymentMethod($read,$resource,(int)$row['order_id'])),
+                'paymentMethod'=>$this->paymentMethod($read,$resource,(int)$row['order_id']),
+                // Company-sponsored funded cart (user request 2026-12-19): the funding chosen apart from the net
+                // fee payment, as the funding payment code it stands for (cheque = WSQ/CASL, citrep = IBF-STS);
+                // null for any other cart, whose paymentMethod is the funding itself. paymentMethod is then the
+                // net fee payment (sfec = Enhanced SFEC, with enhancedSfec true).
+                'fundingOption'=>$this->fundingOption($read,$resource,(int)$row['order_id'])),
             // TPG enrolment details from SG checkout step 2 (user request 2026-12-19): the sponsoring
             // company (with UEN and contact) and a self-sponsored learner's NRIC/FIN, date of birth,
             // nationality and education. In every receipt, pushed or pulled, so a later feed copy
@@ -592,6 +597,16 @@ class MMD_Courses_Model_TmsRegistrationFeed
             ->where('parent_id = ?',$orderId)->limit(1));
         $info=$raw!==''?@unserialize($raw,array('allowed_classes'=>false)):array();
         return is_array($info) && !empty($info[MMD_FundedPayment_Helper_Data::SFEC_KEY]);
+    }
+
+    /** The order's Funding Options choice as a funding payment code ('cheque' / 'citrep'), or null. */
+    private function fundingOption($read,$resource,$orderId)
+    {
+        $raw=(string)$read->fetchOne($read->select()->from($resource->getTableName('sales_flat_order_payment'),array('additional_information'))
+            ->where('parent_id = ?',$orderId)->limit(1));
+        $info=$raw!==''?@unserialize($raw,array('allowed_classes'=>false)):array();
+        $key=is_array($info) && isset($info[MMD_FundedPayment_Helper_Data::FUNDING_KEY])?(string)$info[MMD_FundedPayment_Helper_Data::FUNDING_KEY]:'';
+        return MMD_FundedPayment_Helper_Data::FUNDING_OPTIONS[$key]??null;
     }
 
     /** The order's payment option code, or null. */

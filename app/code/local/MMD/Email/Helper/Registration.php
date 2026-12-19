@@ -223,10 +223,16 @@ class MMD_Email_Helper_Registration extends Mage_Core_Helper_Abstract
             try {
                 $html .= $row('Payment', $e($order->getPayment()->getMethodInstance()->getTitle()));
             } catch (Exception $ex) {}
-            // Enhanced SFEC, wherever checkout offered the box (SG funded company or mixed carts; user rule 2026-12-19).
+            // Company-sponsored funded SG cart: the Funding Options choice; Enhanced SFEC is then a payment
+            // option, so the Payment row already says it (user request 2026-12-19).
             $fp = Mage::helper('mmd_fundedpayment');
+            $funding = $fp->fundingOption($order->getPayment());
+            if ($funding !== '') {
+                $html .= $row('Funding', $e(MMD_FundedPayment_Helper_Data::FUNDING_LABELS[$funding]));
+            }
+            // Enhanced SFEC, wherever checkout offered the box (SG mixed carts with a funded course; user rule 2026-12-19).
             $sfec = $fp->hasSfecClaim($order->getPayment());
-            if ($sfec || $fp->canClaimSfec($order)) {
+            if ($funding === '' && ($sfec || $fp->canClaimSfec($order))) {
                 $html .= $row('Enhanced SFEC', $sfec ? 'Yes, the company will claim the SkillsFuture Enterprise Credit (SFEC)' : 'No');
             }
         }

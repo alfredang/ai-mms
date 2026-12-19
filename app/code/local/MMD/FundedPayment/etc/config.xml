@@ -3,11 +3,13 @@
   MMD_FundedPayment - SG storefront checkout payment rules (user rule 2026-12-19;
   see Helper/Data.php):
     funded (TGS-) + self-sponsored     -> cheque, citrep, bankpayment, cash, hitpay
-    funded (TGS-) + company-sponsored  -> + purchaseorder, invoicing, and the Enhanced SFEC checkbox;
-                                          cheque is titled payment/cheque/title_company ("WSQ/CASL Funding")
+    funded (TGS-) + company-sponsored  -> Funding Options (WSQ/CASL or IBF-STS, additional_information
+                                          "funding_option") + Payment Options for the Net Fee Payment:
+                                          sfec (Enhanced SFEC), purchaseorder, invoicing, bankpayment, cash, hitpay
     non-WSQ (C-) only                  -> purchaseorder, invoicing, bankpayment, cash, hitpay
-  The sfec radio is replaced by the checkbox (payment additional_information
-  "enhanced_sfec"), shown on payment info blocks. MY/GH are not affected.
+    mixed / other                      -> every option plus the Enhanced SFEC checkbox
+  An Enhanced SFEC claim (checkbox, or the sfec option) is payment additional_information
+  "enhanced_sfec"; it and the funding option show on payment info blocks. MY/GH are not affected.
   Step 2 asks for the TPG enrolment details by cart (Helper/Registration.php, user request
   2026-12-19): learner NRIC/FIN, date of birth, nationality and education for a self-sponsored
   funded cart; company name and UEN for a company-sponsored one. Kept on the quote, copied to

@@ -4,8 +4,12 @@
  * payment options the Funding/Payment step offers:
  *
  *   funded (TGS-) courses only, all self-sponsored    -> WSQ/CASL/SFC, IBF-STS, Bank Transfer, PayNow, HitPay
- *   funded (TGS-) courses only, all company-sponsored -> the above + e-Invoice + Company Invoicing,
- *                                                        plus the "Enhanced SFEC" checkbox
+ *   funded (TGS-) courses only, all company-sponsored -> two sections (user request 2026-12-19):
+ *                                                        Funding Options: WSQ/CASL or IBF-STS Funding, picked
+ *                                                        from the courses (fundingOption, splitsFunding());
+ *                                                        Payment Options for the Net Fee Payment: Enhanced SFEC
+ *                                                        (the sfec method), e-Invoice, Company Invoicing, Bank
+ *                                                        Transfer, PayNow, HitPay
  *   non-WSQ (C-) courses only, all self-sponsored     -> Bank Transfer, PayNow, HitPay (user rule 2026-12-20)
  *   non-WSQ (C-) courses only, any other sponsorship  -> e-Invoice, Company Invoicing, Bank Transfer, PayNow, HitPay
  *   mixed or any other cart (self + company items,    -> every option (METHODS_ALL) plus the checkbox
@@ -23,8 +27,20 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
     /** SG store code (store codes are full names). */
     const SG_STORE_CODE = 'singapore';
 
-    /** Payment additional_information key for the Enhanced SFEC checkbox. */
+    /**
+     * Payment additional_information key for the Enhanced SFEC claim: the checkbox of a mixed
+     * cart, or the Enhanced SFEC payment option (sfec) of a company-sponsored funded cart.
+     */
     const SFEC_KEY = 'enhanced_sfec';
+
+    /**
+     * Company-sponsored funded cart (splitsFunding()): the Funding Options choice, kept in payment
+     * additional_information. Each option names the funding payment code it stands for (the code a
+     * self-sponsored cart pays with), sent to the LMS as facts.fundingOption.
+     */
+    const FUNDING_KEY = 'funding_option';
+    const FUNDING_OPTIONS = ['wsq' => 'cheque', 'ibf' => 'citrep'];
+    const FUNDING_LABELS = ['wsq' => 'WSQ/CASL Funding', 'ibf' => 'IBF-STS Funding'];
 
     /**
      * Employer-Sponsored funded course, company type Multinational Corporation / Public
@@ -38,7 +54,8 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
     const COMPANY_TYPE_RENAMED = ['Government Agency' => 'Public Institution'];
 
     const METHODS_FUNDED_SELF    = ['cheque', 'citrep', 'bankpayment', 'cash', 'hitpay'];
-    const METHODS_FUNDED_COMPANY = ['cheque', 'citrep', 'purchaseorder', 'invoicing', 'bankpayment', 'cash', 'hitpay'];
+    /** Payment for the net fee; the funding is chosen apart (FUNDING_OPTIONS). */
+    const METHODS_FUNDED_COMPANY = ['sfec', 'purchaseorder', 'invoicing', 'bankpayment', 'cash', 'hitpay'];
     const METHODS_NON_WSQ        = ['purchaseorder', 'invoicing', 'bankpayment', 'cash', 'hitpay'];
     const METHODS_NON_WSQ_SELF   = ['bankpayment', 'cash', 'hitpay'];
     /** Mixed or any other cart: every SG payment option. */
@@ -103,8 +120,10 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
     }
 
     /**
-     * The Enhanced SFEC checkbox: on SG, for any cart with a funded course
-     * except an all-self-sponsored funded-only cart.
+     * Enhanced SFEC can be claimed: on SG, any cart with a funded course except an
+     * all-self-sponsored funded-only cart. A company-sponsored funded cart claims it with the
+     * Enhanced SFEC payment option (splitsFunding()); any other such cart with the checkbox
+     * (showsSfecCheckbox()).
      */
     public function canClaimSfec($quote)
     {
@@ -113,6 +132,48 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
         }
         $profile = $this->cartProfile($quote);
         return $profile['funded'] && ($profile['nonFunded'] || $profile['sponsor'] !== 'self');
+    }
+
+    /** The Enhanced SFEC checkbox under the payment options (mixed SG carts with a funded course). */
+    public function showsSfecCheckbox($quote)
+    {
+        return $this->canClaimSfec($quote) && !$this->splitsFunding($quote);
+    }
+
+    /**
+     * SG cart (or order) of funded (TGS-) courses only, all company-sponsored: step 3 has two
+     * sections, Funding Options and Payment Options for the Net Fee Payment (user request 2026-12-19).
+     */
+    public function splitsFunding($holder)
+    {
+        if (!$holder || !$this->isSgQuote($holder)) {
+            return false;
+        }
+        $profile = $this->cartProfile($holder);
+        return $profile['funded'] && !$profile['nonFunded'] && $profile['sponsor'] === 'company';
+    }
+
+    /**
+     * The funding option the step starts on: IBF-STS when every course carries the IBF badge,
+     * else WSQ/CASL.
+     */
+    public function defaultFundingOption($quote)
+    {
+        $badges = Mage::helper('mmd_courseimage');
+        foreach ($quote->getAllVisibleItems() as $item) {
+            $product = $item->getProduct();
+            if (!$product || !in_array('IBF', $badges->getProductBadges($product), true)) {
+                return 'wsq';
+            }
+        }
+        return 'ibf';
+    }
+
+    /** The Funding Options choice on a quote or order payment ('wsq' / 'ibf'), or ''. */
+    public function fundingOption($payment)
+    {
+        $key = $payment ? (string) $payment->getAdditionalInformation(self::FUNDING_KEY) : '';
+        return isset(self::FUNDING_OPTIONS[$key]) ? $key : '';
     }
 
     /**

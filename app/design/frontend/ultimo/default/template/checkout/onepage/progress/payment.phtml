@@ -9,10 +9,14 @@
     $method = $this->getQuote()->getPayment()->getMethodInstance();
     $title  = $method ? $method->getTitle() : '';
 ?>
+    <?php $_fp = Mage::helper('mmd_fundedpayment'); $_funding = $_fp->fundingOption($this->getQuote()->getPayment()); ?>
+    <?php if ($_funding !== ''): ?>
+        <p><?php echo $this->escapeHtml($this->__(MMD_FundedPayment_Helper_Data::FUNDING_LABELS[$_funding])) ?></p>
+    <?php endif; ?>
     <?php if ($title !== ''): ?>
         <p><?php echo $this->escapeHtml($title) ?></p>
     <?php endif; ?>
-    <?php if (Mage::helper('mmd_fundedpayment')->hasSfecClaim($this->getQuote()->getPayment())): ?>
+    <?php if ($_fp->hasSfecClaim($this->getQuote()->getPayment()) && $this->getQuote()->getPayment()->getMethod() !== 'sfec'): ?>
         <p><?php echo $this->__('+ Enhanced SFEC') ?></p>
     <?php endif; ?>
     <p><a href="#payment" onclick="checkout.changeSection('opc-payment'); return false;"><?php echo $this->__('Change') ?></a></p>
