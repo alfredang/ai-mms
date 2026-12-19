@@ -1,20 +1,19 @@
 <?php
 /**
- * SG checkout payment rules (user rule 2026-12-19). The cart decides which
+ * SG checkout payment rules (user rules 2026-12-19). The cart decides which
  * payment options the Funding/Payment step offers:
  *
- *   funded (TGS-) course, self-sponsored     -> WSQ/CASL/SFC, IBF-STS, Bank Transfer, PayNow, HitPay
- *   funded (TGS-) course, company-sponsored  -> the above + e-Invoice + Company Invoicing,
- *                                               plus the "Enhanced SFEC" checkbox
- *   non-WSQ (C-) courses only                -> e-Invoice, Company Invoicing, Bank Transfer, PayNow, HitPay
+ *   funded (TGS-) courses only, all self-sponsored    -> WSQ/CASL/SFC, IBF-STS, Bank Transfer, PayNow, HitPay
+ *   funded (TGS-) courses only, all company-sponsored -> the above + e-Invoice + Company Invoicing,
+ *                                                        plus the "Enhanced SFEC" checkbox
+ *   non-WSQ (C-) courses only                         -> e-Invoice, Company Invoicing, Bank Transfer, PayNow, HitPay
+ *   mixed or any other cart (self + company items,    -> every option (METHODS_ALL) plus the checkbox
+ *   TGS- + C- items, no sponsorship chosen)
  *
- * Sponsorship is the course's "Sponsorship" custom option, read with the same
- * rule as MMD_Proforma_Helper_Data::isOrderSelfSponsored: self-sponsored when an
- * item says Self and none says Employer / Company / Organisation. A funded cart
- * with no sponsorship chosen gets the company list (every funded option open).
- * A mixed cart (TGS- + C-) follows the funded rules. MY / GH are not touched.
- * For a company-sponsored funded cart the cheque method is titled
- * "WSQ/CASL Funding" (no SFC): see companyFundingTitle().
+ * Sponsorship is each item's "Sponsorship" custom option: Employer / Company /
+ * Organisation = company, Self = self, anything else (none chosen) = other.
+ * MY / GH are not touched. The cheque method is titled "WSQ/CASL Funding"
+ * (no SFC) only when every item is company-sponsored: see companyFundingTitle().
  */
 class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
 {
@@ -27,6 +26,8 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
     const METHODS_FUNDED_SELF    = ['cheque', 'citrep', 'bankpayment', 'cash', 'hitpay'];
     const METHODS_FUNDED_COMPANY = ['cheque', 'citrep', 'purchaseorder', 'invoicing', 'bankpayment', 'cash', 'hitpay'];
     const METHODS_NON_WSQ        = ['purchaseorder', 'invoicing', 'bankpayment', 'cash', 'hitpay'];
+    /** Mixed or any other cart: every SG payment option. */
+    const METHODS_ALL            = ['cheque', 'citrep', 'purchaseorder', 'invoicing', 'bankpayment', 'cash', 'hitpay'];
 
     /** Methods never filtered: Magento's zero-total method must stay usable. */
     const METHODS_UNFILTERED = ['free'];
@@ -37,26 +38,31 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
     }
 
     /**
-     * @return array{funded: bool, sponsor: string} sponsor = 'self' | 'company' | ''
+     * @return array{funded: bool, nonFunded: bool, sponsor: string}
+     *         sponsor = 'self' | 'company' when every item says so, else 'mixed'
      */
     public function cartProfile($quote)
     {
         $funded = false;
-        $self = false;
-        $company = false;
+        $nonFunded = false;
+        $kinds = [];
         foreach ($quote->getAllVisibleItems() as $item) {
             if (stripos((string) $item->getSku(), 'TGS-') === 0) {
                 $funded = true;
+            } else {
+                $nonFunded = true;
             }
             $sponsorship = $this->itemSponsorship($item);
             if (preg_match('/employer|company|organi[sz]ation/i', $sponsorship)) {
-                $company = true;
+                $kinds['company'] = true;
             } elseif (stripos($sponsorship, 'self') !== false) {
-                $self = true;
+                $kinds['self'] = true;
+            } else {
+                $kinds['other'] = true;
             }
         }
-        $sponsor = $company ? 'company' : ($self ? 'self' : '');
-        return ['funded' => $funded, 'sponsor' => $sponsor];
+        $sponsor = count($kinds) === 1 && !isset($kinds['other']) ? key($kinds) : 'mixed';
+        return ['funded' => $funded, 'nonFunded' => $nonFunded, 'sponsor' => $sponsor];
     }
 
     /**
@@ -72,25 +78,34 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
         if (!$profile['funded']) {
             return self::METHODS_NON_WSQ;
         }
-        return $profile['sponsor'] === 'self' ? self::METHODS_FUNDED_SELF : self::METHODS_FUNDED_COMPANY;
+        if (!$profile['nonFunded'] && $profile['sponsor'] === 'self') {
+            return self::METHODS_FUNDED_SELF;
+        }
+        if (!$profile['nonFunded'] && $profile['sponsor'] === 'company') {
+            return self::METHODS_FUNDED_COMPANY;
+        }
+        return self::METHODS_ALL;
     }
 
-    /** The Enhanced SFEC checkbox is offered for a company-sponsored funded cart on SG. */
+    /**
+     * The Enhanced SFEC checkbox: on SG, for any cart with a funded course
+     * except an all-self-sponsored funded-only cart.
+     */
     public function canClaimSfec($quote)
     {
         if (!$this->isSgQuote($quote)) {
             return false;
         }
         $profile = $this->cartProfile($quote);
-        return $profile['funded'] && $profile['sponsor'] === 'company';
+        return $profile['funded'] && ($profile['nonFunded'] || $profile['sponsor'] !== 'self');
     }
 
     /**
      * Title of the WSQ/CASL/SFC funding method (cheque) for a quote or order:
-     * a company-sponsored funded SG registration cannot use SkillsFuture Credit
-     * (individuals only), so it reads payment/cheque/title_company
+     * when every item is company-sponsored, SkillsFuture Credit (individuals
+     * only) cannot apply, so it reads payment/cheque/title_company
      * ("WSQ/CASL Funding (Only for SWDA funded courses)", user rule 2026-12-19).
-     * Returns null when the default title applies.
+     * A mixed cart keeps the default title. Returns null when the default applies.
      */
     public function companyFundingTitle($holder)
     {
