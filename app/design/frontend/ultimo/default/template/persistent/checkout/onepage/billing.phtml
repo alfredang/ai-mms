@@ -100,12 +100,20 @@ if ($_regFunded):
 endif;
 $_regHtml = ob_get_clean();
 
-/* Non-WSQ (C-) courses, every site (user request 2026-12-19): one row per pax of each course,
-   the learner's name on the certificate and email. Learner 1 defaults to the contact person.
-   Class formation enrols each row; the certificate carries the name given here. */
+/* Every course, every site (user requests 2026-12-19): one row per pax of each course, the
+   learner's name and email, also for a single registration. Learner 1 defaults to the contact
+   person. The certificate follows the learner name: class formation enrols each row of a non-WSQ
+   course, and the rows of a funded course go to the LMS with the order. */
 $_learnerItems = $_reg->learnerItems($_quote);
 $_pax = 0;
 foreach ($_learnerItems as $_li) $_pax += $_li['qty'];
+/* The one name box in place of First Name / Last Name: "Learner Name as per NRIC" (funded,
+   self-sponsored), "Contact Person Name" (company-sponsored, or more than one learner) or
+   "Learner Name". A person registering only themself gives the name once, in the name box: the
+   learner row then keeps it in a hidden field and shows the email only. Behind the address book
+   the name box is not on screen, so the row shows both. */
+$_contactKind = $_reg->contactKind($_quote);
+$_nameInBox = $_contactKind !== MMD_FundedPayment_Helper_Registration::CONTACT_PERSON && $_pax === 1 && !$this->customerHasAddresses();
 $_contact = $this->getAddress()->getFirstname() ? $this->getAddress() : $_quote->getCustomer();
 $_contactName = trim(preg_replace('/\s+\.$/', '', trim($_contact->getFirstname() . ' ' . $_contact->getLastname())));
 $_contactEmail = $this->isCustomerLoggedIn() ? (string) $_quote->getCustomer()->getEmail() : (string) $this->getAddress()->getEmail();
@@ -124,12 +132,16 @@ foreach ($_learnerItems as $_li):
         $_lField = 'mmd_reg[learners][' . $_li['id'] . '][' . $_n . ']';
         $_no = $_li['qty'] > 1 ? ' ' . ($_n + 1) : ''; ?>
                 <li class="fields billing-row">
+                    <?php if ($_nameInBox): ?>
+                    <input type="hidden" id="<?php echo $_lId ?>:name" name="<?php echo $_lField ?>[name]" value="<?php echo $this->escapeHtml($_contactName) ?>" class="mmd-learner-first-name" />
+                    <?php else: ?>
                     <div class="field">
-                        <label for="<?php echo $_lId ?>:name" class="required"><em>*</em><?php echo $this->__('Learner%s Name on Certificate', $_no) ?></label>
+                        <label for="<?php echo $_lId ?>:name" class="required"><em>*</em><?php echo $this->__('Learner%s Name', $_no) ?></label>
                         <div class="input-box">
                             <input type="text" id="<?php echo $_lId ?>:name" name="<?php echo $_lField ?>[name]" value="<?php echo $this->escapeHtml($_lName) ?>" maxlength="200" class="input-text required-entry<?php if ($_n === 0): ?> mmd-learner-first-name<?php endif; ?>" autocomplete="off" />
                         </div>
                     </div>
+                    <?php endif; ?>
                     <div class="field">
                         <label for="<?php echo $_lId ?>:email" class="required"><em>*</em><?php echo $this->__('Learner%s Email', $_no) ?></label>
                         <div class="input-box">
@@ -141,8 +153,8 @@ foreach ($_learnerItems as $_li):
 endforeach;
 if ($_learnerItems): ?>
                 <li class="wide"><p class="mmd-reg-hint"><?php echo $_pax > 1
-                    ? $this->__('The certificate is issued in the name given here. Each learner gets the class details at their own email address.')
-                    : $this->__('The certificate is issued in the name given here. The class details go to the learner email.') ?></p></li>
+                    ? $this->__('The certificate is issued in each learner name given here. Each learner gets the class details at their own email address.')
+                    : $this->__('The certificate is issued in the learner name given here. The class details go to the learner email.') ?></p></li>
 <?php endif;
 $_learnerHtml = ob_get_clean();
 ?>
@@ -166,27 +178,17 @@ $_learnerHtml = ob_get_clean();
             <ul>
                 <?php /* Tertiary layout: Name / Tel + Email / Company / Address / City + Country + Zip.
                          Fax dropped; State kept hidden so RegionUpdater still works (no SG/MY/GH region is required). */ ?>
-                <?php /* One name box in place of First Name / Last Name (user requests 2026-12-19): funded
-                         self-sponsored = "Learner Name (as per NRIC)"; a cart with a non-WSQ course =
-                         "Learner Name", or "Contact Person Name" when more than one learner is registered.
-                         It fills the hidden First Name / Last Name below, split at the first space; a
-                         one-word name gets "." as last name (as CourseRunEnrolmentService). */
-                $_regFundedSelf = $_regMode === MMD_FundedPayment_Helper_Registration::MODE_FUNDED_SELF;
-                $_regOneName = $_regFundedSelf || $_learnerItems;
-                if ($_regOneName):
-                    $_learnerName = $_contactName;
-                ?>
+                <?php /* One name box in place of First Name / Last Name, every cart (user requests
+                         2026-12-19; the label is $_contactKind above). It fills the hidden First Name /
+                         Last Name below, split at the first space; a one-word name gets "." as last name
+                         (as CourseRunEnrolmentService). */ ?>
                 <li class="wide">
-                    <label for="mmd_reg:learner_name" class="required"><em>*</em><?php echo $_regFundedSelf ? $this->__('Learner Name (as per NRIC)') : ($_pax > 1 ? $this->__('Contact Person Name') : $this->__('Learner Name')) ?></label>
+                    <label for="mmd_reg:learner_name" class="required"><em>*</em><?php echo $this->escapeHtml($_reg->contactLabel($_contactKind)) ?></label>
                     <div class="input-box">
-                        <input type="text" id="mmd_reg:learner_name" value="<?php echo $this->escapeHtml($_learnerName) ?>" maxlength="200" class="input-text required-entry" autocomplete="name" />
+                        <input type="text" id="mmd_reg:learner_name" value="<?php echo $this->escapeHtml($_contactName) ?>" maxlength="200" class="input-text required-entry" autocomplete="name" />
                     </div>
                 </li>
-                <?php endif; ?>
-                <li class="fields billing-row"<?php if ($_regOneName): ?> style="display:none;"<?php endif; ?>><?php echo $this->getLayout()->createBlock('customer/widget_name')->setObject($this->getAddress()->getFirstname() ? $this->getAddress() : $this->getQuote()->getCustomer())->setForceUseCustomerRequiredAttributes(!$this->isCustomerLoggedIn())->setFieldIdFormat('billing:%s')->setFieldNameFormat('billing[%s]')->toHtml() ?></li>
-                <?php if ($_regLearner && !$_regOneName): ?>
-                <li class="wide"><p class="mmd-reg-hint"><?php echo $this->__('Enter your name exactly as shown on your NRIC/FIN.') ?></p></li>
-                <?php endif; ?>
+                <li class="fields billing-row" style="display:none;"><?php echo $this->getLayout()->createBlock('customer/widget_name')->setObject($this->getAddress()->getFirstname() ? $this->getAddress() : $this->getQuote()->getCustomer())->setForceUseCustomerRequiredAttributes(!$this->isCustomerLoggedIn())->setFieldIdFormat('billing:%s')->setFieldNameFormat('billing[%s]')->toHtml() ?></li>
                 <li class="fields billing-row">
                     <div class="field">
                         <label for="billing:telephone" class="required"><em>*</em><?php echo $this->__('Telephone') ?></label>
@@ -203,7 +205,7 @@ $_learnerHtml = ob_get_clean();
                     </div>
         <?php endif; ?>
                 </li>
-                <?php if (!$this->customerHasAddresses()) echo $_learnerHtml; /* non-WSQ: a certificate name + email per learner */ ?>
+                <?php if (!$this->customerHasAddresses()) echo $_learnerHtml; /* a name + email per learner */ ?>
                 <?php if ($_regFunded): ?>
                 <?php if (!$this->customerHasAddresses()) echo $_regHtml; /* funded SG: company name + UEN and/or the learner's TPG details replace the optional Company */ ?>
                 <?php else: ?>
@@ -399,7 +401,6 @@ $_learnerHtml = ob_get_clean();
         if (nat) nat.observe('change', function () { if ($F('mmd_reg:nric')) Validation.validate($('mmd_reg:nric')); });
     })();
 <?php endif; ?>
-<?php if ($_regOneName): ?>
     /* The one name box fills the hidden First Name / Last Name. */
     (function () {
         var learnerName = $('mmd_reg:learner_name');
@@ -412,21 +413,22 @@ $_learnerHtml = ob_get_clean();
         ['keyup', 'change', 'blur'].each(function (e) { learnerName.observe(e, splitName); });
         splitName();
     })();
-<?php endif; ?>
 <?php if ($_learnerItems): ?>
-    /* Non-WSQ learner rows: learner 1 follows the contact person until it is edited; the
-       learners of one course each need their own email (the class roster is keyed on it). */
+    /* Learner rows: learner 1 follows the contact person until it is edited (always, when its
+       name is the hidden copy of the name box); the learners of one course each need their own
+       email (the class roster is keyed on it). */
     (function () {
         function follow(srcId, selector) {
             var src = $(srcId);
             if (!src) return;
             var value = function () { return src.value.replace(/\s+/g, ' ').replace(/^ | $/g, ''); };
             $$(selector).each(function (target) {
-                var auto = target.value;
-                if (auto !== '' && auto !== value()) return; /* a saved name or email of the learner's own */
+                var auto = target.value, hidden = target.type === 'hidden';
+                if (hidden) target.value = auto = value();
+                else if (auto !== '' && auto !== value()) return; /* a saved name or email of the learner's own */
                 ['keyup', 'change', 'blur'].each(function (e) {
                     src.observe(e, function () {
-                        if (target.value === auto) target.value = auto = value();
+                        if (hidden || target.value === auto) target.value = auto = value();
                     });
                 });
             });

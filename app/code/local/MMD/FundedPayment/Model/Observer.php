@@ -52,7 +52,7 @@ class MMD_FundedPayment_Model_Observer
 
     /**
      * controller_action_predispatch_checkout_onepage_savebilling (frontend): check the SG step-2
-     * TPG details and the learner rows of non-WSQ courses (MMD_FundedPayment_Helper_Registration)
+     * TPG details and the learner rows of every course (MMD_FundedPayment_Helper_Registration)
      * and keep them on the quote; saveBilling saves the quote. Wrong or missing values answer the
      * step with the error and stop it.
      */
@@ -75,8 +75,8 @@ class MMD_FundedPayment_Model_Observer
             $errors = $result['errors'];
             $data = $result['data'];
         }
-        // Non-WSQ courses, every site: one learner (certificate name + email) per pax. A page
-        // loaded before this was deployed posts no rows: the buyer is enrolled, as before.
+        // Every course, every site: one learner (name + email) per pax. A page loaded before
+        // this was deployed posts no rows: the buyer is enrolled, as before.
         $learners = null;
         if (isset($posted['learners']) && is_array($posted['learners'])) {
             $learners = $reg->validateLearners($quote, $posted['learners']);
@@ -101,9 +101,10 @@ class MMD_FundedPayment_Model_Observer
     }
 
     /**
-     * sales_convert_quote_item_to_order_item: the learners named at step 2 for a non-WSQ course go
-     * on the order item (the registration): product_options mmd_learners for class formation, and
-     * a "Learners" line shown wherever the item's options are (order page, emails, invoice).
+     * sales_convert_quote_item_to_order_item: the learners named at step 2 for a course go on the
+     * order item (the registration): product_options mmd_learners (class formation of a non-WSQ
+     * course, the LMS receipt of a funded one), and a "Learners" line shown wherever the item's
+     * options are (order page, emails, invoice).
      * Never fails the order.
      */
     public function copyLearnersToOrderItem(Varien_Event_Observer $observer)

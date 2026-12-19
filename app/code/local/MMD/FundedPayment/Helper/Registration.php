@@ -19,13 +19,17 @@
  * SWDA forms (ai-lms-tms lib/forms/swdaFieldRules.ts, lib/learner/enrolmentDetailRules.ts), and the
  * nationality values are the LMS's own. MY / GH are not touched (mode() is null there).
  *
- * Non-WSQ (C-) courses, every site (user request 2026-12-19): step 2 asks for each learner's name
- * on the certificate and email, one row per pax of each course (learnerItems()); learner 1 defaults
- * to the contact person. The course page no longer shows the "Name(s) on Certificate" and message
- * boxes (isCheckoutOption()). The rows are kept on the cart item (option mmd_learners), copied to
- * the order item (product_options mmd_learners + a "Learners" line), and class formation enrols
- * each of them (MMD_RoleManager_Model_CourseRunEnrolmentService); the certificate carries the
- * roster name.
+ * Every course, every site (user requests 2026-12-19): step 2 has one name box in place of First
+ * Name / Last Name (contactKind(): "Learner Name as per NRIC", "Learner Name" or "Contact Person
+ * Name") and asks for each learner's name and email, one row per pax of each course
+ * (learnerItems()); learner 1 defaults to the contact person, and a person registering only
+ * themself gives the name once, in the name box. The certificate follows the learner name. The
+ * course page no longer shows the "Name(s) on Certificate" box, nor the message boxes of non-WSQ
+ * courses (isCheckoutOption()). The rows are kept on the cart item (option mmd_learners) and
+ * copied to the order item (product_options mmd_learners + a "Learners" line). For a non-WSQ
+ * course, class formation enrols each of them (MMD_RoleManager_Model_CourseRunEnrolmentService)
+ * and the certificate carries the roster name; for a funded course they go to the LMS in the
+ * registration receipt (`learners`).
  */
 class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
 {
@@ -45,6 +49,11 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
     const LEARNERS_OPTION = 'mmd_learners';
     const MAX_LEARNERS = 50;
 
+    /** contactKind(): what the one name box of step 2 holds. */
+    const CONTACT_NRIC    = 'nric';    // "Learner Name as per NRIC"
+    const CONTACT_LEARNER = 'learner'; // "Learner Name"
+    const CONTACT_PERSON  = 'contact'; // "Contact Person Name"
+
     /** A non-WSQ course code (C + digit): the courses ai-mms forms classes for. */
     public function isNonWsqSku($sku)
     {
@@ -52,20 +61,61 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
     }
 
     /**
-     * A course-page option that step 2 of the checkout replaces on non-WSQ courses: the
-     * "Name(s) on Certificate" box and the message / extra emails boxes. Not shown and never
-     * required there (catalog-product-view-options.phtml, Product_Option::getIsRequire).
+     * A course-page option that step 2 of the checkout replaces: the "Name(s) on Certificate" box
+     * of every course, and the message / extra emails boxes of non-WSQ courses. Not shown and
+     * never required there (catalog-product-view-options.phtml, Product_Option::getIsRequire).
      */
     public function isCheckoutOption($sku, $title)
     {
-        return $this->isNonWsqSku($sku) && preg_match(
-            '/^\s*(name\s*(\(s\))?\s+on\s+(the\s+)?certificate|additional\s+(message|emails)|add your company trainee names)/i',
-            (string) $title
-        );
+        if (preg_match('/^\s*name\s*(\(s\))?\s+on\s+(the\s+)?certificate/i', (string) $title)) {
+            return true;
+        }
+        return $this->isNonWsqSku($sku)
+            && preg_match('/^\s*(additional\s+(message|emails)|add your company trainee names)/i', (string) $title);
+    }
+
+    /** The course is paid for by an employer / company / organisation (its "Sponsorship" option). */
+    public function isCompanySponsored($item)
+    {
+        return (bool) preg_match('/employer|company|organi[sz]ation/i', Mage::helper('mmd_fundedpayment')->itemSponsorship($item));
     }
 
     /**
-     * The non-WSQ courses of the cart that need learner rows.
+     * What the one name box of step 2 holds (user request 2026-12-19):
+     *   SG funded, self-sponsored             -> the learner, as per NRIC
+     *   any company-sponsored course, or more
+     *   than one learner registered           -> the contact person
+     *   otherwise                             -> the learner
+     */
+    public function contactKind($quote)
+    {
+        if ($this->mode($quote) === self::MODE_FUNDED_SELF) {
+            return self::CONTACT_NRIC;
+        }
+        $pax = 0;
+        foreach ($quote->getAllVisibleItems() as $item) {
+            if ($this->isCompanySponsored($item)) {
+                return self::CONTACT_PERSON;
+            }
+            $pax += max(1, (int) $item->getQty());
+        }
+        return $pax > 1 ? self::CONTACT_PERSON : self::CONTACT_LEARNER;
+    }
+
+    public function contactLabel($kind)
+    {
+        switch ($kind) {
+            case self::CONTACT_NRIC:
+                return $this->__('Learner Name as per NRIC');
+            case self::CONTACT_PERSON:
+                return $this->__('Contact Person Name');
+            default:
+                return $this->__('Learner Name');
+        }
+    }
+
+    /**
+     * The courses of the cart: each needs one learner row per pax.
      *
      * @return array[] each {id: quote item id, name, qty: rows to ask for, learners: saved rows}
      */
@@ -73,9 +123,6 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
     {
         $out = [];
         foreach ($quote->getAllVisibleItems() as $item) {
-            if (!$this->isNonWsqSku($item->getSku())) {
-                continue;
-            }
             $out[] = [
                 'id'       => (int) $item->getId(),
                 'name'     => (string) $item->getName(),
@@ -125,7 +172,7 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
                 $name = isset($row['name']) && is_scalar($row['name']) ? trim(preg_replace('/\s+/', ' ', (string) $row['name'])) : '';
                 $email = isset($row['email']) && is_scalar($row['email']) ? strtolower(trim((string) $row['email'])) : '';
                 if (mb_strlen($name) < 2 || !preg_match('/\p{L}/u', $name)) {
-                    $errors[] = $this->__('Enter the name of every learner as it should appear on the certificate.');
+                    $errors[] = $this->__('Enter the name of every learner.');
                 }
                 if (!Zend_Validate::is($email, 'EmailAddress')) {
                     $errors[] = $this->__('Enter a valid email address for every learner.');
@@ -200,7 +247,7 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
                 return self::MODE_NON_WSQ; // a cart with any non-WSQ course is a non-WSQ cart (user rule 2026-12-19)
             }
             $funded = true;
-            if (preg_match('/employer|company|organi[sz]ation/i', $data->itemSponsorship($item))) {
+            if ($this->isCompanySponsored($item)) {
                 $company = true;
             } else {
                 $self = true; // Self, or no sponsorship chosen: the learner registers as an individual
