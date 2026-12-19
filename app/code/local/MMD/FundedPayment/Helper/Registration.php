@@ -301,7 +301,9 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
     {
         $mode = $this->mode($quote);
         if ($mode === null) {
-            return $default;
+            // MY / GH (user request 2026-12-19): never "Billing Information" (en_GB, MY) nor its en_US
+            // translation "Contact Person Information" (GH).
+            return $step === 'billing' && !$short ? $this->__('Contact and Company Information') : $default;
         }
         if ($step === 'billing') {
             switch ($mode) {
