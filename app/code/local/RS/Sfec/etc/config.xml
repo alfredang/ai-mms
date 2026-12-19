@@ -38,7 +38,7 @@
     <default>
         <payment>
             <sfec>
-                <title>SFEC (Only for company sponsored)</title>
+                <title>Enhanced SFEC (Only for company sponsored)</title>
                 <active>0</active>
                 <show_bank_accounts_in_pdf>1</show_bank_accounts_in_pdf>
                 <show_customtext_in_pdf>1</show_customtext_in_pdf>

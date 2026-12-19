@@ -212,8 +212,8 @@ ai-mms/
 | **CustomOptions** | Enhanced product options with SKU upgrade policies; class-schedule templates (Manage Class Schedule) plus a read-only **Schedule Distribution** report comparing active courses vs schedules per duration series, with rebalancing advice. A template holds its option values (e.g. the Mode of Training label, "Virtual Class by LiVE Instructor" on SG) and each course keeps its own copy, so a rename changes both. |
 | **Enhancedsalesgrid** | Admin sales-grid filters & rendering. |
 | **BankPayment** | Bank-transfer payment method. |
-| **RS_Sfec** | "SFEC (Only for company sponsored)" checkout funding option (clone of RS_Citrep; enabled on SG by migration 1874). |
-| **FundedPayment** | SG checkout only: the funded payment methods (WSQ/CASL/SFC `cheque`, IBF-STS `citrep`, SFEC `sfec`) appear only when the cart holds a TGS- course; a cart of only non-WSQ (C-) courses hides them, a mixed cart shows all. Observer on `payment_method_is_active`; MY/GH untouched. |
+| **RS_Sfec** | "Enhanced SFEC (Only for company sponsored)" checkout funding option (clone of RS_Citrep; enabled on SG by migration 1874, renamed by 2021). |
+| **FundedPayment** | SG checkout only: the funded payment methods ("WSQ/CASL/SFC Funding" `cheque`, IBF-STS `citrep`, "Enhanced SFEC" `sfec`; titles in `payment/<code>/title`) appear only when the cart holds a TGS- course; a cart of only non-WSQ (C-) courses hides them, a mixed cart shows all. Observer on `payment_method_is_active`; MY/GH untouched. |
 | **Branchscope** | Legacy per-country store-view switcher — superseded by the one-store-per-site franchise model; retained for backward compatibility. |
 | **Certificate / Attendance** | Certificates of achievement + e-attendance (QR check-in, Take Attendance QR) + the class WhatsApp Group (`Helper/Whatsapp.php`, `adminhtml/whatsapp/save`). |
 | **Affiliate** | Affiliate Marketing: `/affiliate-<code>` tracking router + 90-day cookie, cart-to-affiliate observer (no checkout/order events), 15-min referral cron, attended-only commission, payouts, and the affiliate sign-in page `/affiliate/account` (emailed code). |
