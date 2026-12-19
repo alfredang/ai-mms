@@ -100,13 +100,18 @@ if ($_regFunded):
 endif;
 $_regHtml = ob_get_clean();
 
-/* Non-WSQ (C-) courses, every site (user requests 2026-12-19): one row per pax of each course,
-   the learner's name and email. Learner 1 defaults to the contact person. Class formation enrols
-   each row; the certificate carries the learner name given here. Funded (TGS-) courses have no
-   rows: the SWDA form collects the learner and the LMS certificate follows the NRIC name. */
+/* Learner rows (user requests 2026-12-19): one row per pax of each course, the learner's name and
+   email. Learner 1 defaults to the contact person. Non-WSQ (C-) courses, every site: class
+   formation enrols each row and the certificate carries the name given here. Funded (TGS-)
+   courses only with more than one pax: the rows go to the LMS with the order, the SWDA form
+   collects each learner and the LMS certificate follows the NRIC name. */
 $_learnerItems = $_reg->learnerItems($_quote);
 $_pax = 0;
-foreach ($_learnerItems as $_li) $_pax += $_li['qty'];
+$_rowKinds = [];
+foreach ($_learnerItems as $_li) {
+    $_pax += $_li['qty'];
+    $_rowKinds[$_li['funded'] ? 'funded' : 'non_wsq'] = true;
+}
 /* The one name box in place of First Name / Last Name: "Learner Name as per NRIC" (funded,
    self-sponsored), "Contact Person Name" (company-sponsored, or more than one learner) or
    "Learner Name". A person registering only themself for one non-WSQ course gives one name, in
@@ -148,9 +153,16 @@ foreach ($_nameInBox ? [] : $_learnerItems as $_li):
 <?php endfor;
 endforeach;
 if ($_learnerItems && !$_nameInBox): ?>
-                <li class="wide"><p class="mmd-reg-hint"><?php echo $_pax > 1
-                    ? $this->__('The certificate is issued in each learner name given here. Each learner gets the class details at their own email address.')
-                    : $this->__('The certificate is issued in the learner name given here. The class details go to the learner email.') ?></p></li>
+                <?php if (isset($_rowKinds['non_wsq'])): ?>
+                <li class="wide"><p class="mmd-reg-hint"><?php echo isset($_rowKinds['funded'])
+                    ? $this->__('Non-WSQ courses: the certificate is issued in each learner name given here, and each learner gets the class details at their own email address.')
+                    : ($_pax > 1
+                        ? $this->__('The certificate is issued in each learner name given here. Each learner gets the class details at their own email address.')
+                        : $this->__('The certificate is issued in the learner name given here. The class details go to the learner email.')) ?></p></li>
+                <?php endif; ?>
+                <?php if (isset($_rowKinds['funded'])): ?>
+                <li class="wide"><p class="mmd-reg-hint"><?php echo $this->__('WSQ / IBF courses: each learner\'s name and email go to our enrolment team for the SWDA/IBF funding application. The certificate is issued in the learner\'s name as per NRIC.') ?></p></li>
+                <?php endif; ?>
 <?php endif;
 $_learnerHtml = ob_get_clean();
 ?>
@@ -201,7 +213,7 @@ $_learnerHtml = ob_get_clean();
                     </div>
         <?php endif; ?>
                 </li>
-                <?php if (!$this->customerHasAddresses()) echo $_learnerHtml; /* non-WSQ: a name + email per learner */ ?>
+                <?php if (!$this->customerHasAddresses()) echo $_learnerHtml; /* a name + email per learner */ ?>
                 <?php if ($_regFunded): ?>
                 <?php if (!$this->customerHasAddresses()) echo $_regHtml; /* funded SG: company name + UEN and/or the learner's TPG details replace the optional Company */ ?>
                 <?php else: ?>
@@ -410,8 +422,8 @@ $_learnerHtml = ob_get_clean();
         splitName();
     })();
 <?php if ($_learnerItems): ?>
-    /* Non-WSQ learner rows: learner 1 follows the contact person until it is edited; the
-       learners of one course each need their own email (the class roster is keyed on it). */
+    /* Learner rows: learner 1 follows the contact person until it is edited; the learners of one
+       course each need their own email (the class roster and the LMS enrolment are keyed on it). */
     (function () {
         function follow(srcId, selector) {
             var src = $(srcId);
