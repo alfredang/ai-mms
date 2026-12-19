@@ -120,6 +120,12 @@
     /* Helper / hint text */
     .opc .step p.required{font-size:12px;color:#ef4444;margin-top:10px;text-align:right;}
     .opc .step h3,.opc .step h4{font-size:15px;font-weight:600;color:#0f172a;margin:0 0 12px;}
+    /* SG TPG learner / company details on step 2 (MMD_FundedPayment_Helper_Registration) */
+    .opc .step p.mmd-reg-hint{font-size:13px;color:#64748b;margin:-6px 0 4px;}
+    .opc .step h4.mmd-reg-heading{margin:6px 0 0;}
+    .opc .step ul.mmd-reg-fields{margin:0 0 8px;}
+    .opc .step input[type="date"].input-text{min-height:42px;}
+    .opc .step input.validate-sg-nric::placeholder,.opc .step input.validate-sg-uen::placeholder{text-transform:none;}
 </style>
 <script type="text/javascript" src="<?php echo $this->getJsUrl('varien/accordion.js') ?>"></script>
 <script type="text/javascript" src="<?php echo $this->getSkinUrl('js/opcheckout.js') ?>"></script>
@@ -129,7 +135,7 @@
     <li id="opc-<?php echo $_stepId ?>" class="section<?php echo !empty($_stepInfo['allow'])?' allow':'' ?><?php echo !empty($_stepInfo['complete'])?' saved':'' ?>">
         <div class="step-title">
             <span class="number"><?php echo $i ?></span>
-            <h2><?php echo $_stepInfo['label'] ?></h2>
+            <h2><?php echo $this->escapeHtml(Mage::helper('mmd_fundedpayment/registration')->stepLabel($this->getQuote(), $_stepId, $_stepInfo['label'])) /* SG: by cart (TPG details) */ ?></h2>
             <a href="#"><?php echo $this->__('Edit') ?></a>
         </div>
         <div id="checkout-step-<?php echo $_stepId ?>" class="step a-item" style="display:none;">

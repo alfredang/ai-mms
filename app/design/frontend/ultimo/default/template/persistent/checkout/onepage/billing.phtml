@@ -24,10 +24,88 @@
  * @license     http://opensource.org/licenses/afl-3.0.php  Academic Free License (AFL 3.0)
  */
 /** @var Mage_Checkout_Block_Onepage_Billing $this */
+/* SG: step 2 by cart (TPG enrolment details, MMD_FundedPayment_Helper_Registration). $_regMode is
+   null on MY / GH, where nothing below changes. */
+$_reg = Mage::helper('mmd_fundedpayment/registration');
+$_quote = $this->getQuote();
+$_regMode = $_reg->mode($_quote);
+$_regLearner = $_reg->needsLearner($_regMode);
+$_regCompany = $_reg->needsCompany($_regMode);
+$_regFunded = $_regLearner || $_regCompany;
+ob_start();
+if ($_regFunded):
+    $_nat = (string) $_quote->getMmdLearnerNationality();
+    if ($_nat === '') $_nat = 'Singapore Citizen';
+    $_edu = (string) $_quote->getMmdLearnerEducation();
+    $_dobBounds = $_reg->dobBounds();
+?>
+                <?php if ($_regCompany): ?>
+                <?php if ($_regLearner): ?><li class="wide"><h4 class="mmd-reg-heading"><?php echo $this->__('Sponsoring company') ?></h4></li><?php endif; ?>
+                <li class="fields billing-row">
+                    <div class="field">
+                        <label for="mmd_reg:company_name" class="required"><em>*</em><?php echo $this->__('Company Name') ?></label>
+                        <div class="input-box">
+                            <input type="text" id="mmd_reg:company_name" name="mmd_reg[company_name]" value="<?php echo $this->escapeHtml($this->getAddress()->getCompany()) ?>" maxlength="200" class="input-text required-entry" autocomplete="organization" />
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="mmd_reg:uen" class="required"><em>*</em><?php echo $this->__('Company UEN') ?></label>
+                        <div class="input-box">
+                            <input type="text" id="mmd_reg:uen" name="mmd_reg[uen]" value="<?php echo $this->escapeHtml($_quote->getMmdCompanyUen()) ?>" maxlength="12" placeholder="<?php echo $this->quoteEscape($this->__('e.g. 201200696W')) ?>" class="input-text required-entry validate-sg-uen" autocomplete="off" style="text-transform:uppercase" />
+                        </div>
+                    </div>
+                </li>
+                <?php endif; ?>
+                <?php if ($_regLearner): ?>
+                <?php if ($_regCompany): ?><li class="wide"><h4 class="mmd-reg-heading"><?php echo $this->__('Self-sponsored learner (for the SWDA/IBF funding application)') ?></h4></li><?php endif; ?>
+                <li class="fields billing-row">
+                    <div class="field">
+                        <label for="mmd_reg:nationality" class="required"><em>*</em><?php echo $this->__('Nationality') ?></label>
+                        <div class="input-box">
+                            <select id="mmd_reg:nationality" name="mmd_reg[nationality]" class="validate-select">
+                                <?php foreach ($_reg->nationalityOptions() as $_v => $_l): ?>
+                                <option value="<?php echo $this->escapeHtml($_v) ?>"<?php if ($_v === $_nat): ?> selected="selected"<?php endif; ?>><?php echo $this->escapeHtml($_l) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="mmd_reg:nric" class="required"><em>*</em><?php echo $this->__('NRIC / FIN') ?></label>
+                        <div class="input-box">
+                            <input type="text" id="mmd_reg:nric" name="mmd_reg[nric]" value="<?php echo $this->escapeHtml($_quote->getMmdLearnerNric()) ?>" maxlength="9" placeholder="<?php echo $this->quoteEscape($this->__('e.g. S1234567D')) ?>" class="input-text required-entry validate-sg-nric" autocomplete="off" style="text-transform:uppercase" />
+                        </div>
+                    </div>
+                </li>
+                <li class="fields billing-row">
+                    <div class="field">
+                        <label for="mmd_reg:dob" class="required"><em>*</em><?php echo $this->__('Date of Birth') ?></label>
+                        <div class="input-box">
+                            <input type="date" id="mmd_reg:dob" name="mmd_reg[dob]" value="<?php echo $this->escapeHtml($_quote->getMmdLearnerDob()) ?>" min="<?php echo $_dobBounds['min'] ?>" max="<?php echo $_dobBounds['max'] ?>" class="input-text required-entry validate-learner-dob" autocomplete="bday" />
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="mmd_reg:education" class="required"><em>*</em><?php echo $this->__('Highest Education Level') ?></label>
+                        <div class="input-box">
+                            <select id="mmd_reg:education" name="mmd_reg[education]" class="validate-select">
+                                <option value=""><?php echo $this->__('Please select') ?></option>
+                                <?php foreach ($_reg->educationOptions() as $_v): ?>
+                                <option value="<?php echo $this->escapeHtml($_v) ?>"<?php if ($_v === $_edu): ?> selected="selected"<?php endif; ?>><?php echo $this->escapeHtml($this->__($_v)) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    </div>
+                </li>
+                <?php endif; ?>
+<?php
+endif;
+$_regHtml = ob_get_clean();
 ?>
 <form id="co-billing-form" action="">
 <fieldset>
     <ul class="form-list">
+    <?php if ($_regFunded && $this->customerHasAddresses()): /* the address form below is hidden behind the address book */ ?>
+        <li class="wide"><ul class="mmd-reg-fields"><?php echo $_regHtml ?></ul></li>
+    <?php endif; ?>
     <?php if ($this->customerHasAddresses()): ?>
         <li class="wide">
             <label for="billing-address-select"><?php echo $this->__('Select a billing address from your address book or enter a new address.') ?></label>
@@ -43,6 +121,9 @@
                 <?php /* Tertiary layout: Name / Tel + Email / Company / Address / City + Country + Zip.
                          Fax dropped; State kept hidden so RegionUpdater still works (no SG/MY/GH region is required). */ ?>
                 <li class="fields billing-row"><?php echo $this->getLayout()->createBlock('customer/widget_name')->setObject($this->getAddress()->getFirstname() ? $this->getAddress() : $this->getQuote()->getCustomer())->setForceUseCustomerRequiredAttributes(!$this->isCustomerLoggedIn())->setFieldIdFormat('billing:%s')->setFieldNameFormat('billing[%s]')->toHtml() ?></li>
+                <?php if ($_regLearner): ?>
+                <li class="wide"><p class="mmd-reg-hint"><?php echo $this->__('Enter your name exactly as shown on your NRIC/FIN.') ?></p></li>
+                <?php endif; ?>
                 <li class="fields billing-row">
                     <div class="field">
                         <label for="billing:telephone" class="required"><em>*</em><?php echo $this->__('Telephone') ?></label>
@@ -59,15 +140,19 @@
                     </div>
         <?php endif; ?>
                 </li>
+                <?php if ($_regFunded): ?>
+                <?php if (!$this->customerHasAddresses()) echo $_regHtml; /* funded SG: company name + UEN and/or the learner's TPG details replace the optional Company */ ?>
+                <?php else: ?>
                 <li class="wide">
                     <label for="billing:company"><?php echo $this->__('Company') ?> <span class="billing-optional"><?php echo $this->__('(optional)') ?></span></label>
                     <div class="input-box">
                         <input type="text" id="billing:company" name="billing[company]" value="<?php echo $this->escapeHtml($this->getAddress()->getCompany()) ?>" title="<?php echo Mage::helper('core')->quoteEscape($this->__('Company')) ?>" class="input-text <?php echo $this->helper('customer/address')->getAttributeValidationClass('company') ?>" autocomplete="organization" />
                     </div>
                 </li>
+                <?php endif; ?>
         <?php $_streetValidationClass = $this->helper('customer/address')->getAttributeValidationClass('street'); ?>
                 <li class="wide">
-                    <label for="billing:street1" class="required"><em>*</em><?php echo $this->__('Address') ?></label>
+                    <label for="billing:street1" class="required"><em>*</em><?php echo $_regMode === MMD_FundedPayment_Helper_Registration::MODE_FUNDED_COMPANY ? $this->__('Company Address') : $this->__('Address') ?></label>
                     <div class="input-box">
                         <input type="text" title="<?php echo Mage::helper('core')->quoteEscape($this->__('Street Address')) ?>" name="billing[street][]" id="billing:street1" value="<?php echo $this->escapeHtml($this->getAddress()->getStreet(1)) ?>" class="input-text <?php echo $_streetValidationClass ?>" />
                     </div>
@@ -208,6 +293,48 @@
 </form>
 <script type="text/javascript">
 //<![CDATA[
+<?php if ($_regFunded): ?>
+    /* SG TPG details: the same checks as the LMS's SWDA forms and the server (Helper/Registration.php). */
+    (function () {
+        function nricValid(v) {
+            var m = /^([STFGM])(\d{7})([A-Z])$/.exec(v);
+            if (!m) return false;
+            if (m[1] === 'M') return true;
+            var w = [2, 7, 6, 5, 4, 3, 2], sum = 0;
+            for (var i = 0; i < 7; i++) sum += w[i] * parseInt(m[2].charAt(i), 10);
+            if (m[1] === 'T' || m[1] === 'G') sum += 4;
+            var letters = (m[1] === 'S' || m[1] === 'T') ? 'JZIHGFEDCBA' : 'XWUTRQPNMLK';
+            return letters.charAt(sum % 11) === m[3];
+        }
+        function ageOf(v) {
+            var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+            if (!m) return null;
+            var now = new Date(), age = now.getFullYear() - m[1];
+            if (now.getMonth() + 1 < +m[2] || (now.getMonth() + 1 === +m[2] && now.getDate() < +m[3])) age--;
+            return age;
+        }
+        Validation.addAllThese([
+            ['validate-sg-nric', <?php echo Mage::helper('core')->jsonEncode($this->__('Enter a valid NRIC/FIN, e.g. S1234567D. Citizens and PRs: S or T; foreigners: F, G or M.')) ?>, function (v) {
+                v = (v || '').replace(/\s+/g, '').toUpperCase();
+                if (Validation.get('IsEmpty').test(v)) return true;
+                if (!nricValid(v)) return false;
+                var nat = $('mmd_reg:nationality') ? $F('mmd_reg:nationality') : '';
+                return nat === 'Foreigner' ? /^[FGM]/.test(v) : /^[ST]/.test(v);
+            }],
+            ['validate-sg-uen', <?php echo Mage::helper('core')->jsonEncode($this->__('Enter the company UEN, e.g. 201200696W.')) ?>, function (v) {
+                v = (v || '').replace(/\s+/g, '').toUpperCase();
+                return Validation.get('IsEmpty').test(v) || /^\d{8}[A-Z]$/.test(v) || /^(18|19|20)\d{2}\d{5}[A-Z]$/.test(v) || /^[TSR]\d{2}[A-Z]{2}\d{4}[A-Z]$/.test(v);
+            }],
+            ['validate-learner-dob', <?php echo Mage::helper('core')->jsonEncode($this->__('Check your date of birth: learners are 13 to 100 years old.')) ?>, function (v) {
+                if (Validation.get('IsEmpty').test(v)) return true;
+                var age = ageOf(v);
+                return age !== null && age >= <?php echo MMD_FundedPayment_Helper_Registration::MIN_AGE ?> && age <= <?php echo MMD_FundedPayment_Helper_Registration::MAX_AGE ?>;
+            }]
+        ]);
+        var nat = $('mmd_reg:nationality');
+        if (nat) nat.observe('change', function () { if ($F('mmd_reg:nric')) Validation.validate($('mmd_reg:nric')); });
+    })();
+<?php endif; ?>
     var billing = new Billing('co-billing-form', '<?php echo $this->getUrl('checkout/onepage/getAddress') ?>address/', '<?php echo $this->getUrl('checkout/onepage/saveBilling') ?>');
     var billingForm = new VarienForm('co-billing-form');
 

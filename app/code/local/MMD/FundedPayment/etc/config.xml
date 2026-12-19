@@ -8,11 +8,15 @@
     non-WSQ (C-) only                  -> purchaseorder, invoicing, bankpayment, cash, hitpay
   The sfec radio is replaced by the checkbox (payment additional_information
   "enhanced_sfec"), shown on payment info blocks. MY/GH are not affected.
+  Step 2 asks for the TPG enrolment details by cart (Helper/Registration.php, user request
+  2026-12-19): learner NRIC/FIN, date of birth, nationality and education for a self-sponsored
+  funded cart; company name and UEN for a company-sponsored one. Kept on the quote, copied to
+  the order (migration 2024).
 -->
 <config>
     <modules>
         <MMD_FundedPayment>
-            <version>1.2.0</version>
+            <version>1.3.0</version>
         </MMD_FundedPayment>
     </modules>
     <global>
@@ -36,6 +40,15 @@
                 <class>MMD_FundedPayment_Helper</class>
             </mmd_fundedpayment>
         </helpers>
+        <fieldsets>
+            <sales_convert_quote>
+                <mmd_learner_nric><to_order>*</to_order></mmd_learner_nric>
+                <mmd_learner_dob><to_order>*</to_order></mmd_learner_dob>
+                <mmd_learner_nationality><to_order>*</to_order></mmd_learner_nationality>
+                <mmd_learner_education><to_order>*</to_order></mmd_learner_education>
+                <mmd_company_uen><to_order>*</to_order></mmd_company_uen>
+            </sales_convert_quote>
+        </fieldsets>
         <events>
             <core_block_abstract_to_html_after>
                 <observers>
@@ -77,6 +90,22 @@
                     </mmd_fundedpayment_filter>
                 </observers>
             </payment_method_is_active>
+            <controller_action_predispatch_checkout_onepage_savebilling>
+                <observers>
+                    <mmd_fundedpayment_registration_details>
+                        <class>mmd_fundedpayment/observer</class>
+                        <method>checkRegistrationDetails</method>
+                    </mmd_fundedpayment_registration_details>
+                </observers>
+            </controller_action_predispatch_checkout_onepage_savebilling>
+            <controller_action_postdispatch_checkout_onepage_savebilling>
+                <observers>
+                    <mmd_fundedpayment_registration_company>
+                        <class>mmd_fundedpayment/observer</class>
+                        <method>applyRegistrationCompany</method>
+                    </mmd_fundedpayment_registration_company>
+                </observers>
+            </controller_action_postdispatch_checkout_onepage_savebilling>
             <sales_quote_payment_import_data_before>
                 <observers>
                     <mmd_fundedpayment_sfec_claim>

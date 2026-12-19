@@ -31,7 +31,7 @@ $steps = array(
     ),
     array(
         'key'      => 'billing',
-        'label'    => $this->__('Contact Person'),
+        'label'    => Mage::helper('mmd_fundedpayment/registration')->stepLabel($this->getQuote(), 'billing', $this->__('Contact Person'), true),
         'complete' => $billingDone,
         'current'  => $showBilling && !$billingDone,
         'has_slot' => $showBilling,
@@ -63,7 +63,7 @@ if ($showShipMeth) {
 }
 $steps[] = array(
     'key'      => 'payment',
-    'label'    => $this->__('Funding / Payment'),
+    'label'    => Mage::helper('mmd_fundedpayment/registration')->stepLabel($this->getQuote(), 'payment', $this->__('Funding / Payment'), true),
     'complete' => $paymentDone,
     'current'  => $showPayment && !$paymentDone,
     'has_slot' => $showPayment,
