@@ -758,13 +758,7 @@
 
 		
 
-		<reference name="top.links">
-
-			<action method="addLink"
-
-				ifconfig="ultimo/header/signup" translate="label title"><label>Sign Up</label><url>customer/account/create</url><title>Sign Up</title><prepare>true</prepare><urlParams/><position>101</position><liParams>id="link-sign-up"</liParams></action>
-
-		</reference>
+		<!-- No Sign Up link: learners get their account from registration (user request 2026-12-20) -->
 
 		
 

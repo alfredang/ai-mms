@@ -72,7 +72,8 @@ Load this update on every page when customer is logged out
             <block type="customer/form_login" name="customer_form_mini_login" before="-" template="customer/form/mini.login.phtml"/>
         </reference>-->
         <reference name="top.links">
-            <action method="addLink" translate="label title" module="customer"><label>Log In</label><url helper="customer/getLoginUrl"/><title>Log In</title><prepare/><urlParams/><position>100</position></action>
+            <!-- Storefront login goes to the LMS learner login on this site (user request 2026-12-20) -->
+            <action method="addLink" translate="label title" module="customer"><label>Login to LMS</label><url>learnerlogin</url><title>Login to LMS</title><prepare>true</prepare><urlParams/><position>100</position></action>
         </reference>
         <remove name="reorder"></remove>
     </customer_logged_out>

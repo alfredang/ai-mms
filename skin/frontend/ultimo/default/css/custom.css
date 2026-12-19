@@ -268,7 +268,7 @@ input.button,
     max-width: none !important;
     margin: 10px auto 4px !important;
     padding: 10px 24px !important;
-    font-size: 16px !important;
+    font-size: 15px !important;
     font-weight: 700 !important;
     letter-spacing: .02em !important;
     /* 999px → guarantees pill shape regardless of computed height. */
@@ -279,7 +279,7 @@ input.button,
 .products-grid .btn-cart span,
 .products-list .btn-cart span,
 .featured-products-slider .btn-cart span {
-    font-size: 16px !important;
+    font-size: 15px !important;
     font-weight: 700 !important;
 }
 
@@ -1919,7 +1919,7 @@ a.brochure-cta:focus-visible { outline: 2px solid #9a3412; outline-offset: 2px; 
     width: auto;
     max-width: 320px;
     padding: 12px 28px;
-    font-size: 18px;
+    font-size: 15px;
     line-height: 1.25;
     font-weight: 700;
     color: #ffffff;
@@ -3651,3 +3651,28 @@ a.brochure-cta:focus-visible { outline: 2px solid #9a3412; outline-offset: 2px; 
 .sp-methods dt.mmd-pay-section { margin: 22px 0 6px; padding: 0 0 6px; border-bottom: 1px solid #e5e7eb; font-size: 17px; font-weight: 700; color: #111827; }
 .sp-methods dt.mmd-pay-section--first { margin-top: 0; }
 .sp-methods .paynow-qr img { display: block; width: 200px; height: 200px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 6px; background: #fff; }
+
+/* Header "Registration" link: no cart icon (2026-12-20), so the item count
+   sits after the label as a small raised badge instead of over the icon. */
+#mini-cart .mini-cart-heading .count { margin: -16px 0 0 3px; }
+
+/* One button text size across the storefront (user request 2026-12-20).
+   Ultimo's "big button" (.btn-checkout / product .btn-cart = 1.1666em),
+   the 12px base .button and page-level overrides gave 12 / 15 / 16 / 18 /
+   18.7px side by side (mini-cart: "View All" next to "Proceed to Register").
+   Every .button and its inner spans now read 15px; change it here only. */
+.button,
+.button > span,
+.button > span > span,
+.btn-checkout,
+.product-view .btn-cart {
+    font-size: 15px !important;
+}
+
+/* Mobile header: Ultimo hides skip-link labels below 640px and shows only
+   icons. The cart icon is gone (2026-12-20), so the "Registration" text is
+   what the learner taps; keep it visible. */
+.header-mobile .skip-link.skip-cart .label {
+    display: inline !important;
+    font-size: 14px;
+}

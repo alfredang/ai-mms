@@ -50,11 +50,11 @@
     <a href="#header-cart" class="mini-cart-heading dropdown-heading cover skip-link skip-cart">
         <span>
         
-            <span class="icon ic ic-cart"></span>
+            <?php /* No cart icon in the header (user request 2026-12-20) */ ?>
+            <span class="label"<?php if (!$theme->getCfg('header/cart_label')) echo ' style="display:none;"'; ?>><?php echo $this->__('Registration'); ?></span>
             <?php if ($_cartQty > 0): ?>
                 <span class="count"><?php echo $_cartQty; ?></span>
             <?php endif; ?>
-            <span class="label"<?php if (!$theme->getCfg('header/cart_label')) echo ' style="display:none;"'; ?>><?php echo $this->__('Cart'); ?></span>
             <?php /* Comment-out to remove the subtotal from the mini-cart heading
             <?php if ($_cartQty > 0): ?>
                 <?php if (!$canApplyMsrp): ?>
