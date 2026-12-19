@@ -260,10 +260,10 @@ class MMD_Courses_Model_TmsRegistrationFeed
             }
             $select->joinLeft(array('a' => $assignments), 'a.item_id=i.item_id', $assignmentFields);
         }
+        // Funded (TGS-) registrations only, for every purpose (user rule 2026-12-19): a non-WSQ (C-)
+        // or any other registration never leaves the storefront for the LMS.
         $select->where('o.store_id = ?', $storeId)->where('i.parent_item_id IS NULL')
-            ->where('i.sku REGEXP ?', $calendarPurpose
-                ? '^(TGS-[A-Za-z0-9-]+|C[A-Za-z0-9-]+|P[0-9]+|TPG-[A-Za-z0-9-]+|K[0-9]+)$'
-                : '^(TGS-[A-Za-z0-9-]+|C[A-Za-z0-9-]+)$');
+            ->where('i.sku REGEXP ?', '^TGS-[A-Za-z0-9-]+$');
         return array($select, $changed);
     }
 
