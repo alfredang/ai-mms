@@ -36,6 +36,10 @@ $_product = $this->getProduct();
 $_hideFundingOptionSkus = array('TGS-2020504243');
 $_hideFundingOption = $_product
     && in_array((string) $_product->getSku(), $_hideFundingOptionSkus, true);
+// Funded (TGS-) courses: the "Add your company trainee names or additional
+// message below" box is not shown; the SWDA form collects those details
+// (user request 2026-12-19). The option stays in the schedule templates.
+$_hideTraineeNamesOption = $_product && stripos((string) $_product->getSku(), 'TGS-') === 0;
 
 if (count($_options) || ((string)Mage::getConfig()->getModuleConfig('OrganicInternet_SimpleConfigurableProducts')->active == 'true' && $this->getProduct()->isConfigurable())) { ?>
     <style type="text/css">
@@ -1013,6 +1017,9 @@ if (count($_options) || ((string)Mage::getConfig()->getModuleConfig('OrganicInte
     $hideOptionsWrapperFlag = true; 
     foreach ($_options as $_option) {
         if ($_hideFundingOption && stripos($_option->getTitle(), 'Funding Eligibility') !== false) {
+            continue;
+        }
+        if ($_hideTraineeNamesOption && stripos($_option->getTitle(), 'Add your company trainee names') === 0) {
             continue;
         }
         echo $this->getOptionHtml($_option, $isFirstOption);

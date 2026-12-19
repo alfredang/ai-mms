@@ -120,8 +120,23 @@ $_regHtml = ob_get_clean();
             <ul>
                 <?php /* Tertiary layout: Name / Tel + Email / Company / Address / City + Country + Zip.
                          Fax dropped; State kept hidden so RegionUpdater still works (no SG/MY/GH region is required). */ ?>
-                <li class="fields billing-row"><?php echo $this->getLayout()->createBlock('customer/widget_name')->setObject($this->getAddress()->getFirstname() ? $this->getAddress() : $this->getQuote()->getCustomer())->setForceUseCustomerRequiredAttributes(!$this->isCustomerLoggedIn())->setFieldIdFormat('billing:%s')->setFieldNameFormat('billing[%s]')->toHtml() ?></li>
-                <?php if ($_regLearner): ?>
+                <?php /* Funded, self-sponsored: one "Learner Name (as per NRIC)" box (user request 2026-12-19).
+                         It fills the hidden First Name / Last Name below, split at the first space; a
+                         one-word name gets "." as last name (as CourseRunEnrolmentService). */
+                $_regOneName = $_regMode === MMD_FundedPayment_Helper_Registration::MODE_FUNDED_SELF;
+                if ($_regOneName):
+                    $_nameObj = $this->getAddress()->getFirstname() ? $this->getAddress() : $this->getQuote()->getCustomer();
+                    $_learnerName = trim(preg_replace('/\s+\.$/', '', trim($_nameObj->getFirstname() . ' ' . $_nameObj->getLastname())));
+                ?>
+                <li class="wide">
+                    <label for="mmd_reg:learner_name" class="required"><em>*</em><?php echo $this->__('Learner Name (as per NRIC)') ?></label>
+                    <div class="input-box">
+                        <input type="text" id="mmd_reg:learner_name" value="<?php echo $this->escapeHtml($_learnerName) ?>" maxlength="200" class="input-text required-entry" autocomplete="name" />
+                    </div>
+                </li>
+                <?php endif; ?>
+                <li class="fields billing-row"<?php if ($_regOneName): ?> style="display:none;"<?php endif; ?>><?php echo $this->getLayout()->createBlock('customer/widget_name')->setObject($this->getAddress()->getFirstname() ? $this->getAddress() : $this->getQuote()->getCustomer())->setForceUseCustomerRequiredAttributes(!$this->isCustomerLoggedIn())->setFieldIdFormat('billing:%s')->setFieldNameFormat('billing[%s]')->toHtml() ?></li>
+                <?php if ($_regLearner && !$_regOneName): ?>
                 <li class="wide"><p class="mmd-reg-hint"><?php echo $this->__('Enter your name exactly as shown on your NRIC/FIN.') ?></p></li>
                 <?php endif; ?>
                 <li class="fields billing-row">
@@ -331,6 +346,16 @@ $_regHtml = ob_get_clean();
                 return age !== null && age >= <?php echo MMD_FundedPayment_Helper_Registration::MIN_AGE ?> && age <= <?php echo MMD_FundedPayment_Helper_Registration::MAX_AGE ?>;
             }]
         ]);
+        var learnerName = $('mmd_reg:learner_name');
+        if (learnerName) {
+            var splitName = function () {
+                var v = learnerName.value.replace(/\s+/g, ' ').replace(/^ | $/g, ''), i = v.indexOf(' ');
+                $('billing:firstname').value = i < 0 ? v : v.substring(0, i);
+                $('billing:lastname').value = i < 0 ? (v ? '.' : '') : v.substring(i + 1);
+            };
+            ['keyup', 'change', 'blur'].each(function (e) { learnerName.observe(e, splitName); });
+            splitName();
+        }
         var nat = $('mmd_reg:nationality');
         if (nat) nat.observe('change', function () { if ($F('mmd_reg:nric')) Validation.validate($('mmd_reg:nric')); });
     })();
