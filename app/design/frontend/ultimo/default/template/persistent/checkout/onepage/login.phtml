@@ -38,12 +38,22 @@
         <h3><?php if( $this->getQuote()->isAllowedGuestCheckout() ): ?><?php echo $this->__('Checkout as a Guest') ?><?php else: ?><?php echo $this->__('Register to Create an Account') ?><?php endif; ?></h3>
 		 <?php echo $this->getMessagesBlock()->getGroupedHtml() ?>
 		<?php
-        // SG funded (TGS-) carts get their own intro, by sponsorship (user request 2026-12-19);
-        // mixed sponsorship, non-WSQ carts and MY / GH keep the general text.
-        $_regMode = Mage::helper('mmd_fundedpayment/registration')->mode($this->getQuote());
+        // Step 1 intro by cart (user requests 2026-12-19). SG funded (TGS-) carts by sponsorship;
+        // non-WSQ carts (SG, and every MY / GH cart) by what step 2 asks for: one learner, or a
+        // contact person + learner rows (company-sponsored or more than one pax, contactKind()).
+        // A funded cart with both sponsorships keeps the general text.
+        $_regHelper = Mage::helper('mmd_fundedpayment/registration');
+        $_regMode = $_regHelper->mode($this->getQuote());
+        $_regNonWsq = $_regMode === null || $_regMode === MMD_FundedPayment_Helper_Registration::MODE_NON_WSQ;
         ?>
 		<p>
-        <?php if ($_regMode === MMD_FundedPayment_Helper_Registration::MODE_FUNDED_SELF): ?>
+        <?php if ($_regNonWsq && $_regHelper->contactKind($this->getQuote()) === MMD_FundedPayment_Helper_Registration::CONTACT_PERSON): ?>
+            Please fill up the contact person and learner information and select a payment method.<br/>
+            You will receive an acknowledgement of the registration upon submission of the order.
+        <?php elseif ($_regNonWsq): ?>
+            Please fill up the personal information and select a payment method.<br/>
+            You will receive an acknowledgement of the registration upon submission of the order.
+        <?php elseif ($_regMode === MMD_FundedPayment_Helper_Registration::MODE_FUNDED_SELF): ?>
             Please fill up your personal information for grant below. You do not need to pay upfront.<br/>
             We will apply the funding for you, and send you the invoice with the net fee.<br/><br/>
             You will receive an acknowledgement of the registration upon submission of the order.
