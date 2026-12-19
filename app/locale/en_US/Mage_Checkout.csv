@@ -49,7 +49,7 @@ Change Billing Address,Change Billing Address
 Checkbox Text,Checkbox Text
 Checkout,Registration
 Checkout Conditions,Registration Conditions
-Checkout Method,Register Process
+Checkout Method,Start Registration
 Checkout Options,Checkout Options
 Checkout Progress Wrapper,Checkout Progress Wrapper
 Checkout Section,Checkout Section
@@ -182,7 +182,7 @@ One Page Checkout Success,One Page Checkout Success
 One item of products do not have identifier or sku,One item of products do not have identifier or sku
 One item of products is not belong any of quote item,One item of products is not belong any of quote item
 Order #,Order #
-Order Review,Order Review
+Order Review,Registration Review
 Order Success,Order Success
 Order place error.,Order place error.
 Other Items in Your Order,Other Items in Your Order

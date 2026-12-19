@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<!-- MMD_FundedPayment: the Enhanced SFEC checkbox under the payment options
+     (methods.phtml prints the children of "additional" after the radios). -->
+<layout version="0.1.0">
+    <checkout_onepage_paymentmethod>
+        <reference name="root">
+            <block type="core/text_list" name="payment.methods.additional" as="additional">
+                <block type="core/template" name="mmd.fundedpayment.enhanced_sfec" template="mmd/fundedpayment/enhanced-sfec.phtml"/>
+            </block>
+        </reference>
+    </checkout_onepage_paymentmethod>
+</layout>

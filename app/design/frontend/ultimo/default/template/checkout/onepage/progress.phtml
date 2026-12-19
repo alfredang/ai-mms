@@ -24,7 +24,7 @@ $paymentDone   = (bool) $checkout->getStepData('payment', 'complete');
 $steps = array(
     array(
         'key'      => 'login',
-        'label'    => $this->__('Register Process'),
+        'label'    => $this->__('Start Registration'),
         'complete' => $showBilling || $billingDone,
         'current'  => !$showBilling && !$billingDone,
         'has_slot' => false,

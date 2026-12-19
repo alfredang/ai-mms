@@ -220,7 +220,11 @@ class MMD_Email_Helper_Registration extends Mage_Core_Helper_Abstract
         $html .= $row('Email', $e($order->getCustomerEmail()));
         if ($billing && trim((string) $billing->getTelephone()) !== '') $html .= $row('Phone', $e($billing->getTelephone()));
         if ($order->getPayment()) {
-            try { $html .= $row('Payment', $e($order->getPayment()->getMethodInstance()->getTitle())); } catch (Exception $ex) {}
+            try {
+                $paymentText = $order->getPayment()->getMethodInstance()->getTitle();
+                if (Mage::helper('mmd_fundedpayment')->hasSfecClaim($order->getPayment())) $paymentText .= ' + Enhanced SFEC';
+                $html .= $row('Payment', $e($paymentText));
+            } catch (Exception $ex) {}
         }
         $note = trim((string) $order->getCustomerNote());
         if ($note !== '') $html .= $row('Your message', nl2br($e($note)));

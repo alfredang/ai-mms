@@ -1,15 +1,17 @@
 <?xml version="1.0"?>
 <!--
-  MMD_FundedPayment — SG storefront checkout: the funded-only payment methods
-  (cheque = WSQ/CASL/SFC, citrep = IBF-STS, sfec = SFEC) are offered only when
-  the cart holds a funded TGS- course (a mixed TGS- + C- cart shows all
-  methods). A cart of only non-WSQ (C-) courses hides them. Every other method is untouched. MY/GH (C- catalogues only) are
-  not affected.
+  MMD_FundedPayment - SG storefront checkout payment rules (user rule 2026-12-19;
+  see Helper/Data.php):
+    funded (TGS-) + self-sponsored     -> cheque, citrep, bankpayment, cash, hitpay
+    funded (TGS-) + company-sponsored  -> + purchaseorder, invoicing, and the Enhanced SFEC checkbox
+    non-WSQ (C-) only                  -> purchaseorder, invoicing, bankpayment, cash, hitpay
+  The sfec radio is replaced by the checkbox (payment additional_information
+  "enhanced_sfec"), shown on payment info blocks. MY/GH are not affected.
 -->
 <config>
     <modules>
         <MMD_FundedPayment>
-            <version>1.0.0</version>
+            <version>1.1.0</version>
         </MMD_FundedPayment>
     </modules>
     <global>
@@ -18,8 +20,30 @@
                 <class>MMD_FundedPayment_Model</class>
             </mmd_fundedpayment>
         </models>
+        <helpers>
+            <mmd_fundedpayment>
+                <class>MMD_FundedPayment_Helper</class>
+            </mmd_fundedpayment>
+        </helpers>
+        <events>
+            <core_block_abstract_to_html_after>
+                <observers>
+                    <mmd_fundedpayment_sfec_info>
+                        <class>mmd_fundedpayment/observer</class>
+                        <method>appendSfecToPaymentInfo</method>
+                    </mmd_fundedpayment_sfec_info>
+                </observers>
+            </core_block_abstract_to_html_after>
+        </events>
     </global>
     <frontend>
+        <layout>
+            <updates>
+                <mmd_fundedpayment>
+                    <file>mmd_fundedpayment.xml</file>
+                </mmd_fundedpayment>
+            </updates>
+        </layout>
         <events>
             <payment_method_is_active>
                 <observers>
@@ -29,6 +53,14 @@
                     </mmd_fundedpayment_filter>
                 </observers>
             </payment_method_is_active>
+            <sales_quote_payment_import_data_before>
+                <observers>
+                    <mmd_fundedpayment_sfec_claim>
+                        <class>mmd_fundedpayment/observer</class>
+                        <method>importSfecClaim</method>
+                    </mmd_fundedpayment_sfec_claim>
+                </observers>
+            </sales_quote_payment_import_data_before>
         </events>
     </frontend>
 </config>

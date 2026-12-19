@@ -12,5 +12,8 @@
     <?php if ($title !== ''): ?>
         <p><?php echo $this->escapeHtml($title) ?></p>
     <?php endif; ?>
+    <?php if (Mage::helper('mmd_fundedpayment')->hasSfecClaim($this->getQuote()->getPayment())): ?>
+        <p><?php echo $this->__('+ Enhanced SFEC') ?></p>
+    <?php endif; ?>
     <p><a href="#payment" onclick="checkout.changeSection('opc-payment'); return false;"><?php echo $this->__('Change') ?></a></p>
 <?php endif; ?>

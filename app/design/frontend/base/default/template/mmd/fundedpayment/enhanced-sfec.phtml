@@ -1,0 +1,29 @@
+<?php
+/**
+ * Enhanced SFEC checkbox (SG, company-sponsored funded cart only), under the
+ * payment radios; it goes with whichever payment option is chosen. Unticked by
+ * default; a tick the learner made earlier is kept when the step reloads.
+ *
+ * @var $this Mage_Core_Block_Template
+ */
+$_helper = Mage::helper('mmd_fundedpayment');
+$_quote  = Mage::getSingleton('checkout/session')->getQuote();
+if (!$_helper->canClaimSfec($_quote)) {
+    return;
+}
+$_checked = $_helper->hasSfecClaim($_quote->getPayment());
+?>
+<dt id="dt_enhanced_sfec" class="mmd-enhanced-sfec">
+    <input type="checkbox" id="mmd_enhanced_sfec" name="payment[enhanced_sfec]" value="1" class="checkbox"<?php if ($_checked): ?> checked="checked"<?php endif; ?> />
+    <label for="mmd_enhanced_sfec"><?php echo $this->__('Enhanced SFEC') ?></label>
+    <p class="note" style="margin:4px 0 0 22px;font-size:13px;font-weight:normal;line-height:1.4;color:#555;"><?php echo $this->__('Tick if your company will claim the SkillsFuture Enterprise Credit (SFEC) for this course. It goes with the payment option you choose above.') ?></p>
+</dt>
+<script type="text/javascript">
+//<![CDATA[
+    // payment.init() disables every input outside the chosen method's form; keep this one usable.
+    payment.addAfterInitFunction('mmd_enhanced_sfec', function () {
+        var el = $('mmd_enhanced_sfec');
+        if (el) { el.disabled = false; }
+    });
+//]]>
+</script>
