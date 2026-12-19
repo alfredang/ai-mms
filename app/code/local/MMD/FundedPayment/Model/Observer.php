@@ -137,7 +137,7 @@ class MMD_FundedPayment_Model_Observer
 
     /**
      * sales_convert_quote_item_to_order_item: an Employer-Sponsored funded course registered as a
-     * Multinational Corporation or Government Agency on the course page keeps that as its Funding
+     * Multinational Corporation or Public Institution on the course page keeps that as its Funding
      * Eligibility on the order item (order page, emails, invoice, the LMS feed's
      * facts.fundingEligibility); the price is the course's 50% value the page ticked
      * (MMD_FundedPayment_Helper_Data::fundingCompanyType, 2026-12-19). Never fails the order.

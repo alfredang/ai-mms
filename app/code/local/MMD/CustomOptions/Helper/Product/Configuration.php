@@ -36,8 +36,8 @@ class MMD_CustomOptions_Helper_Product_Configuration extends MMD_CustomOptions_H
     }
 
     /**
-     * SG funded course registered Employer-Sponsored as a Multinational Corporation / Government
-     * Agency: the cart shows that as its Funding Eligibility (the course page ticked the course's
+     * SG funded course registered Employer-Sponsored as a Multinational Corporation / Public
+     * Institution: the cart shows that as its Funding Eligibility (the course page ticked the course's
      * 50% value for the price; MMD_FundedPayment_Helper_Data::fundingCompanyType, 2026-12-19).
      */
     protected function _fundingCompanyType($item, $options) {

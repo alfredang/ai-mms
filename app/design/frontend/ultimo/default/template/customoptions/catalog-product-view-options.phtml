@@ -1032,7 +1032,7 @@ if (count($_options) || ((string)Mage::getConfig()->getModuleConfig('OrganicInte
         if ($_option->getViewMode()==1) $hideOptionsWrapperFlag = false;
      }
      // SG funded courses: Funding Eligibility follows the Sponsorship choice (SME / MNC /
-     // Government Agency for Employer-Sponsored; user request 2026-12-19).
+     // Public Institution for Employer-Sponsored; user request 2026-12-19).
      if (!$_hideFundingOption) {
          echo $this->getLayout()->createBlock('core/template')
              ->setTemplate('customoptions/funding-company-type.phtml')

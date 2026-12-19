@@ -26,12 +26,15 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
     const SFEC_KEY = 'enhanced_sfec';
 
     /**
-     * Employer-Sponsored funded course, company type Multinational Corporation / Government
-     * Agency (course page, user request 2026-12-19): priced at 50% for now by ticking the course's
-     * own "Singaporean below 40" Funding Eligibility value (key in funding-company-type.phtml).
+     * Employer-Sponsored funded course, company type Multinational Corporation / Public
+     * Institution (course page, user request 2026-12-19): priced at 50% for now by ticking the
+     * course's own "Singaporean below 40" Funding Eligibility value (key in funding-company-type.phtml).
+     * "Government Agency" was the first label of Public Institution; a cart item saved with it reads
+     * as Public Institution.
      */
     const COMPANY_TYPE_VALUE = 'below40';
-    const COMPANY_TYPES = ['Multinational Corporation', 'Government Agency'];
+    const COMPANY_TYPES = ['Multinational Corporation', 'Public Institution'];
+    const COMPANY_TYPE_RENAMED = ['Government Agency' => 'Public Institution'];
 
     const METHODS_FUNDED_SELF    = ['cheque', 'citrep', 'bankpayment', 'cash', 'hitpay'];
     const METHODS_FUNDED_COMPANY = ['cheque', 'citrep', 'purchaseorder', 'invoicing', 'bankpayment', 'cash', 'hitpay'];
@@ -195,7 +198,7 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
     }
 
     /**
-     * "Multinational Corporation" / "Government Agency" when this funded (TGS-) cart item was
+     * "Multinational Corporation" / "Public Institution" when this funded (TGS-) cart item was
      * registered Employer-Sponsored under that company type on the course page
      * (mmd_funding[company_type] in its buy request), else ''. The cart, the order and the LMS
      * feed then show it as the item's Funding Eligibility. Pass $sponsorship when the caller is
@@ -208,6 +211,9 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
         }
         $funding = $item->getBuyRequest()->getData('mmd_funding');
         $type = is_array($funding) && isset($funding['company_type']) ? (string) $funding['company_type'] : '';
+        if (isset(self::COMPANY_TYPE_RENAMED[$type])) {
+            $type = self::COMPANY_TYPE_RENAMED[$type];
+        }
         if (!in_array($type, self::COMPANY_TYPES, true)
             || !preg_match('/employer|company|organi[sz]ation/i', $sponsorship !== null ? (string) $sponsorship : $this->itemSponsorship($item))) {
             return '';

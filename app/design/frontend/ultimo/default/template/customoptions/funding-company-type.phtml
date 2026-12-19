@@ -5,17 +5,18 @@
  *
  *   Self-Sponsored     -> the course's own values, without "SME (Singaporean/PR Direct Hire)".
  *   Employer-Sponsored -> SME (Singaporean/PR Direct Hire) (the course's SME value, 70%),
- *                         Multinational Corporation and Government Agency. Those two are priced at
- *                         50% for now (the course's "Singaporean below 40" value) with a note that
- *                         the subsidy (50% to 70%) depends on each learner's age group and
- *                         nationality and is confirmed per learner from the SWDA company form
- *                         (these companies usually send more than one learner).
+ *                         Multinational Corporation and Public Institution (was "Government
+ *                         Agency"). Those two are priced at 50% for now (the course's "Singaporean
+ *                         below 40" value); only when one of them is chosen, a note says the
+ *                         subsidy (50% to 70%) depends on each learner's age group and nationality
+ *                         and is confirmed per learner from the SWDA company form (these companies
+ *                         usually send more than one learner).
  *
  * Nothing new is stored on the course: the page ticks the course's own (hidden) Funding
  * Eligibility value, so the fee, GST and cart price are the existing ones. The company type is
  * posted as mmd_funding[company_type] (kept in the item's info_buyRequest), and
  * MMD_FundedPayment_Helper_Data::fundingCompanyType() makes the cart, the order and the LMS feed
- * read "Multinational Corporation" / "Government Agency" as the Funding Eligibility.
+ * read "Multinational Corporation" / "Public Institution" as the Funding Eligibility.
  */
 $_product = $this->getProduct();
 if (!$_product || stripos((string) $_product->getSku(), 'TGS-') !== 0) {
@@ -96,10 +97,11 @@ $_groupPct = $_vals[MMD_FundedPayment_Helper_Data::COMPANY_TYPE_VALUE]['pct'];
     <ul class="options-list" id="mmd-fct-type">
         <?php echo $_radio('company_type', 'sme', $_vals['sme']['title'], $this->escapeHtml($_vals['sme']['title']) . $_pill($_vals['sme']['pct'])); ?>
         <?php echo $_radio('company_type', 'mnc', 'Multinational Corporation', $this->__('Multinational Corporation') . $_pill($_groupPct)); ?>
-        <?php echo $_radio('company_type', 'gov', 'Government Agency', $this->__('Government Agency') . $_pill($_groupPct)); ?>
+        <?php echo $_radio('company_type', 'gov', 'Public Institution', $this->__('Public Institution') . $_pill($_groupPct)); ?>
     </ul>
     <span id="mmd-fct-type-adv"></span>
-    <p class="mmd-fct-note" id="mmd-fct-note" style="display:none"><?php echo $this->__('Multinational Corporation and Government Agency: the subsidy is 50% to 70%, depending on each learner\'s age group and nationality. The fee shown is at 50%. We will confirm the subsidy for each learner after we receive the SWDA company form.'); ?></p>
+    <?php /* a div, not a p: view.phtml sets every p in this column to 16px */ ?>
+    <div class="mmd-fct-note" id="mmd-fct-note" style="display:none"><?php echo $this->__('Multinational Corporation and Public Institution: the subsidy is 50% to 70%, depending on each learner\'s age group and nationality. The fee shown is at 50%. We will confirm the subsidy for each learner after we receive the SWDA company form.'); ?></div>
 </div>
 <script type="text/javascript">
 (function () {
@@ -160,7 +162,7 @@ $_groupPct = $_vals[MMD_FundedPayment_Helper_Data::COMPANY_TYPE_VALUE]['pct'];
             box.style.display = employer ? '' : 'none';
             for (var j = 0; j < own.length; j++) { own[j].disabled = !employer; }
             var type = employer ? companyType() : '';
-            note.style.display = employer ? '' : 'none';
+            note.style.display = (type === 'mnc' || type === 'gov') ? '' : 'none';
             var left = last === 'employer' && !employer;
             last = s;
             if (!employer) {
