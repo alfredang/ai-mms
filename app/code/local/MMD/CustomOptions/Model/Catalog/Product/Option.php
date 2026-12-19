@@ -1592,6 +1592,13 @@ class MMD_CustomOptions_Model_Catalog_Product_Option extends Mage_Catalog_Model_
     
     // $isProductPage = false - is checkout
     public function getIsRequire($isProductPage = false) {
+        // Non-WSQ courses: the "Name(s) on Certificate" and message boxes are asked for at
+        // checkout step 2, not on the course page, so they are never required of the cart
+        // (user request 2026-12-19). The admin keeps the stored value.
+        if (!Mage::app()->getStore()->isAdmin() && $this->getProduct()
+            && Mage::helper('mmd_fundedpayment/registration')->isCheckoutOption($this->getProduct()->getSku(), $this->getTitle())) {
+            return 0;
+        }
         if ($isProductPage) return $this->getData('is_require');        
 
         // ckeck CustomerGroups

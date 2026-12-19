@@ -52,8 +52,9 @@ class MMD_FundedPayment_Model_Observer
 
     /**
      * controller_action_predispatch_checkout_onepage_savebilling (frontend): check the SG step-2
-     * TPG details (MMD_FundedPayment_Helper_Registration) and keep them on the quote; saveBilling
-     * saves the quote. Wrong or missing values answer the step with the error and stop it.
+     * TPG details and the learner rows of non-WSQ courses (MMD_FundedPayment_Helper_Registration)
+     * and keep them on the quote; saveBilling saves the quote. Wrong or missing values answer the
+     * step with the error and stop it.
      */
     public function checkRegistrationDetails(Varien_Event_Observer $observer)
     {
@@ -65,22 +66,71 @@ class MMD_FundedPayment_Model_Observer
             return;
         }
         $mode = $reg->mode($quote);
-        if ($mode === null) {
-            return;
-        }
         $posted = $request->getPost(MMD_FundedPayment_Helper_Registration::POST_KEY, []);
-        $result = $reg->validate($mode, is_array($posted) ? $posted : []);
-        if ($result['errors']) {
+        $posted = is_array($posted) ? $posted : [];
+        $errors = [];
+        $data = [];
+        if ($mode !== null) {
+            $result = $reg->validate($mode, $posted);
+            $errors = $result['errors'];
+            $data = $result['data'];
+        }
+        // Non-WSQ courses, every site: one learner (certificate name + email) per pax. A page
+        // loaded before this was deployed posts no rows: the buyer is enrolled, as before.
+        $learners = null;
+        if (isset($posted['learners']) && is_array($posted['learners'])) {
+            $learners = $reg->validateLearners($quote, $posted['learners']);
+            $errors = array_merge($errors, $learners['errors']);
+        }
+        if ($errors) {
             $action->setFlag('', Mage_Core_Controller_Varien_Action::FLAG_NO_DISPATCH, true);
             $action->getResponse()
                 ->setHeader('Content-type', 'application/json', true)
-                ->setBody(Mage::helper('core')->jsonEncode(['error' => 1, 'message' => $result['errors']]));
+                ->setBody(Mage::helper('core')->jsonEncode(['error' => 1, 'message' => $errors]));
             return;
         }
-        $data = $result['data'];
+        if ($learners) {
+            $reg->storeLearners($quote, $learners['data']);
+        }
+        if ($mode === null) {
+            return;
+        }
         Mage::register('mmd_reg_company_name', isset($data['company_name']) ? $data['company_name'] : '', true);
         unset($data['company_name']);
         $quote->addData($data);
+    }
+
+    /**
+     * sales_convert_quote_item_to_order_item: the learners named at step 2 for a non-WSQ course go
+     * on the order item (the registration): product_options mmd_learners for class formation, and
+     * a "Learners" line shown wherever the item's options are (order page, emails, invoice).
+     * Never fails the order.
+     */
+    public function copyLearnersToOrderItem(Varien_Event_Observer $observer)
+    {
+        try {
+            $item = $observer->getEvent()->getItem();
+            $orderItem = $observer->getEvent()->getOrderItem();
+            if (!$item instanceof Mage_Sales_Model_Quote_Item || !$orderItem) {
+                return;
+            }
+            $reg = Mage::helper('mmd_fundedpayment/registration');
+            $learners = array_slice($reg->quoteItemLearners($item), 0, max(1, (int) $item->getQty()));
+            if (!$learners) {
+                return;
+            }
+            $options = $orderItem->getProductOptions();
+            $options = is_array($options) ? $options : [];
+            $lines = [];
+            foreach ($learners as $i => $l) {
+                $lines[] = ($i + 1) . '. ' . $l['name'] . ' (' . $l['email'] . ')';
+            }
+            $options[MMD_FundedPayment_Helper_Registration::LEARNERS_OPTION] = $learners;
+            $options['additional_options'][] = ['label' => $reg->__('Learners'), 'value' => implode("\n", $lines)];
+            $orderItem->setProductOptions($options);
+        } catch (Exception $e) {
+            Mage::logException($e);
+        }
     }
 
     /**

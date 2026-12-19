@@ -93,8 +93,31 @@ class MMD_RoleManager_Model_CourseRunEnrolmentService
             $name = trim($order->getCustomerFirstname() . ' ' . $order->getCustomerLastname());
         }
 
-        $this->_insertEnrolment($productId, $runId, $email, $name);
-        $this->_ensureCustomerAccount($order, $email, $name);
+        // Learners named at checkout step 2 (one per pax, certificate name + email) are the
+        // roster; an order without them (older orders, admin registrations) enrols the buyer.
+        $learners = $this->_orderItemLearners($item);
+        if (!$learners) {
+            $learners = array(array('name' => $name, 'email' => $email));
+        }
+        foreach ($learners as $learner) {
+            $this->_insertEnrolment($productId, $runId, $learner['email'], $learner['name']);
+            $this->_ensureCustomerAccount($order, $learner['email'], $learner['name']);
+        }
+    }
+
+    /** product_options mmd_learners, written at checkout (MMD_FundedPayment_Model_Observer::copyLearnersToOrderItem). */
+    private function _orderItemLearners(Mage_Sales_Model_Order_Item $item)
+    {
+        $opts = $item->getProductOptions();
+        $rows = is_array($opts) && isset($opts['mmd_learners']) && is_array($opts['mmd_learners']) ? $opts['mmd_learners'] : array();
+        $out = array();
+        foreach ($rows as $row) {
+            $email = is_array($row) && isset($row['email']) ? strtolower(trim((string) $row['email'])) : '';
+            if ($email !== '') {
+                $out[] = array('name' => isset($row['name']) ? trim((string) $row['name']) : '', 'email' => $email);
+            }
+        }
+        return $out;
     }
 
     // -------------------------------------------------------------------------

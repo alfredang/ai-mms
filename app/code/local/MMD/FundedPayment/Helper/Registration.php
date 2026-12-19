@@ -18,6 +18,14 @@
  * the order (migration 2024), then sent to the LMS with the order. The checks match the LMS's
  * SWDA forms (ai-lms-tms lib/forms/swdaFieldRules.ts, lib/learner/enrolmentDetailRules.ts), and the
  * nationality values are the LMS's own. MY / GH are not touched (mode() is null there).
+ *
+ * Non-WSQ (C-) courses, every site (user request 2026-12-19): step 2 asks for each learner's name
+ * on the certificate and email, one row per pax of each course (learnerItems()); learner 1 defaults
+ * to the contact person. The course page no longer shows the "Name(s) on Certificate" and message
+ * boxes (isCheckoutOption()). The rows are kept on the cart item (option mmd_learners), copied to
+ * the order item (product_options mmd_learners + a "Learners" line), and class formation enrols
+ * each of them (MMD_RoleManager_Model_CourseRunEnrolmentService); the certificate carries the
+ * roster name.
  */
 class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
 {
@@ -32,6 +40,123 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
     /** Learners of a funded course are 13 to 100 years old (as the LMS). */
     const MIN_AGE = 13;
     const MAX_AGE = 100;
+
+    /** Quote item option / order item product_options key: [{name, email}, ...], one per pax. */
+    const LEARNERS_OPTION = 'mmd_learners';
+    const MAX_LEARNERS = 50;
+
+    /** A non-WSQ course code (C + digit): the courses ai-mms forms classes for. */
+    public function isNonWsqSku($sku)
+    {
+        return (bool) preg_match('/^C[0-9]/i', trim((string) $sku));
+    }
+
+    /**
+     * A course-page option that step 2 of the checkout replaces on non-WSQ courses: the
+     * "Name(s) on Certificate" box and the message / extra emails boxes. Not shown and never
+     * required there (catalog-product-view-options.phtml, Product_Option::getIsRequire).
+     */
+    public function isCheckoutOption($sku, $title)
+    {
+        return $this->isNonWsqSku($sku) && preg_match(
+            '/^\s*(name\s*(\(s\))?\s+on\s+(the\s+)?certificate|additional\s+(message|emails)|add your company trainee names)/i',
+            (string) $title
+        );
+    }
+
+    /**
+     * The non-WSQ courses of the cart that need learner rows.
+     *
+     * @return array[] each {id: quote item id, name, qty: rows to ask for, learners: saved rows}
+     */
+    public function learnerItems($quote)
+    {
+        $out = [];
+        foreach ($quote->getAllVisibleItems() as $item) {
+            if (!$this->isNonWsqSku($item->getSku())) {
+                continue;
+            }
+            $out[] = [
+                'id'       => (int) $item->getId(),
+                'name'     => (string) $item->getName(),
+                'qty'      => max(1, min(self::MAX_LEARNERS, (int) $item->getQty())),
+                'learners' => $this->quoteItemLearners($item),
+            ];
+        }
+        return $out;
+    }
+
+    /** The learner rows saved on a cart item: [{name, email}, ...]. */
+    public function quoteItemLearners($item)
+    {
+        $option = $item->getOptionByCode(self::LEARNERS_OPTION);
+        return $option ? $this->cleanLearners(json_decode((string) $option->getValue(), true)) : [];
+    }
+
+    /** Keep only well-formed rows. */
+    public function cleanLearners($rows)
+    {
+        $out = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            if (is_array($row) && isset($row['name'], $row['email']) && is_string($row['name'])
+                && is_string($row['email']) && $row['email'] !== ''
+            ) {
+                $out[] = ['name' => $row['name'], 'email' => $row['email']];
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Clean and check the posted mmd_reg[learners][<quote item id>][<n>][name|email] rows.
+     *
+     * @return array{data: array, errors: string[]}  data = quote item id => rows
+     */
+    public function validateLearners($quote, array $in)
+    {
+        $errors = [];
+        $data = [];
+        foreach ($this->learnerItems($quote) as $it) {
+            $rows = isset($in[$it['id']]) && is_array($in[$it['id']]) ? array_values($in[$it['id']]) : [];
+            $seen = [];
+            $data[$it['id']] = [];
+            for ($i = 0; $i < $it['qty']; $i++) {
+                $row = isset($rows[$i]) && is_array($rows[$i]) ? $rows[$i] : [];
+                $name = isset($row['name']) && is_scalar($row['name']) ? trim(preg_replace('/\s+/', ' ', (string) $row['name'])) : '';
+                $email = isset($row['email']) && is_scalar($row['email']) ? strtolower(trim((string) $row['email'])) : '';
+                if (mb_strlen($name) < 2 || !preg_match('/\p{L}/u', $name)) {
+                    $errors[] = $this->__('Enter the name of every learner as it should appear on the certificate.');
+                }
+                if (!Zend_Validate::is($email, 'EmailAddress')) {
+                    $errors[] = $this->__('Enter a valid email address for every learner.');
+                } elseif (isset($seen[$email])) {
+                    $errors[] = $this->__('Each learner of a course needs their own email address.');
+                }
+                $seen[$email] = true;
+                $data[$it['id']][] = ['name' => mb_substr($name, 0, 255), 'email' => mb_substr($email, 0, 255)];
+            }
+        }
+        return ['data' => $data, 'errors' => array_values(array_unique($errors))];
+    }
+
+    /** Keep the checked learner rows on their cart items. */
+    public function storeLearners($quote, array $data)
+    {
+        foreach ($quote->getAllVisibleItems() as $item) {
+            if (!isset($data[$item->getId()])) {
+                continue;
+            }
+            $json = json_encode($data[$item->getId()]);
+            $option = $item->getOptionByCode(self::LEARNERS_OPTION);
+            if ($option) {
+                $option->setValue($json);
+            } else {
+                $item->addOption(['code' => self::LEARNERS_OPTION, 'value' => $json, 'product_id' => $item->getProductId()]);
+            }
+            // Saved here: the quote save of saveBilling skips its items when nothing else changed.
+            $item->getOptionByCode(self::LEARNERS_OPTION)->save();
+        }
+    }
 
     /** Stored value (the LMS's) => label. */
     public function nationalityOptions()

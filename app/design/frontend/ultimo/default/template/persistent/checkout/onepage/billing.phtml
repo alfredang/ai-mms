@@ -99,12 +99,58 @@ if ($_regFunded):
 <?php
 endif;
 $_regHtml = ob_get_clean();
+
+/* Non-WSQ (C-) courses, every site (user request 2026-12-19): one row per pax of each course,
+   the learner's name on the certificate and email. Learner 1 defaults to the contact person.
+   Class formation enrols each row; the certificate carries the name given here. */
+$_learnerItems = $_reg->learnerItems($_quote);
+$_pax = 0;
+foreach ($_learnerItems as $_li) $_pax += $_li['qty'];
+$_contact = $this->getAddress()->getFirstname() ? $this->getAddress() : $_quote->getCustomer();
+$_contactName = trim(preg_replace('/\s+\.$/', '', trim($_contact->getFirstname() . ' ' . $_contact->getLastname())));
+$_contactEmail = $this->isCustomerLoggedIn() ? (string) $_quote->getCustomer()->getEmail() : (string) $this->getAddress()->getEmail();
+ob_start();
+foreach ($_learnerItems as $_li):
+    if (count($_learnerItems) > 1): ?>
+                <li class="wide"><h4 class="mmd-reg-heading"><?php echo $this->escapeHtml($_li['name']) ?></h4></li>
+<?php elseif ($_pax > 1): ?>
+                <li class="wide"><h4 class="mmd-reg-heading"><?php echo $this->__('Learners') ?></h4></li>
+<?php endif;
+    for ($_n = 0; $_n < $_li['qty']; $_n++):
+        $_saved = isset($_li['learners'][$_n]) ? $_li['learners'][$_n] : null;
+        $_lName = $_saved ? $_saved['name'] : ($_n === 0 ? $_contactName : '');
+        $_lEmail = $_saved ? $_saved['email'] : ($_n === 0 ? $_contactEmail : '');
+        $_lId = 'mmd_reg:learner:' . $_li['id'] . ':' . $_n;
+        $_lField = 'mmd_reg[learners][' . $_li['id'] . '][' . $_n . ']';
+        $_no = $_li['qty'] > 1 ? ' ' . ($_n + 1) : ''; ?>
+                <li class="fields billing-row">
+                    <div class="field">
+                        <label for="<?php echo $_lId ?>:name" class="required"><em>*</em><?php echo $this->__('Learner%s Name on Certificate', $_no) ?></label>
+                        <div class="input-box">
+                            <input type="text" id="<?php echo $_lId ?>:name" name="<?php echo $_lField ?>[name]" value="<?php echo $this->escapeHtml($_lName) ?>" maxlength="200" class="input-text required-entry<?php if ($_n === 0): ?> mmd-learner-first-name<?php endif; ?>" autocomplete="off" />
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="<?php echo $_lId ?>:email" class="required"><em>*</em><?php echo $this->__('Learner%s Email', $_no) ?></label>
+                        <div class="input-box">
+                            <input type="email" id="<?php echo $_lId ?>:email" name="<?php echo $_lField ?>[email]" value="<?php echo $this->escapeHtml($_lEmail) ?>" maxlength="200" data-item="<?php echo $_li['id'] ?>" class="input-text required-entry validate-email validate-learner-email mmd-learner-email<?php if ($_n === 0): ?> mmd-learner-first-email<?php endif; ?>" autocomplete="off" />
+                        </div>
+                    </div>
+                </li>
+<?php endfor;
+endforeach;
+if ($_learnerItems): ?>
+                <li class="wide"><p class="mmd-reg-hint"><?php echo $_pax > 1
+                    ? $this->__('The certificate is issued in the name given here. Each learner gets the class details at their own email address.')
+                    : $this->__('The certificate is issued in the name given here. The class details go to the learner email.') ?></p></li>
+<?php endif;
+$_learnerHtml = ob_get_clean();
 ?>
 <form id="co-billing-form" action="">
 <fieldset>
     <ul class="form-list">
-    <?php if ($_regFunded && $this->customerHasAddresses()): /* the address form below is hidden behind the address book */ ?>
-        <li class="wide"><ul class="mmd-reg-fields"><?php echo $_regHtml ?></ul></li>
+    <?php if (($_regFunded || $_learnerItems) && $this->customerHasAddresses()): /* the address form below is hidden behind the address book */ ?>
+        <li class="wide"><ul class="mmd-reg-fields"><?php echo $_regHtml . $_learnerHtml ?></ul></li>
     <?php endif; ?>
     <?php if ($this->customerHasAddresses()): ?>
         <li class="wide">
@@ -120,16 +166,18 @@ $_regHtml = ob_get_clean();
             <ul>
                 <?php /* Tertiary layout: Name / Tel + Email / Company / Address / City + Country + Zip.
                          Fax dropped; State kept hidden so RegionUpdater still works (no SG/MY/GH region is required). */ ?>
-                <?php /* Funded, self-sponsored: one "Learner Name (as per NRIC)" box (user request 2026-12-19).
+                <?php /* One name box in place of First Name / Last Name (user requests 2026-12-19): funded
+                         self-sponsored = "Learner Name (as per NRIC)"; a cart with a non-WSQ course =
+                         "Learner Name", or "Contact Person Name" when more than one learner is registered.
                          It fills the hidden First Name / Last Name below, split at the first space; a
                          one-word name gets "." as last name (as CourseRunEnrolmentService). */
-                $_regOneName = $_regMode === MMD_FundedPayment_Helper_Registration::MODE_FUNDED_SELF;
+                $_regFundedSelf = $_regMode === MMD_FundedPayment_Helper_Registration::MODE_FUNDED_SELF;
+                $_regOneName = $_regFundedSelf || $_learnerItems;
                 if ($_regOneName):
-                    $_nameObj = $this->getAddress()->getFirstname() ? $this->getAddress() : $this->getQuote()->getCustomer();
-                    $_learnerName = trim(preg_replace('/\s+\.$/', '', trim($_nameObj->getFirstname() . ' ' . $_nameObj->getLastname())));
+                    $_learnerName = $_contactName;
                 ?>
                 <li class="wide">
-                    <label for="mmd_reg:learner_name" class="required"><em>*</em><?php echo $this->__('Learner Name (as per NRIC)') ?></label>
+                    <label for="mmd_reg:learner_name" class="required"><em>*</em><?php echo $_regFundedSelf ? $this->__('Learner Name (as per NRIC)') : ($_pax > 1 ? $this->__('Contact Person Name') : $this->__('Learner Name')) ?></label>
                     <div class="input-box">
                         <input type="text" id="mmd_reg:learner_name" value="<?php echo $this->escapeHtml($_learnerName) ?>" maxlength="200" class="input-text required-entry" autocomplete="name" />
                     </div>
@@ -155,6 +203,7 @@ $_regHtml = ob_get_clean();
                     </div>
         <?php endif; ?>
                 </li>
+                <?php if (!$this->customerHasAddresses()) echo $_learnerHtml; /* non-WSQ: a certificate name + email per learner */ ?>
                 <?php if ($_regFunded): ?>
                 <?php if (!$this->customerHasAddresses()) echo $_regHtml; /* funded SG: company name + UEN and/or the learner's TPG details replace the optional Company */ ?>
                 <?php else: ?>
@@ -346,18 +395,52 @@ $_regHtml = ob_get_clean();
                 return age !== null && age >= <?php echo MMD_FundedPayment_Helper_Registration::MIN_AGE ?> && age <= <?php echo MMD_FundedPayment_Helper_Registration::MAX_AGE ?>;
             }]
         ]);
-        var learnerName = $('mmd_reg:learner_name');
-        if (learnerName) {
-            var splitName = function () {
-                var v = learnerName.value.replace(/\s+/g, ' ').replace(/^ | $/g, ''), i = v.indexOf(' ');
-                $('billing:firstname').value = i < 0 ? v : v.substring(0, i);
-                $('billing:lastname').value = i < 0 ? (v ? '.' : '') : v.substring(i + 1);
-            };
-            ['keyup', 'change', 'blur'].each(function (e) { learnerName.observe(e, splitName); });
-            splitName();
-        }
         var nat = $('mmd_reg:nationality');
         if (nat) nat.observe('change', function () { if ($F('mmd_reg:nric')) Validation.validate($('mmd_reg:nric')); });
+    })();
+<?php endif; ?>
+<?php if ($_regOneName): ?>
+    /* The one name box fills the hidden First Name / Last Name. */
+    (function () {
+        var learnerName = $('mmd_reg:learner_name');
+        if (!learnerName) return;
+        var splitName = function () {
+            var v = learnerName.value.replace(/\s+/g, ' ').replace(/^ | $/g, ''), i = v.indexOf(' ');
+            $('billing:firstname').value = i < 0 ? v : v.substring(0, i);
+            $('billing:lastname').value = i < 0 ? (v ? '.' : '') : v.substring(i + 1);
+        };
+        ['keyup', 'change', 'blur'].each(function (e) { learnerName.observe(e, splitName); });
+        splitName();
+    })();
+<?php endif; ?>
+<?php if ($_learnerItems): ?>
+    /* Non-WSQ learner rows: learner 1 follows the contact person until it is edited; the
+       learners of one course each need their own email (the class roster is keyed on it). */
+    (function () {
+        function follow(srcId, selector) {
+            var src = $(srcId);
+            if (!src) return;
+            var value = function () { return src.value.replace(/\s+/g, ' ').replace(/^ | $/g, ''); };
+            $$(selector).each(function (target) {
+                var auto = target.value;
+                if (auto !== '' && auto !== value()) return; /* a saved name or email of the learner's own */
+                ['keyup', 'change', 'blur'].each(function (e) {
+                    src.observe(e, function () {
+                        if (target.value === auto) target.value = auto = value();
+                    });
+                });
+            });
+        }
+        follow('mmd_reg:learner_name', '.mmd-learner-first-name');
+        follow('billing:email', '.mmd-learner-first-email');
+        Validation.add('validate-learner-email', <?php echo Mage::helper('core')->jsonEncode($this->__('Each learner needs their own email address.')) ?>, function (v, el) {
+            v = (v || '').replace(/^\s+|\s+$/g, '').toLowerCase();
+            if (v === '') return true;
+            return !$$('.mmd-learner-email').any(function (other) {
+                return other !== el && other.readAttribute('data-item') === el.readAttribute('data-item')
+                    && other.value.replace(/^\s+|\s+$/g, '').toLowerCase() === v;
+            });
+        });
     })();
 <?php endif; ?>
     var billing = new Billing('co-billing-form', '<?php echo $this->getUrl('checkout/onepage/getAddress') ?>address/', '<?php echo $this->getUrl('checkout/onepage/saveBilling') ?>');

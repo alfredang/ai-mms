@@ -40,6 +40,9 @@ $_hideFundingOption = $_product
 // message below" box is not shown; the SWDA form collects those details
 // (user request 2026-12-19). The option stays in the schedule templates.
 $_hideTraineeNamesOption = $_product && stripos((string) $_product->getSku(), 'TGS-') === 0;
+// Non-WSQ (C-) courses: the "Name(s) on Certificate" and message boxes are not shown; checkout
+// step 2 asks for each learner's certificate name and email (user request 2026-12-19).
+$_regHelper = Mage::helper('mmd_fundedpayment/registration');
 
 if (count($_options) || ((string)Mage::getConfig()->getModuleConfig('OrganicInternet_SimpleConfigurableProducts')->active == 'true' && $this->getProduct()->isConfigurable())) { ?>
     <style type="text/css">
@@ -1020,6 +1023,9 @@ if (count($_options) || ((string)Mage::getConfig()->getModuleConfig('OrganicInte
             continue;
         }
         if ($_hideTraineeNamesOption && stripos($_option->getTitle(), 'Add your company trainee names') === 0) {
+            continue;
+        }
+        if ($_product && $_regHelper->isCheckoutOption($_product->getSku(), $_option->getTitle())) {
             continue;
         }
         echo $this->getOptionHtml($_option, $isFirstOption);
