@@ -3623,3 +3623,15 @@ a.brochure-cta:focus-visible { outline: 2px solid #9a3412; outline-offset: 2px; 
    Full-width flush-left column (no shipping-estimate column); keep the input a sensible width. */
 .cart .cart-coupon #coupon_code { width: 100%; max-width: 420px; box-sizing: border-box; }
 .cart .cart-coupon__note { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: #64748b; }
+
+/* ── Checkout: Bank Transfer account details (bankpayment/form.phtml) ──
+   Ultimo floats every .form-list label, which left the colon and the value at a different x on each row.
+   Unfloat the label and keep the label column on one line so every value starts at the same edge. */
+.sp-methods table.bankpayment-accounts { border-collapse: collapse; margin: 0 0 4px; }
+.sp-methods table.bankpayment-accounts td { padding: 4px 0; vertical-align: baseline; }
+.sp-methods table.bankpayment-accounts td.bankcol1 { padding-right: 16px; white-space: nowrap; font-weight: bold; }
+.sp-methods table.bankpayment-accounts td.bankcol1 label { float: none; margin: 0; }
+
+/* ── Checkout: PayNow corporate QR (rs_payment/form.phtml, SG `cash` method) ── */
+.sp-methods .paynow-qr { margin: 12px 0 4px; }
+.sp-methods .paynow-qr img { display: block; width: 200px; height: 200px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 6px; background: #fff; }

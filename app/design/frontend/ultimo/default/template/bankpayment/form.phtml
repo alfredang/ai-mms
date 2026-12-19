@@ -45,32 +45,32 @@
                     <?php if (!$first): ?>
                     <br /><hr/><br />
                     <?php endif; $first = false; ?>
-                    <table>
+                    <table class="bankpayment-accounts">
                         <tbody>
                             <?php if ($_accountHolder = $_account->getAccountHolder()): ?>
-                                <tr><td><label><?php echo $this->__('Account Holder') ?></label>: </td><td><?php echo $_accountHolder ?></td></tr>
+                                <tr><td class="bankcol1"><label><?php echo $this->__('Account Holder') ?></label>:</td><td class="bankcol2"><?php echo $_accountHolder ?></td></tr>
                             <?php endif; ?>
                             <?php if ($_accountNumber = $_account->getAccountNumber()): ?>
-                                <tr><td><label><?php echo $this->__('Account Number') ?></label>: </td><td><?php echo $_accountNumber ?></td></tr>
+                                <tr><td class="bankcol1"><label><?php echo $this->__('Account Number') ?></label>:</td><td class="bankcol2"><?php echo $_accountNumber ?></td></tr>
                             <?php endif; ?>
 							  <?php if ($_bankName = $_account->getBankName()): ?>
-                                <tr><td><label><?php echo $this->__('Bank Name') ?></label>: </td><td><?php echo $_bankName ?></td></tr>
+                                <tr><td class="bankcol1"><label><?php echo $this->__('Bank Name') ?></label>:</td><td class="bankcol2"><?php echo $_bankName ?></td></tr>
                             <?php endif; ?>
                             <?php if ($_sortCode = $_account->getSortCode()): ?>
-                                <tr><td><label><?php echo $this->__('Bank Code') ?></label>: </td><td><?php echo $_sortCode ?></td></tr>
+                                <tr><td class="bankcol1"><label><?php echo $this->__('Bank Code') ?></label>:</td><td class="bankcol2"><?php echo $_sortCode ?></td></tr>
                             <?php endif; ?>
                           
 							<?php if ($_branchCode = $_account->getBranchCode()): ?>
-                                <tr><td><label><?php echo $this->__('Branch Code') ?></label>: </td><td><?php echo $_branchCode ?></td></tr>
+                                <tr><td class="bankcol1"><label><?php echo $this->__('Branch Code') ?></label>:</td><td class="bankcol2"><?php echo $_branchCode ?></td></tr>
                             <?php endif; ?>
                         </tbody>
                     </table>
                     <?php if (($_iban = $_account->getIban()) && ($_bic = $_account->getBic())): ?>
                         <p><?php echo $this->__('For international transfers please use also following data') ?>:</p>
-                        <table>
+                        <table class="bankpayment-accounts">
                             <tbody>
-                                <tr><td><label><?php echo $this->__('IBAN') ?></label>: </td><td><?php echo $_iban ?></td></tr>
-                                <tr><td><label><?php echo $this->__('BIC') ?></label>: </td><td><?php echo $_bic ?></td></tr>
+                                <tr><td class="bankcol1"><label><?php echo $this->__('IBAN') ?></label>:</td><td class="bankcol2"><?php echo $_iban ?></td></tr>
+                                <tr><td class="bankcol1"><label><?php echo $this->__('BIC') ?></label>:</td><td class="bankcol2"><?php echo $_bic ?></td></tr>
                             </tbody>
                         </table>
                     <?php endif; ?>

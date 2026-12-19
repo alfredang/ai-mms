@@ -22,4 +22,9 @@
 <?php if ($_customText = $this->getMethod()->getCustomText()): ?>                 
 <?php echo $_customText ?>
 <?php endif; ?>         
+<?php if ($this->getMethodCode() === 'cash' && Mage::app()->getStore()->getCode() === 'singapore'): ?>
+<div class="paynow-qr">
+    <img src="<?php echo Mage::getBaseUrl(Mage_Core_Model_Store::URL_TYPE_MEDIA) ?>wysiwyg/paynow-tertiary-blue.png" alt="<?php echo $this->__('PayNow QR code, UEN 201200696W') ?>" width="200" height="200" loading="lazy" />
+</div>
+<?php endif; ?>
 </div>
