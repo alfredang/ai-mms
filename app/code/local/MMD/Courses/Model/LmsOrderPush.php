@@ -8,8 +8,9 @@
  * registration-feed receipt per TGS- item (MMD_Courses_Model_TmsRegistrationFeed::orderReceipts):
  * learner (name, email, phone, billing details), course (code, title), class dates and times,
  * course run ID, sponsorship, quantity, payment, order status, plus the sponsoring company (with
- * its UEN) and the self-sponsored learner's TPG details (`learner`: NRIC/FIN, date of birth,
- * nationality, education) when the order carries them (SG checkout step 2). `pull:true` makes the LMS also read the feed, so an order an earlier
+ * its UEN and contact) and the self-sponsored learner's TPG details (`learner`: NRIC/FIN, date of
+ * birth, nationality, education) from SG checkout step 2, all built by the receipt itself
+ * (TmsRegistrationFeed::orderParties), so the feed carries them too. `pull:true` makes the LMS also read the feed, so an order an earlier
  * call missed comes in with the next one.
  *
  * Receipt check (user rule 2026-12-17): the LMS answers with `savedItemIds`. Every pushed item
@@ -160,14 +161,6 @@ class MMD_Courses_Model_LmsOrderPush
             if ($dryRun) return $line;
             return $line . '. Alert: ' . $this->escalate($incrementId, array(), 'The order is not in the registration feed the LMS reads (check mmd/tms_registration/* and the course code), so it was not sent.', $order);
         }
-        $company = $this->_company($order);
-        if ($company) {
-            foreach ($receipts as $i => $receipt) $receipts[$i]['company'] = $company;
-        }
-        $learner = $this->_learner($order);
-        if ($learner) {
-            foreach ($receipts as $i => $receipt) $receipts[$i]['learner'] = $learner;
-        }
         $itemIds = array();
         foreach ($receipts as $receipt) $itemIds[] = (int) $receipt['orderItemId'];
         $what = "order $incrementId ($why), item(s) " . implode(',', $itemIds);
@@ -187,53 +180,6 @@ class MMD_Courses_Model_LmsOrderPush
         $reason = $call['detail'] . ($held === null ? '; the second look also failed' : '; still not in the LMS ' . self::RECHECK_SECS . 's later');
         $alert = $this->escalate($incrementId, $missing, $reason, $order, $receipts);
         return "NOT RECEIVED $what, missing " . implode(',', $missing) . ": $reason. Alert: $alert";
-    }
-
-    /** The sponsoring company on the order: the registration form's company fields, else the billing company. */
-    private function _company($order)
-    {
-        $company = array();
-        $payment = $order->getPayment();
-        $fields  = array('company_name' => 'name', 'company_reg_no' => 'uen', 'contact_name' => 'contactName',
-            'contact_email' => 'contactEmail', 'contact_phone' => 'contactPhone');
-        foreach ($fields as $key => $field) {
-            $value = $payment ? trim((string) $payment->getAdditionalInformation($key)) : '';
-            if ($value !== '') $company[$field] = mb_substr($value, 0, 200);
-        }
-        $billing = $order->getBillingAddress();
-        if (empty($company['name']) && $billing && trim((string) $billing->getCompany()) !== '') {
-            $company['name'] = mb_substr(trim((string) $billing->getCompany()), 0, 200);
-        }
-        // SG checkout step 2 of a company-sponsored funded order (user request 2026-12-19): the UEN is
-        // required there, and the person who filled it in is the company's contact person.
-        $uen = trim((string) $order->getMmdCompanyUen());
-        if ($uen !== '') {
-            if (empty($company['uen'])) $company['uen'] = $uen;
-            $contact = array(
-                'contactName'  => $billing ? trim($billing->getFirstname() . ' ' . $billing->getLastname()) : '',
-                'contactEmail' => trim((string) $order->getCustomerEmail()),
-                'contactPhone' => $billing ? trim((string) $billing->getTelephone()) : '',
-            );
-            foreach ($contact as $field => $value) {
-                if (empty($company[$field]) && $value !== '') $company[$field] = mb_substr($value, 0, 200);
-            }
-        }
-        return $company ?: null;
-    }
-
-    /**
-     * The self-sponsored learner's TPG details from SG checkout step 2 (user request 2026-12-19),
-     * named as on the LMS's SWDA Personal Form; null when the order has none.
-     */
-    private function _learner($order)
-    {
-        if (trim((string) $order->getMmdLearnerNric()) === '') return null;
-        return array(
-            'nric'           => (string) $order->getMmdLearnerNric(),
-            'dateOfBirth'    => (string) $order->getMmdLearnerDob(),
-            'nationality'    => (string) $order->getMmdLearnerNationality(),
-            'educationLevel' => (string) $order->getMmdLearnerEducation(),
-        );
     }
 
     /** POST the orders. saved = the item ids the LMS says it holds, null when the answer did not say. */

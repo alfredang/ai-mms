@@ -424,8 +424,9 @@ class MMD_Courses_Model_TmsRegistrationFeed
         }
         if (!filter_var($email,FILTER_VALIDATE_EMAIL)) $issues[]='valid_learner_email_required';
         $billing=$read->fetchRow($read->select()->from($resource->getTableName('sales/order_address'),
-            array('firstname','lastname','telephone','street','city','region','postcode','country_id'))
+            array('firstname','lastname','telephone','street','city','region','postcode','country_id','company'))
             ->where('parent_id = ?',$row['order_id'])->where('address_type = ?','billing')->order('entity_id ASC')->limit(1));
+        list($company,$learner)=$this->orderParties($read,$resource,$row,$billing?:array());
         $runIds=array();foreach (array('Course Run ID','SSG Course Run ID','TPG Course Run ID') as $label)
             if (!empty($labels[$label])) $runIds[]=$labels[$label];
         $runIds=array_values(array_unique($runIds));
@@ -493,7 +494,52 @@ class MMD_Courses_Model_TmsRegistrationFeed
                 'sponsorship'=>$this->sponsorshipLabel($labels),
                 // The order's Enhanced SFEC tick at checkout (SG funded company or mixed carts), for the LMS invoice.
                 'enhancedSfec'=>$this->enhancedSfec($read,$resource,(int)$row['order_id'])),
+            // TPG enrolment details from SG checkout step 2 (user request 2026-12-19): the sponsoring
+            // company (with UEN and contact) and a self-sponsored learner's NRIC/FIN, date of birth,
+            // nationality and education. In every receipt, pushed or pulled, so a later feed copy
+            // never replaces the LMS's stored payload with one that lacks them.
+            'company'=>$company,'learner'=>$learner,
             'nativeClass'=>$nativeClass,'issues'=>array_values(array_unique($issues)));
+    }
+
+    /**
+     * The order's sponsoring company and self-sponsored learner, as the LMS forms name them:
+     * company {name, uen, contactName, contactEmail, contactPhone} from the registration-only
+     * payment fields, else SG checkout step 2 (billing company, mmd_company_uen, the person who
+     * filled it in); learner {nric, dateOfBirth, nationality, educationLevel}. Null when absent.
+     */
+    private function orderParties($read,$resource,array $row,array $billing)
+    {
+        static $hasColumns=null;
+        $orders=$resource->getTableName('sales/order');
+        if ($hasColumns===null) $hasColumns=array_key_exists('mmd_learner_nric',$read->describeTable($orders));
+        $tpg=$hasColumns?$read->fetchRow($read->select()->from($orders,array('mmd_learner_nric','mmd_learner_dob',
+            'mmd_learner_nationality','mmd_learner_education','mmd_company_uen'))->where('entity_id = ?',(int)$row['order_id'])):array();
+        $tpg=$tpg?:array();
+        $raw=(string)$read->fetchOne($read->select()->from($resource->getTableName('sales_flat_order_payment'),array('additional_information'))
+            ->where('parent_id = ?',(int)$row['order_id'])->limit(1));
+        $info=$raw!==''?@unserialize($raw,array('allowed_classes'=>false)):array();
+        $info=is_array($info)?$info:array();
+
+        $company=array();
+        foreach (array('company_name'=>'name','company_reg_no'=>'uen','contact_name'=>'contactName',
+            'contact_email'=>'contactEmail','contact_phone'=>'contactPhone') as $key=>$field) {
+            $value=isset($info[$key]) && is_scalar($info[$key])?trim((string)$info[$key]):'';
+            if ($value!=='') $company[$field]=mb_substr($value,0,200);
+        }
+        if (empty($company['name']) && trim((string)($billing['company']??''))!=='') $company['name']=mb_substr(trim((string)$billing['company']),0,200);
+        $uen=trim((string)($tpg['mmd_company_uen']??''));
+        if ($uen!=='') {
+            if (empty($company['uen'])) $company['uen']=$uen;
+            $contact=array('contactName'=>trim(($billing['firstname']??'').' '.($billing['lastname']??'')),
+                'contactEmail'=>strtolower(trim((string)$row['customer_email'])),'contactPhone'=>trim((string)($billing['telephone']??'')));
+            foreach ($contact as $field=>$value) if (empty($company[$field]) && $value!=='') $company[$field]=mb_substr($value,0,200);
+        }
+        $learner=null;
+        if (trim((string)($tpg['mmd_learner_nric']??''))!=='') $learner=array(
+            'nric'=>(string)$tpg['mmd_learner_nric'],'dateOfBirth'=>(string)$tpg['mmd_learner_dob'],
+            'nationality'=>(string)$tpg['mmd_learner_nationality'],'educationLevel'=>(string)$tpg['mmd_learner_education']);
+        return array($company?:null,$learner);
     }
 
     /**
