@@ -1,0 +1,189 @@
+<?php
+/**
+ * SG funded (TGS-) course page: the Funding Eligibility list follows the Sponsorship choice
+ * (user request 2026-12-19).
+ *
+ *   Self-Sponsored     -> the course's own values, without "SME (Singaporean/PR Direct Hire)".
+ *   Employer-Sponsored -> SME (Singaporean/PR Direct Hire) (the course's SME value, 70%),
+ *                         Multinational Corporation and Government Agency. Those two are priced at
+ *                         50% for now (the course's "Singaporean below 40" value) with a note that
+ *                         the subsidy (50% to 70%) depends on each learner's age group and
+ *                         nationality and is confirmed per learner from the SWDA company form
+ *                         (these companies usually send more than one learner).
+ *
+ * Nothing new is stored on the course: the page ticks the course's own (hidden) Funding
+ * Eligibility value, so the fee, GST and cart price are the existing ones. The company type is
+ * posted as mmd_funding[company_type] (kept in the item's info_buyRequest), and
+ * MMD_FundedPayment_Helper_Data::fundingCompanyType() makes the cart, the order and the LMS feed
+ * read "Multinational Corporation" / "Government Agency" as the Funding Eligibility.
+ */
+$_product = $this->getProduct();
+if (!$_product || stripos((string) $_product->getSku(), 'TGS-') !== 0) {
+    return;
+}
+$_sponsorOpt = null;
+$_fundingOpt = null;
+foreach ($_product->getOptions() as $_o) {
+    $_t = trim((string) $_o->getTitle());
+    if (!$_sponsorOpt && stripos($_t, 'Sponsorship') === 0) {
+        $_sponsorOpt = $_o;
+    } elseif (!$_fundingOpt && stripos($_t, 'Funding Eligibility') !== false) {
+        $_fundingOpt = $_o;
+    }
+}
+if (!$_sponsorOpt || !$_fundingOpt) {
+    return;
+}
+$_employer = array();
+foreach ((array) $_sponsorOpt->getValues() as $_v) {
+    if (preg_match('/employer|company|organi[sz]ation/i', (string) $_v->getTitle())) {
+        $_employer[] = (int) $_v->getOptionTypeId();
+    }
+}
+// The course's own values (labels vary a little, e.g. "Singapore PR PERCENT"), with their discount
+// worked out as Select.php does for the "X% off" pill.
+$_patterns = array(
+    'above40' => '/above\s*40/i',
+    'below40' => '/below\s*40/i',
+    'pr'      => '/^singapore\s*pr\b/i',
+    'nonsg'   => '/^non[\s-]*singapore/i',
+    'sme'     => '/^sme\b/i',
+);
+$_base = (float) $_product->getPrice();
+$_vals = array();
+foreach ((array) $_fundingOpt->getValues() as $_v) {
+    $_title = trim((string) $_v->getTitle());
+    foreach ($_patterns as $_k => $_re) {
+        if (isset($_vals[$_k]) || !preg_match($_re, $_title)) {
+            continue;
+        }
+        $_price = (float) $_v->getPrice(false);
+        $_pct = 0;
+        if ($_price < 0) {
+            $_pct = $_v->getPriceType() == 'percent' ? abs($_price) : ($_base > 0 ? abs($_price) / $_base * 100 : 0);
+        }
+        $_vals[$_k] = array('id' => (int) $_v->getOptionTypeId(), 'pct' => (int) round($_pct), 'title' => $_title);
+        break;
+    }
+}
+if (!$_employer || count($_vals) < count($_patterns)) {
+    return; // not the standard funding list: leave the page as it is
+}
+$_pre = $_product->getPreconfiguredValues();
+$_pre = $_pre ? (array) $_pre->getData('mmd_funding') : array();
+$_preVal = function ($key) use ($_pre) {
+    return isset($_pre[$key]) ? (string) $_pre[$key] : '';
+};
+$_pill = function ($pct, $upTo = false) {
+    return $pct > 0 ? ' <span class="funding-off-pill">' . ($upTo ? 'up to ' : '') . (int) $pct . '% off</span>' : '';
+};
+$_radio = function ($name, $key, $value, $labelHtml) use ($_preVal) {
+    $id = 'mmd_fct_' . $name . '_' . $key;
+    $checked = $_preVal($name) === $value ? ' checked="checked"' : '';
+    return '<li><input type="radio" class="radio validate-one-required-by-name" name="mmd_funding[' . $name . ']"'
+        . ' id="' . $id . '" data-k="' . $key . '" value="' . $this->escapeHtml($value) . '"' . $checked . ' />'
+        . '<span class="label"><label for="' . $id . '">' . $labelHtml . '</label></span></li>';
+};
+$_cfg = array(
+    'sid' => (int) $_sponsorOpt->getId(),
+    'fid' => (int) $_fundingOpt->getId(),
+    'emp' => $_employer,
+    'v'   => array_map(function ($v) { return $v['id']; }, $_vals),
+);
+$_groupPct = $_vals[MMD_FundedPayment_Helper_Data::COMPANY_TYPE_VALUE]['pct'];
+?>
+<div class="mmd-fct" id="mmd-fct" style="display:none">
+    <ul class="options-list" id="mmd-fct-type">
+        <?php echo $_radio('company_type', 'sme', $_vals['sme']['title'], $this->escapeHtml($_vals['sme']['title']) . $_pill($_vals['sme']['pct'])); ?>
+        <?php echo $_radio('company_type', 'mnc', 'Multinational Corporation', $this->__('Multinational Corporation') . $_pill($_groupPct)); ?>
+        <?php echo $_radio('company_type', 'gov', 'Government Agency', $this->__('Government Agency') . $_pill($_groupPct)); ?>
+    </ul>
+    <span id="mmd-fct-type-adv"></span>
+    <p class="mmd-fct-note" id="mmd-fct-note" style="display:none"><?php echo $this->__('Multinational Corporation and Government Agency: the subsidy is 50% to 70%, depending on each learner\'s age group and nationality. The fee shown is at 50%. We will confirm the subsidy for each learner after we receive the SWDA company form.'); ?></p>
+</div>
+<script type="text/javascript">
+(function () {
+    var C = <?php echo Mage::helper('core')->jsonEncode($_cfg); ?>;
+    var GROUP = <?php echo json_encode(MMD_FundedPayment_Helper_Data::COMPANY_TYPE_VALUE); ?>;
+    var form = document.getElementById('product_addtocart_form');
+    var box = document.getElementById('mmd-fct');
+    var note = document.getElementById('mmd-fct-note');
+    var list = document.getElementById('options-' + C.fid + '-list');
+    if (!form || !box || !note || !list) { return; }
+    list.parentNode.insertBefore(box, list.nextSibling);
+
+    var own = box.querySelectorAll('input[name="mmd_funding[company_type]"]');
+    for (var i = 0; i < own.length; i++) { own[i].advaiceContainer = 'mmd-fct-type-adv'; }
+
+    function real(k) { return form.querySelector('input[name="options[' + C.fid + ']"][value="' + C.v[k] + '"]'); }
+    function rowOf(el) { while (el && el.tagName !== 'LI') { el = el.parentNode; } return el; }
+    function sponsorship() {
+        var r = form.querySelector('input[name="options[' + C.sid + ']"]:checked');
+        if (!r) { return ''; }
+        return C.emp.indexOf(parseInt(r.value, 10)) >= 0 ? 'employer' : 'self';
+    }
+    function companyType() {
+        var r = box.querySelector('input[name="mmd_funding[company_type]"]:checked');
+        return r ? r.getAttribute('data-k') : '';
+    }
+    function fire(el) {
+        var e = document.createEvent('HTMLEvents');
+        e.initEvent('change', true, false);
+        el.dispatchEvent(e);
+    }
+    // Tick the course's own Funding Eligibility value k (or none), so the fee/GST/cart follow it.
+    function setReal(k) {
+        var cur = form.querySelector('input[name="options[' + C.fid + ']"]:checked');
+        var target = k ? real(k) : null;
+        if (cur === target) { return; }
+        if (target) {
+            target.click(); // its own onclick reloads the price
+        } else {
+            cur.checked = false;
+            if (window.opConfig && opConfig.reloadPrice) { opConfig.reloadPrice(); }
+            fire(cur);
+        }
+    }
+
+    var busy = false, last = null;
+    function sync() {
+        if (busy) { return; }
+        busy = true;
+        try {
+            var s = sponsorship();
+            var employer = s === 'employer';
+            for (var k in C.v) {
+                if (!C.v.hasOwnProperty(k)) { continue; }
+                var row = rowOf(real(k));
+                if (row) { row.style.display = (employer || (s === 'self' && k === 'sme')) ? 'none' : ''; }
+            }
+            box.style.display = employer ? '' : 'none';
+            for (var j = 0; j < own.length; j++) { own[j].disabled = !employer; }
+            var type = employer ? companyType() : '';
+            note.style.display = employer ? '' : 'none';
+            var left = last === 'employer' && !employer;
+            last = s;
+            if (!employer) {
+                // Leaving Employer-Sponsored drops the value the company type ticked; Self never takes SME.
+                if (left || (s === 'self' && real('sme').checked)) { setReal(''); }
+                return;
+            }
+            setReal(type === 'sme' ? 'sme' : (type ? GROUP : ''));
+        } finally {
+            busy = false;
+        }
+    }
+
+    form.addEventListener('change', function (e) {
+        var n = e.target && e.target.name ? e.target.name : '';
+        if (n === 'options[' + C.sid + ']' || n === 'mmd_funding[company_type]') { sync(); }
+    });
+    // The Sponsorship radios also use onclick; some browsers fire change late on a programmatic click.
+    form.addEventListener('click', function (e) {
+        if (e.target && e.target.name === 'options[' + C.sid + ']') { setTimeout(sync, 0); }
+    });
+    sync();
+    // MMD_CustomOptions applies option defaults on window load (Self-Sponsored, a saved cart item).
+    window.addEventListener('load', function () { setTimeout(sync, 0); });
+})();
+</script>

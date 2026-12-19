@@ -25,6 +25,14 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
     /** Payment additional_information key for the Enhanced SFEC checkbox. */
     const SFEC_KEY = 'enhanced_sfec';
 
+    /**
+     * Employer-Sponsored funded course, company type Multinational Corporation / Government
+     * Agency (course page, user request 2026-12-19): priced at 50% for now by ticking the course's
+     * own "Singaporean below 40" Funding Eligibility value (key in funding-company-type.phtml).
+     */
+    const COMPANY_TYPE_VALUE = 'below40';
+    const COMPANY_TYPES = ['Multinational Corporation', 'Government Agency'];
+
     const METHODS_FUNDED_SELF    = ['cheque', 'citrep', 'bankpayment', 'cash', 'hitpay'];
     const METHODS_FUNDED_COMPANY = ['cheque', 'citrep', 'purchaseorder', 'invoicing', 'bankpayment', 'cash', 'hitpay'];
     const METHODS_NON_WSQ        = ['purchaseorder', 'invoicing', 'bankpayment', 'cash', 'hitpay'];
@@ -184,5 +192,26 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
             }
         }
         return '';
+    }
+
+    /**
+     * "Multinational Corporation" / "Government Agency" when this funded (TGS-) cart item was
+     * registered Employer-Sponsored under that company type on the course page
+     * (mmd_funding[company_type] in its buy request), else ''. The cart, the order and the LMS
+     * feed then show it as the item's Funding Eligibility. Pass $sponsorship when the caller is
+     * building the item's option list (itemSponsorship() reads that list).
+     */
+    public function fundingCompanyType($item, $sponsorship = null)
+    {
+        if (!$item instanceof Mage_Sales_Model_Quote_Item_Abstract || stripos((string) $item->getSku(), 'TGS-') !== 0) {
+            return '';
+        }
+        $funding = $item->getBuyRequest()->getData('mmd_funding');
+        $type = is_array($funding) && isset($funding['company_type']) ? (string) $funding['company_type'] : '';
+        if (!in_array($type, self::COMPANY_TYPES, true)
+            || !preg_match('/employer|company|organi[sz]ation/i', $sponsorship !== null ? (string) $sponsorship : $this->itemSponsorship($item))) {
+            return '';
+        }
+        return $type;
     }
 }

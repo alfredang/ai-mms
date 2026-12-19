@@ -136,6 +136,41 @@ class MMD_FundedPayment_Model_Observer
     }
 
     /**
+     * sales_convert_quote_item_to_order_item: an Employer-Sponsored funded course registered as a
+     * Multinational Corporation or Government Agency on the course page keeps that as its Funding
+     * Eligibility on the order item (order page, emails, invoice, the LMS feed's
+     * facts.fundingEligibility); the price is the course's 50% value the page ticked
+     * (MMD_FundedPayment_Helper_Data::fundingCompanyType, 2026-12-19). Never fails the order.
+     */
+    public function copyFundingCompanyType(Varien_Event_Observer $observer)
+    {
+        try {
+            $item = $observer->getEvent()->getItem();
+            $orderItem = $observer->getEvent()->getOrderItem();
+            if (!$item instanceof Mage_Sales_Model_Quote_Item || !$orderItem) {
+                return;
+            }
+            $type = Mage::helper('mmd_fundedpayment')->fundingCompanyType($item);
+            if ($type === '') {
+                return;
+            }
+            $options = $orderItem->getProductOptions();
+            if (!is_array($options) || empty($options['options']) || !is_array($options['options'])) {
+                return;
+            }
+            foreach ($options['options'] as $i => $o) {
+                if (isset($o['label']) && stripos((string) $o['label'], 'Funding Eligibility') !== false) {
+                    $options['options'][$i]['value'] = $type;
+                    $options['options'][$i]['print_value'] = $type;
+                }
+            }
+            $orderItem->setProductOptions($options);
+        } catch (Exception $e) {
+            Mage::logException($e);
+        }
+    }
+
+    /**
      * controller_action_postdispatch_checkout_onepage_savebilling (frontend): the funded SG
      * company name goes on the billing address (the order's company everywhere); a learner
      * registering as an individual for a funded course has no company. Runs after saveBilling,

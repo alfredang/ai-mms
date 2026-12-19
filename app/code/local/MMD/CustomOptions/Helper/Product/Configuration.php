@@ -32,7 +32,38 @@ class MMD_CustomOptions_Helper_Product_Configuration extends MMD_CustomOptions_H
     
     public function getCustomOptions(Mage_Catalog_Model_Product_Configuration_Item_Interface $item) {
         $this->setCustomOptionsDetails($item);
-        return parent::getCustomOptions($item);
+        return $this->_fundingCompanyType($item, parent::getCustomOptions($item));
+    }
+
+    /**
+     * SG funded course registered Employer-Sponsored as a Multinational Corporation / Government
+     * Agency: the cart shows that as its Funding Eligibility (the course page ticked the course's
+     * 50% value for the price; MMD_FundedPayment_Helper_Data::fundingCompanyType, 2026-12-19).
+     */
+    protected function _fundingCompanyType($item, $options) {
+        if (!is_array($options) || !$item instanceof Mage_Sales_Model_Quote_Item_Abstract
+            || stripos((string) $item->getSku(), 'TGS-') !== 0) {
+            return $options;
+        }
+        $sponsorship = '';
+        foreach ($options as $o) {
+            if (isset($o['label']) && stripos((string) $o['label'], 'Sponsorship') !== false) {
+                $sponsorship = strip_tags((string) (isset($o['print_value']) ? $o['print_value'] : (isset($o['value']) ? $o['value'] : '')));
+            }
+        }
+        $type = Mage::helper('mmd_fundedpayment')->fundingCompanyType($item, $sponsorship);
+        if ($type === '') {
+            return $options;
+        }
+        foreach ($options as $i => $o) {
+            if (isset($o['label']) && stripos((string) $o['label'], 'Funding Eligibility') !== false) {
+                $options[$i]['value'] = $type;
+                if (isset($o['print_value'])) {
+                    $options[$i]['print_value'] = $type;
+                }
+            }
+        }
+        return $options;
     }
   
     // $option = $option or $optionValue

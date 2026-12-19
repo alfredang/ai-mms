@@ -1959,6 +1959,19 @@ a.brochure-cta:focus-visible { outline: 2px solid #9a3412; outline-offset: 2px; 
     border-radius: 999px;
 }
 
+/* Employer-Sponsored funded course: MNC / Government Agency subsidy remark
+   (customoptions/funding-company-type.phtml) */
+.product-secondary-column .mmd-fct-note {
+    margin: 8px 0 0;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: #1e3a8a;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 8px;
+}
+
 /* Note + small print under the form */
 .product-secondary-column .note,
 .product-secondary-column p.note {
