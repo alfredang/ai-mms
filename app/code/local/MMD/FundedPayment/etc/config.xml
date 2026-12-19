@@ -2,9 +2,11 @@
 <!--
   MMD_FundedPayment - SG storefront checkout payment rules (user rule 2026-12-19;
   see Helper/Data.php):
-    funded (TGS-) + self-sponsored     -> cheque, citrep, bankpayment, cash, hitpay
+    funded (TGS-) + self-sponsored     -> Funding Options (WSQ/CASL or IBF-STS, selected from the course type)
+                                          + Payment Options for the Nett Fee after Subsidy: bankpayment, cash,
+                                          hitpay (2026-12-20)
     funded (TGS-) + company-sponsored  -> Funding Options (WSQ/CASL or IBF-STS, additional_information
-                                          "funding_option") + Payment Options for the Net Fee Payment:
+                                          "funding_option") + Payment Options for the Nett Fee after Subsidy:
                                           sfec (Enhanced SFEC), purchaseorder, invoicing, bankpayment, cash, hitpay
     non-WSQ (C-) only                  -> purchaseorder, invoicing, bankpayment, cash, hitpay
     mixed / other                      -> every option plus the Enhanced SFEC checkbox

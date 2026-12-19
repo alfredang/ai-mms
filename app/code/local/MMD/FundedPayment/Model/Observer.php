@@ -29,8 +29,9 @@ class MMD_FundedPayment_Model_Observer
     /**
      * sales_quote_payment_import_data_before (frontend): keep the funding choices on the
      * payment (additional_information, copied to the order payment).
-     *  - Company-sponsored funded SG cart (splitsFunding): the Funding Options choice is required
-     *    (WSQ/CASL or IBF-STS); the Enhanced SFEC payment option (sfec) is the SFEC claim.
+     *  - Funded-only SG cart, self- or company-sponsored (splitsFunding): the Funding Options choice
+     *    is required (WSQ/CASL or IBF-STS); the Enhanced SFEC payment option (sfec, company carts
+     *    only) is the SFEC claim.
      *  - Other SG carts with a funded course: the Enhanced SFEC checkbox.
      */
     public function importSfecClaim(Varien_Event_Observer $observer)
@@ -217,8 +218,8 @@ class MMD_FundedPayment_Model_Observer
 
     /**
      * core_block_abstract_to_html_after:
-     *  - SG checkout step 3 of a company-sponsored funded cart: the Funding Options section above
-     *    the payment options, which become "Payment Options for the Net Fee Payment".
+     *  - SG checkout step 3 of a funded-only cart, self- or company-sponsored: the Funding Options
+     *    section above the payment options, headed "Payment Options for the Nett Fee after Subsidy".
      *  - Wherever a payment info block is shown (admin order, invoice, order email): the funding
      *    option and "Enhanced SFEC: Yes" under the payment method (the second only when the
      *    method is not Enhanced SFEC itself).

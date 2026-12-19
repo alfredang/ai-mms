@@ -1,19 +1,17 @@
 <?php
 /**
- * SG checkout step 3, company-sponsored funded cart (user request 2026-12-19): the Funding
- * Options section, put before the payment radios by
- * MMD_FundedPayment_Model_Observer::_prependFundingOptions. WSQ/CASL or IBF-STS Funding, picked
- * from the courses (IBF-STS when every course is IBF); the payment radios that follow are the
- * Payment Options for the Net Fee Payment. Both are required.
+ * SG checkout step 3, funded-only cart, self- or company-sponsored (user requests 2026-12-19,
+ * self 2026-12-20): the Funding Options section, put before the payment radios by
+ * MMD_FundedPayment_Model_Observer::_prependFundingOptions. WSQ/CASL or IBF-STS Funding, always
+ * selected from the course type (IBF-STS when every course is IBF); the learner can change it.
+ * The payment radios that follow are the Payment Options for the Nett Fee after Subsidy.
+ * Both are required.
  *
  * @var $this Mage_Core_Block_Template
  */
 $_helper = Mage::helper('mmd_fundedpayment');
 $_quote  = $this->getQuote();
-$_chosen = $_helper->fundingOption($_quote->getPayment());
-if ($_chosen === '') {
-    $_chosen = $_helper->defaultFundingOption($_quote);
-}
+$_chosen = $_helper->defaultFundingOption($_quote);
 $_name = 'payment[' . MMD_FundedPayment_Helper_Data::FUNDING_KEY . ']';
 ?>
 <dt class="mmd-pay-section mmd-pay-section--first"><?php echo $this->__('Funding Options') ?></dt>
@@ -23,7 +21,7 @@ $_name = 'payment[' . MMD_FundedPayment_Helper_Data::FUNDING_KEY . ']';
     <label for="mmd_funding_<?php echo $_key ?>"><?php echo $this->escapeHtml($this->__($_label)) ?></label>
 </dt>
 <?php endforeach; ?>
-<dt class="mmd-pay-section"><?php echo $this->__('Payment Options for the Net Fee Payment') ?></dt>
+<dt class="mmd-pay-section"><?php echo $this->__('Payment Options for the Nett Fee after Subsidy') ?></dt>
 <script type="text/javascript">
 //<![CDATA[
     // payment.init() disables every input outside the chosen method's form; keep the funding radios usable.

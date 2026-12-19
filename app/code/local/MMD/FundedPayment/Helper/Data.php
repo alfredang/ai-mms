@@ -3,13 +3,17 @@
  * SG checkout payment rules (user rules 2026-12-19). The cart decides which
  * payment options the Funding/Payment step offers:
  *
- *   funded (TGS-) courses only, all self-sponsored    -> WSQ/CASL/SFC, IBF-STS, Bank Transfer, PayNow, HitPay
+ *   funded (TGS-) courses only, all self-sponsored    -> two sections (user request 2026-12-20):
+ *                                                        Funding Options: WSQ/CASL or IBF-STS Funding, picked
+ *                                                        from the courses (fundingOption, splitsFunding());
+ *                                                        Payment Options for the Nett Fee after Subsidy:
+ *                                                        Bank Transfer, PayNow, HitPay
  *   funded (TGS-) courses only, all company-sponsored -> two sections (user request 2026-12-19):
  *                                                        Funding Options: WSQ/CASL or IBF-STS Funding, picked
  *                                                        from the courses (fundingOption, splitsFunding());
- *                                                        Payment Options for the Net Fee Payment: Enhanced SFEC
- *                                                        (the sfec method), e-Invoice, Company Invoicing, Bank
- *                                                        Transfer, PayNow, HitPay
+ *                                                        Payment Options for the Nett Fee after Subsidy: Enhanced
+ *                                                        SFEC (the sfec method), e-Invoice, Company Invoicing,
+ *                                                        Bank Transfer, PayNow, HitPay
  *   non-WSQ (C-) courses only, all self-sponsored     -> Bank Transfer, PayNow, HitPay (user rule 2026-12-20)
  *   non-WSQ (C-) courses only, any other sponsorship  -> e-Invoice, Company Invoicing, Bank Transfer, PayNow, HitPay
  *   mixed or any other cart (self + company items,    -> every option (METHODS_ALL) plus the checkbox
@@ -34,9 +38,10 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
     const SFEC_KEY = 'enhanced_sfec';
 
     /**
-     * Company-sponsored funded cart (splitsFunding()): the Funding Options choice, kept in payment
-     * additional_information. Each option names the funding payment code it stands for (the code a
-     * self-sponsored cart pays with), sent to the LMS as facts.fundingOption.
+     * Funded-only cart, self- or company-sponsored (splitsFunding()): the Funding Options choice, kept
+     * in payment additional_information. Each option names the funding payment code it stands for (the
+     * code a mixed cart pays with), sent to the LMS as facts.fundingOption. The labels carry no
+     * bracketed note (user request 2026-12-20).
      */
     const FUNDING_KEY = 'funding_option';
     const FUNDING_OPTIONS = ['wsq' => 'cheque', 'ibf' => 'citrep'];
@@ -53,7 +58,8 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
     const COMPANY_TYPES = ['Multinational Corporation', 'Public Institution'];
     const COMPANY_TYPE_RENAMED = ['Government Agency' => 'Public Institution'];
 
-    const METHODS_FUNDED_SELF    = ['cheque', 'citrep', 'bankpayment', 'cash', 'hitpay'];
+    /** Payment for the fee; the funding is chosen apart (FUNDING_OPTIONS). */
+    const METHODS_FUNDED_SELF    = ['bankpayment', 'cash', 'hitpay'];
     /** Payment for the net fee; the funding is chosen apart (FUNDING_OPTIONS). */
     const METHODS_FUNDED_COMPANY = ['sfec', 'purchaseorder', 'invoicing', 'bankpayment', 'cash', 'hitpay'];
     const METHODS_NON_WSQ        = ['purchaseorder', 'invoicing', 'bankpayment', 'cash', 'hitpay'];
@@ -141,8 +147,9 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
     }
 
     /**
-     * SG cart (or order) of funded (TGS-) courses only, all company-sponsored: step 3 has two
-     * sections, Funding Options and Payment Options for the Net Fee Payment (user request 2026-12-19).
+     * SG cart (or order) of funded (TGS-) courses only, all self-sponsored or all company-sponsored:
+     * step 3 has two sections, Funding Options and "Payment Options for the Nett Fee after Subsidy"
+     * (user requests 2026-12-19, self and heading 2026-12-20).
      */
     public function splitsFunding($holder)
     {
@@ -150,12 +157,12 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
             return false;
         }
         $profile = $this->cartProfile($holder);
-        return $profile['funded'] && !$profile['nonFunded'] && $profile['sponsor'] === 'company';
+        return $profile['funded'] && !$profile['nonFunded'] && in_array($profile['sponsor'], ['self', 'company'], true);
     }
 
     /**
-     * The funding option the step starts on: IBF-STS when every course carries the IBF badge,
-     * else WSQ/CASL.
+     * The funding option the step selects, from the course type (user request 2026-12-20): IBF-STS
+     * when every course carries the IBF badge, else WSQ/CASL. The learner can still change it.
      */
     public function defaultFundingOption($quote)
     {

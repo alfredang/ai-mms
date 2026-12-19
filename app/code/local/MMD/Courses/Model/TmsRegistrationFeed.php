@@ -499,10 +499,10 @@ class MMD_Courses_Model_TmsRegistrationFeed
                 // Funding, citrep = IBF-STS, purchaseorder, invoicing, bankpayment, cash = PayNow, hitpay).
                 'fundingEligibility'=>$this->optionLabel($labels,'Funding Eligibility'),
                 'paymentMethod'=>$this->paymentMethod($read,$resource,(int)$row['order_id']),
-                // Company-sponsored funded cart (user request 2026-12-19): the funding chosen apart from the net
-                // fee payment, as the funding payment code it stands for (cheque = WSQ/CASL, citrep = IBF-STS);
-                // null for any other cart, whose paymentMethod is the funding itself. paymentMethod is then the
-                // net fee payment (sfec = Enhanced SFEC, with enhancedSfec true).
+                // Funded-only cart, self- or company-sponsored (user requests 2026-12-19, self 2026-12-20): the
+                // funding chosen apart from the payment, as the funding payment code it stands for (cheque =
+                // WSQ/CASL, citrep = IBF-STS); null for a mixed cart, whose paymentMethod may be the funding
+                // itself. paymentMethod is then the (net) fee payment (sfec = Enhanced SFEC, with enhancedSfec true).
                 'fundingOption'=>$this->fundingOption($read,$resource,(int)$row['order_id'])),
             // TPG enrolment details from SG checkout step 2 (user request 2026-12-19): the sponsoring
             // company (with UEN and contact) and a self-sponsored learner's NRIC/FIN, date of birth,
