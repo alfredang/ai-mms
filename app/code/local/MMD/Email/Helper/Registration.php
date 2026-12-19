@@ -221,10 +221,14 @@ class MMD_Email_Helper_Registration extends Mage_Core_Helper_Abstract
         if ($billing && trim((string) $billing->getTelephone()) !== '') $html .= $row('Phone', $e($billing->getTelephone()));
         if ($order->getPayment()) {
             try {
-                $paymentText = $order->getPayment()->getMethodInstance()->getTitle();
-                if (Mage::helper('mmd_fundedpayment')->hasSfecClaim($order->getPayment())) $paymentText .= ' + Enhanced SFEC';
-                $html .= $row('Payment', $e($paymentText));
+                $html .= $row('Payment', $e($order->getPayment()->getMethodInstance()->getTitle()));
             } catch (Exception $ex) {}
+            // Enhanced SFEC, wherever checkout offered the box (SG funded company or mixed carts; user rule 2026-12-19).
+            $fp = Mage::helper('mmd_fundedpayment');
+            $sfec = $fp->hasSfecClaim($order->getPayment());
+            if ($sfec || $fp->canClaimSfec($order)) {
+                $html .= $row('Enhanced SFEC', $sfec ? 'Yes, the company will claim the SkillsFuture Enterprise Credit (SFEC)' : 'No');
+            }
         }
         $note = trim((string) $order->getCustomerNote());
         if ($note !== '') $html .= $row('Your message', nl2br($e($note)));

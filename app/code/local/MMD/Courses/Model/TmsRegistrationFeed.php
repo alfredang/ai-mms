@@ -490,7 +490,9 @@ class MMD_Courses_Model_TmsRegistrationFeed
                 'deliveryLabels'=>array_intersect_key($labels,array_flip(array('Mode','Training Mode','Mode of Training','Delivery Mode','Class Type','Venue','Training Venue','Location'))),
                 // "Self-Sponsored" / "Employer-Sponsored" as chosen at checkout; null when the product has no such option.
                 // The LMS order enrolment flow sends the SWDA form or the company form by it.
-                'sponsorship'=>$this->sponsorshipLabel($labels)),
+                'sponsorship'=>$this->sponsorshipLabel($labels),
+                // The order's Enhanced SFEC tick at checkout (SG funded company or mixed carts), for the LMS invoice.
+                'enhancedSfec'=>$this->enhancedSfec($read,$resource,(int)$row['order_id'])),
             'nativeClass'=>$nativeClass,'issues'=>array_values(array_unique($issues)));
     }
 
@@ -527,6 +529,18 @@ class MMD_Courses_Model_TmsRegistrationFeed
     {
         $dates=$this->dates(Mage::getModel('mmd_rolemanager/courseRunEnrolmentService'),$rawDate);$times=$this->singleTimeSpan($rawTime);
         return $dates && $times?array('startDate'=>$dates[0],'endDate'=>$dates[1],'startTime'=>$times[0],'endTime'=>$times[1]):null;
+    }
+
+    /**
+     * Did the buyer tick Enhanced SFEC at checkout? Payment additional_information
+     * 'enhanced_sfec' (MMD_FundedPayment, user rule 2026-12-19).
+     */
+    private function enhancedSfec($read,$resource,$orderId)
+    {
+        $raw=(string)$read->fetchOne($read->select()->from($resource->getTableName('sales_flat_order_payment'),array('additional_information'))
+            ->where('parent_id = ?',$orderId)->limit(1));
+        $info=$raw!==''?@unserialize($raw,array('allowed_classes'=>false)):array();
+        return is_array($info) && !empty($info[MMD_FundedPayment_Helper_Data::SFEC_KEY]);
     }
 
     /** The value of the order item's "Sponsorship" option (same match as MMD_Proforma_Helper_Data). */
