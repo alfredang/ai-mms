@@ -229,6 +229,14 @@
                 <schedule><cron_expr>* * * * *</cron_expr></schedule>
                 <run><model>mmd_rolemanager/cron_classFormation::run</model></run>
             </mmd_rolemanager_class_formation>
+            <!-- Event trigger: a non-WSQ (C-code) class is sent to the TMS for payroll on the first
+                 run after its last day ends, once per class. Every 5 minutes, so it goes out within
+                 5 minutes of the class ending. Off until mmd/class_completed_push/enabled = 1
+                 (Model/Cron/ClassCompletedPush.php). -->
+            <mmd_rolemanager_class_completed_push>
+                <schedule><cron_expr>*/5 * * * *</cron_expr></schedule>
+                <run><model>mmd_rolemanager/cron_classCompletedPush::run</model></run>
+            </mmd_rolemanager_class_completed_push>
             <!-- Non-WSQ class emails to learners — daily 10:00 store time, SG/MY/GH.
                  Confirmed C-prefix classes: Final Class Confirmation 7 days ahead,
                  Welcome to LMS 3 days ahead; one email per class from the site's Gmail

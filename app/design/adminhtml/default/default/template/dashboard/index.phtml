@@ -12645,6 +12645,7 @@ $_apiCategories = array(
                 'queryParams' => array(
                     array('name' => 'sku', 'type' => 'string', 'required' => true, 'description' => 'Course code, e.g. C138 or TGS-2023021752. 404 if not found or disabled.'),
                 ),
+                'notes' => array('Auth: accepts either the WSQ Schedule API key or the Course/Class Sync key (mmd/course_sync/api_key). The TMS uses the Sync key for its list-price lookup.'),
                 'exampleRequest' => "curl -H \"X-API-Key: <key>\" \\\n  \"__BASE_URL__/courses/api_courses?sku=C138\"",
                 'exampleResponse' => "{\n  \"data\": {\n    \"sku\": \"C138\", \"name\": \"Python 3 Essential Training\",\n    \"overview\": \"...\", \"prerequisites\": \"...\", \"duration\": \"15\",\n    \"fee\": { \"list_price\": \"S\$600.00\", \"currency\": \"SGD\" },\n    \"mode\": \"Classroom and/or Live Online\",\n    \"funding_badges\": [\"WSQ\", \"SkillsFuture Credit\"],\n    \"registration_url\": \".../#schedule\",\n    \"brochure_url\": \"https://drive.google.com/...\",\n    \"trainers\": [\"Dr Alvin Ang\"],\n    \"trainer_profile\": \"Dr Alvin Ang\\nDr Alvin Ang is ...\"\n  }\n}",
             ),
@@ -12783,7 +12784,7 @@ $_apiCategories = array(
                     array('name' => 'page_size', 'type' => 'int', 'required' => false, 'description' => 'Default 200, max 500'),
                     array('name' => 'since', 'type' => 'string', 'required' => false, 'description' => 'YYYY-MM-DD — only classes ending on/after this date'),
                 ),
-                'notes' => array('A class is exported when CONFIRMED (trainer assigned) AND COMPLETED (end date, or start date for one-day runs, before today). Read-only, never mutates.'),
+                'notes' => array('A class is exported when CONFIRMED (trainer assigned) AND COMPLETED (end date, or start date for one-day runs, before today). learners_attended = distinct roster learners with a present mark in a session still on the class timetable (removed sessions and removed learners are not counted). Read-only, never mutates.'),
                 'exampleRequest' => "curl -H \"X-API-Key: <key>\" \\\n  \"__BASE_URL__/courses/api_completed_classes?page=1&page_size=200\"",
                 'exampleResponse' => "{\n  \"success\": true, \"page\": 1, \"total\": 84,\n  \"classes\": [{\n    \"class_code\": \"MY000017\", \"course_title\": \"...\", \"course_code\": \"M042\",\n    \"start_date\": \"2026-07-01\", \"end_date\": \"2026-07-02\",\n    \"trainer_name\": \"...\", \"learners_attended\": 8\n  }]\n}",
             ),
