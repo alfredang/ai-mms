@@ -217,6 +217,19 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
     }
 
     /**
+     * SG cart (or order) of non-WSQ (C-) courses only: it shows no funding information
+     * (user rule 2026-12-20), e.g. no Company Invoicing note (MMD_FundedPayment_Model_Invoicing).
+     */
+    public function isNonWsqOnly($holder)
+    {
+        if (!$holder || !$this->isSgQuote($holder)) {
+            return false;
+        }
+        $profile = $this->cartProfile($holder);
+        return $profile['nonFunded'] && !$profile['funded'];
+    }
+
+    /**
      * Company note under the WSQ/CASL (cheque) or IBF-STS (citrep) option:
      * payment/<code>/customtext_company, shown where the company options are
      * offered (any funded SG cart except an all-self-sponsored funded-only one;

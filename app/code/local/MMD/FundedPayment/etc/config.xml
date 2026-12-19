@@ -38,6 +38,11 @@
                     <citrep>MMD_FundedPayment_Model_Citrep</citrep>
                 </rewrite>
             </citrep>
+            <invoicing>
+                <rewrite>
+                    <invoicing>MMD_FundedPayment_Model_Invoicing</invoicing>
+                </rewrite>
+            </invoicing>
         </models>
         <helpers>
             <mmd_fundedpayment>

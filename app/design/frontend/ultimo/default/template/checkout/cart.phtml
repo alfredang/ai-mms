@@ -273,7 +273,7 @@
 			<?php /* Courses never ship: no shipping-estimate column, so the coupon box sits flush left. */ ?>
 			<div class="grid-full alpha omega cart-coupon">
             	<?php echo $this->getChildHtml('coupon') ?>
-            	<?php if (Mage::app()->getStore()->getCode() === 'singapore'): /* SG-only: funding wording */ ?>
+            	<?php if (Mage::app()->getStore()->getCode() === 'singapore' && !empty($_cartProfile['funded'])): /* SG-only funding wording, and never for non-WSQ courses only (user rule 2026-12-20) */ ?>
             	<p class="cart-coupon__note"><?php echo $this->__('Funded courses are not eligible for discount.') ?></p>
             	<?php endif; ?>
             </div>
