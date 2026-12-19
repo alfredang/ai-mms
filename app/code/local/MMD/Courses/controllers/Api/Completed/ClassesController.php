@@ -14,7 +14,8 @@
  *   course_code       — course_runs.course_sku
  *   start_date / end_date
  *   trainer_name      — admin_user firstname+lastname via trainer_user_id
- *   learners_attended — mmd_course_run_attendance rows with is_present=1
+ *   learners_attended — distinct roster learners with is_present=1 in a session still on the
+ *                       class timetable (removed sessions and removed learners are not counted)
  *
  * Read-only: never mutates any table. No numeric IDs are exported.
  */
@@ -55,11 +56,7 @@ class MMD_Courses_Api_Completed_ClassesController extends Mage_Core_Controller_F
                 "SELECT attribute_id FROM eav_attribute WHERE entity_type_id = 4 AND attribute_code = 'name' LIMIT 1"
             );
 
-            $where = "r.class_id IS NOT NULL
-                  AND (r.trainer_user_id IS NOT NULL OR r.trainer_option_id IS NOT NULL)
-                  AND COALESCE(r.course_end_date, r.course_start_date) IS NOT NULL
-                  AND COALESCE(r.course_end_date, r.course_start_date) < CURDATE()"
-                . $sinceSql;
+            $where = Mage::getModel('mmd_rolemanager/completedClasses')->whereSql() . $sinceSql;
 
             $total = (int) $read->fetchOne(
                 "SELECT COUNT(*) FROM course_runs r WHERE $where",
@@ -75,8 +72,7 @@ class MMD_Courses_Api_Completed_ClassesController extends Mage_Core_Controller_F
                         r.course_start_date AS start_date,
                         COALESCE(r.course_end_date, r.course_start_date) AS end_date,
                         TRIM(CONCAT(COALESCE(u.firstname,''), ' ', COALESCE(u.lastname,''))) AS trainer_name,
-                        (SELECT COUNT(DISTINCT a.learner_email) FROM mmd_course_run_attendance a
-                          WHERE a.run_id = r.run_id AND a.is_present = 1) AS learners_attended
+                        r.run_id, r.product_id
                    FROM course_runs r
               LEFT JOIN admin_user u ON u.user_id = r.trainer_user_id
               LEFT JOIN catalog_product_entity_varchar pv
@@ -86,6 +82,15 @@ class MMD_Courses_Api_Completed_ClassesController extends Mage_Core_Controller_F
                   LIMIT $pgSize OFFSET $offset",
                 $binds
             );
+
+            // learners_attended: roster learners with a present mark in a current session only
+            // (RoleManager Model/CompletedClasses), the same count the completion push sends.
+            $done = Mage::getModel('mmd_rolemanager/completedClasses');
+            foreach ($rows as &$row) {
+                $row['learners_attended'] = $done->attendedCount($row['run_id'], $row['product_id'], $row['start_date'], $row['end_date']);
+                unset($row['run_id'], $row['product_id']);
+            }
+            unset($row);
 
             $this->_json(200, array(
                 'success'     => true,

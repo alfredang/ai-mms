@@ -31,12 +31,17 @@ class MMD_Courses_Api_CoursesController extends Mage_Core_Controller_Front_Actio
 
     public function indexAction()
     {
+        // Either key is accepted: the WSQ Schedule key (bots, course feed) or the course-sync
+        // key the TMS already holds for the completed-classes pull (mmd/course_sync/api_key).
         $expected = trim((string) Mage::getStoreConfig(self::CONFIG_PATH_API_KEY));
-        if ($expected === '') {
+        $syncKey  = trim((string) Mage::getStoreConfig('mmd/course_sync/api_key'));
+        if ($expected === '' && $syncKey === '') {
             return $this->_json(503, $this->_errEnvelope('api_disabled', 'API key not configured.'));
         }
         $provided = (string) $this->getRequest()->getHeader('X-API-Key');
-        if (!hash_equals($expected, $provided)) {
+        $ok = ($expected !== '' && hash_equals($expected, $provided))
+            || ($syncKey !== '' && hash_equals($syncKey, $provided));
+        if (!$ok) {
             return $this->_json(401, $this->_errEnvelope('unauthorized', 'Invalid or missing X-API-Key.'));
         }
 
