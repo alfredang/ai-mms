@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<!-- MMD_Appeal: the Candidate Appeal Form as its own page, /appeal/ (every site). SG's category page
+     assessment-appeal-form.html shows the same template through its CMS block appeal_landing. -->
+<layout version="0.1.0">
+    <mmd_appeal_index_index>
+        <reference name="root">
+            <action method="setTemplate"><template>page/1column.phtml</template></action>
+        </reference>
+        <reference name="content">
+            <block type="core/template" name="appeal.form" template="mmd_appeal/form.phtml">
+                <action method="setIsPage"><value>1</value></action>
+            </block>
+        </reference>
+    </mmd_appeal_index_index>
+</layout>

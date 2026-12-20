@@ -1,4 +1,24 @@
-<?php $ts=Mage::helper('magentocaptcha/turnstile'); $k=$ts->getSiteKey(); $u=Mage::getUrl('appeal/index/post'); ?>
+<?php
+/* Candidate (Assessment) Appeal Form, posts to appeal/index/post (MMD_Appeal). Shown on SG's category page
+   assessment-appeal-form.html (CMS block appeal_landing) and, with is_page set (layout appeal.xml), as the
+   page /appeal/ on every site. User request 2026-12-20: replaces the Google Form, so it also asks the time
+   of assessment and the assessor's name; ?course=<SKU> (the Course Info link) fills in the course, and
+   after an error the form is filled in again with what was typed (session appeal_form_data). */
+$ts = Mage::helper('magentocaptcha/turnstile'); $k = $ts->getSiteKey(); $u = Mage::getUrl('appeal/index/post');
+$saved = (array) Mage::getSingleton('core/session')->getAppealFormData(true);
+$courseCode = trim((string) $this->getRequest()->getParam('course', ''));
+$courseTitle = '';
+if ($courseCode !== '' && strlen($courseCode) <= 64) {
+    $p = Mage::getModel('catalog/product')->loadByAttribute('sku', $courseCode);
+    $courseTitle = $p ? (string) $p->getName() : '';
+}
+$defaults = array('course' => $courseTitle, 'course_code' => $courseCode);
+$v = function ($key) use ($saved, $defaults) {
+    $val = isset($saved[$key]) && !is_array($saved[$key]) ? $saved[$key] : (isset($defaults[$key]) ? $defaults[$key] : '');
+    return $this->escapeHtml((string) $val);
+};
+$today = Mage::getModel('core/date')->date('Y-m-d');
+?>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 <style>
 .tca-w{max-width:760px;margin:34px auto 0;background:#fff;border:1px solid #e6e9ef;border-radius:16px;box-shadow:0 18px 50px rgba(15,23,42,.08);overflow:hidden}
@@ -9,38 +29,46 @@
 .tca-f input:focus,.tca-f textarea:focus{outline:none;border-color:#14b8a6;box-shadow:0 0 0 3px rgba(20,184,166,.16);background:#fff}.tca-f textarea{min-height:120px;resize:vertical}
 .tca-e{color:#dc2626;font-size:14px;margin:0 0 14px;min-height:1px}
 .tca-s{display:inline-flex;align-items:center;gap:10px;background:#f4511e;color:#fff;border:0;border-radius:999px;padding:14px 30px;font-size:16px;font-weight:700;cursor:pointer}.tca-s:hover{background:#d63c0c}
+.tca-intro{max-width:760px;margin:0 auto;color:#0f172a;line-height:1.6}.tca-intro h1{font-size:26px;font-weight:800;margin:0 0 10px}.tca-intro p{color:#475569;font-size:16px;margin:0 0 6px}
 </style>
+<?php if ($this->getIsPage()): ?>
+<div class="tca-intro"><h1><?php echo $this->__('Candidate Appeal Form') ?></h1><p><?php echo $this->__('If you disagree with an assessment decision and discussing it with the assessor or the assessment manager did not resolve it, lodge your appeal here within <strong>7 days</strong>, giving your reasons. An Assessment Appeal Panel reviews it and tells you the outcome within <strong>2 weeks</strong>. The panel\'s decision is final.') ?></p></div>
+<?php endif; ?>
 <div class="tca-w" id="appeal-enquiry">
   <div class="tca-h"><h3><?php echo $this->__('Submit an Assessment Appeal') ?></h3><p><?php echo $this->__('Complete the form below and our assessment team will review your appeal.') ?></p></div>
   <div class="tca-b"><form action="<?php echo $u ?>" method="post" id="appealForm" name="appealForm">
     <div class="tca-e" id="appeal-error"></div>
-    <div class="tca-row"><div class="tca-f"><label><?php echo $this->__('Name') ?> <span class="r">*</span></label><input type="text" name="name" maxlength="255"/></div>
-      <div class="tca-f"><label><?php echo $this->__('Email') ?> <span class="r">*</span></label><input type="email" name="email" maxlength="255"/></div></div>
-    <div class="tca-row"><div class="tca-f"><label><?php echo $this->__('Phone') ?> <span class="r">*</span></label><input type="text" name="telephone" maxlength="64"/></div>
-      <div class="tca-f"><label><?php echo $this->__('NRIC') ?> <span class="r">*</span></label><input type="text" name="nric" maxlength="32"/></div></div>
-    <div class="tca-row"><div class="tca-f"><label><?php echo $this->__('Course Title') ?> <span class="r">*</span></label><input type="text" name="course" maxlength="255"/></div>
-      <div class="tca-f"><label><?php echo $this->__('Course Code') ?> <span class="r">*</span></label><input type="text" name="course_code" maxlength="64"/></div></div>
-    <div class="tca-row"><div class="tca-f"><label><?php echo $this->__('Course Start Date') ?> <span class="r">*</span></label><input type="text" name="course_start_date" maxlength="64" placeholder="<?php echo $this->__('e.g. 12 May 2026') ?>"/></div>
-      <div class="tca-f"><label><?php echo $this->__('Course End Date') ?> <span class="r">*</span></label><input type="text" name="course_end_date" maxlength="64" placeholder="<?php echo $this->__('e.g. 16 May 2026') ?>"/></div></div>
-    <div class="tca-f full"><label><?php echo $this->__('Assessment Date') ?> <span class="r">*</span></label><input type="text" name="assessment_date" maxlength="64" placeholder="<?php echo $this->__('e.g. 16 May 2026') ?>"/></div>
-    <div class="tca-f full"><label><?php echo $this->__('Reason to Appeal') ?> <span class="r">*</span></label><textarea name="comment" placeholder="<?php echo $this->__('Explain the grounds for your assessment appeal.') ?>"></textarea></div>
+    <div class="tca-row"><div class="tca-f"><label for="ap-name"><?php echo $this->__('Name') ?> <span class="r">*</span></label><input type="text" id="ap-name" name="name" maxlength="255" value="<?php echo $v('name') ?>" autocomplete="name"/></div>
+      <div class="tca-f"><label for="ap-email"><?php echo $this->__('Email') ?> <span class="r">*</span></label><input type="email" id="ap-email" name="email" maxlength="255" value="<?php echo $v('email') ?>" autocomplete="email"/></div></div>
+    <div class="tca-row"><div class="tca-f"><label for="ap-tel"><?php echo $this->__('Phone') ?> <span class="r">*</span></label><input type="text" id="ap-tel" name="telephone" maxlength="64" value="<?php echo $v('telephone') ?>" autocomplete="tel"/></div>
+      <div class="tca-f"><label for="ap-nric"><?php echo $this->__('NRIC / Passport No.') ?> <span class="r">*</span></label><input type="text" id="ap-nric" name="nric" maxlength="32" value="<?php echo $v('nric') ?>" autocomplete="off"/></div></div>
+    <div class="tca-row"><div class="tca-f"><label for="ap-course"><?php echo $this->__('Course Title') ?> <span class="r">*</span></label><input type="text" id="ap-course" name="course" maxlength="255" value="<?php echo $v('course') ?>"/></div>
+      <div class="tca-f"><label for="ap-code"><?php echo $this->__('Course Code') ?> <span class="r">*</span></label><input type="text" id="ap-code" name="course_code" maxlength="64" value="<?php echo $v('course_code') ?>"/></div></div>
+    <div class="tca-row"><div class="tca-f"><label for="ap-start"><?php echo $this->__('Course Start Date') ?> <span class="r">*</span></label><input type="date" id="ap-start" name="course_start_date" max="<?php echo $today ?>" value="<?php echo $v('course_start_date') ?>"/></div>
+      <div class="tca-f"><label for="ap-end"><?php echo $this->__('Course End Date') ?></label><input type="date" id="ap-end" name="course_end_date" value="<?php echo $v('course_end_date') ?>"/></div></div>
+    <div class="tca-row"><div class="tca-f"><label for="ap-adate"><?php echo $this->__('Date of Assessment') ?> <span class="r">*</span></label><input type="date" id="ap-adate" name="assessment_date" max="<?php echo $today ?>" value="<?php echo $v('assessment_date') ?>"/></div>
+      <div class="tca-f"><label for="ap-atime"><?php echo $this->__('Time of Assessment') ?> <span class="r">*</span></label><input type="time" id="ap-atime" name="assessment_time" value="<?php echo $v('assessment_time') ?>"/></div></div>
+    <div class="tca-f full"><label for="ap-assessor"><?php echo $this->__('Name of Assessor') ?> <span class="r">*</span></label><input type="text" id="ap-assessor" name="assessor_name" maxlength="255" value="<?php echo $v('assessor_name') ?>"/></div>
+    <div class="tca-f full"><label for="ap-comment"><?php echo $this->__('Reason to Appeal') ?> <span class="r">*</span></label><textarea id="ap-comment" name="comment" maxlength="5000" placeholder="<?php echo $this->__('Explain the grounds for your assessment appeal.') ?>"><?php echo $v('comment') ?></textarea></div>
     <input type="text" name="hideit" value="" tabindex="-1" autocomplete="off" style="display:none !important;"/>
     <input type="hidden" name="cf-turnstile-response" id="appeal-tk" value=""/>
     <?php if ($k): ?><div class="cf-turnstile" data-sitekey="<?php echo $this->htmlEscape($k) ?>" data-appearance="interaction-only" data-callback="onApTs" data-error-callback="onApTsE" data-expired-callback="onApTsX"></div><?php endif; ?>
     <button type="submit" id="appeal-submit" class="tca-s"><?php echo $this->__('Submit Appeal') ?></button>
   </form></div>
 </div>
-<script>(function(){var EN=<?php echo $k?'true':'false'; ?>,ps=false;
+<script>(function(){var EN=<?php echo $k?'true':'false'; ?>,ps=false,TODAY="<?php echo $today ?>";
 function v(){var e="",f=document.forms["appealForm"];
 if(!f["name"].value)e+="Please enter your name<br/>";
-if(!/^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,})+$/.test(f["email"].value))e+="Please enter a valid email<br/>";
+if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f["email"].value.trim()))e+="Please enter a valid email<br/>";
 if(!f["telephone"].value)e+="Please enter your phone<br/>";
-if(!f["nric"].value)e+="Please enter your NRIC<br/>";
+if(!f["nric"].value)e+="Please enter your NRIC or passport number<br/>";
 if(!f["course"].value)e+="Please enter the course title<br/>";
 if(!f["course_code"].value)e+="Please enter the course code<br/>";
 if(!f["course_start_date"].value)e+="Please enter the course start date<br/>";
-if(!f["course_end_date"].value)e+="Please enter the course end date<br/>";
-if(!f["assessment_date"].value)e+="Please enter the assessment date<br/>";
+if(!f["assessment_date"].value)e+="Please enter the date of assessment<br/>";
+else if(f["assessment_date"].value>TODAY)e+="The date of assessment cannot be in the future<br/>";
+if(!f["assessment_time"].value)e+="Please enter the time of assessment<br/>";
+if(!f["assessor_name"].value)e+="Please enter the name of the assessor<br/>";
 if(!f["comment"].value)e+="Please state your reason to appeal<br/>";
 document.getElementById("appeal-error").innerHTML=e;return e==="";}
 function s(){var b=document.getElementById("appeal-submit");if(b)b.disabled=true;document.forms["appealForm"].submit();}

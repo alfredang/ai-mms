@@ -1,10 +1,13 @@
 <?xml version="1.0"?>
 <!--
-  MMD_Appeal — Corporate Application lead magnet. The corporate-application.html
-  landing page posts to appeal/index/post; the controller enforces the same
-  invisible spam shield as Contact Us (honeypot + Cloudflare Turnstile), stores
-  the application in mmd_appeal_lead, and emails the corporate mailbox. Admin grid:
-  Marketing -> Corporate Application Leads (adminhtml/corporatelead).
+  MMD_Appeal: the Candidate (Assessment) Appeal Form. User request 2026-12-20: an internal form, never a
+  Google Form, on SG, MY and GH. The form is this module's page /appeal/ (indexAction, template
+  appeal/form.phtml; SG's old CMS page assessment-appeal-form.html 301s to it, migration 2030), linked from
+  step 4 of the Appeal Process in the Course Info tab of SG funded courses (course_info_funding.phtml).
+  appeal/index/post (honeypot + Cloudflare Turnstile) saves the appeal in mmd_appeal_lead, sends it to the
+  LMS (ai-lms-tms POST /api/external/assessment-appeal, the MMD_Courses_Model_LmsOrderPush address and key;
+  hourly retry cron below) and emails it To the Finance team, Cc the Operations team. Admin grid:
+  adminhtml/appeallead.
 -->
 <config>
     <modules><MMD_Appeal><version>1.0.0</version></MMD_Appeal></modules>
@@ -33,12 +36,23 @@
                 <args><module>MMD_Appeal</module><frontName>appeal</frontName></args>
             </mmd_appeal>
         </routers>
+        <layout>
+            <updates><mmd_appeal><file>appeal.xml</file></mmd_appeal></updates>
+        </layout>
     </frontend>
     <admin>
         <routers><adminhtml><args><modules>
             <mmd_appeal before="Mage_Adminhtml">MMD_Appeal_Adminhtml</mmd_appeal>
         </modules></args></adminhtml></routers>
     </admin>
+    <crontab>
+        <jobs>
+            <mmd_appeal_lms_retry>
+                <schedule><cron_expr>17 * * * *</cron_expr></schedule>
+                <run><model>mmd_appeal/cron::retry</model></run>
+            </mmd_appeal_lms_retry>
+        </jobs>
+    </crontab>
     <default>
         <mmd_appeal><lead><recipient_email>sales@tertiarycourses.com.sg</recipient_email></lead></mmd_appeal>
     </default>

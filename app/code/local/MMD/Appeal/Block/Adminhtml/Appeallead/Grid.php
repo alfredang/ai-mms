@@ -16,7 +16,10 @@ class MMD_Appeal_Block_Adminhtml_Appeallead_Grid extends Mage_Adminhtml_Block_Wi
         $this->addColumn('course_start_date', array('header'=>$h->__('Start Date'),'index'=>'course_start_date'));
         $this->addColumn('course_end_date', array('header'=>$h->__('End Date'),'index'=>'course_end_date'));
         $this->addColumn('assessment_date', array('header'=>$h->__('Assessment Date'),'index'=>'assessment_date'));
+        $this->addColumn('assessment_time', array('header'=>$h->__('Time'),'index'=>'assessment_time','width'=>60));
+        $this->addColumn('assessor_name', array('header'=>$h->__('Assessor'),'index'=>'assessor_name'));
         $this->addColumn('message', array('header'=>$h->__('Reason'),'index'=>'message','truncate'=>50));
+        $this->addColumn('lms_status', array('header'=>$h->__('LMS'),'index'=>'lms_status','width'=>80,'type'=>'options','options'=>array('sent'=>'Saved','pending'=>'Pending','failed'=>'Failed','off'=>'Not linked')));
         $this->addColumn('status', array('header'=>$h->__('Status'),'index'=>'status','width'=>90,'type'=>'options','options'=>array('new'=>'New','reviewed'=>'Reviewed','closed'=>'Closed')));
         return parent::_prepareColumns();
     }

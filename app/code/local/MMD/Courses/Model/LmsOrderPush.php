@@ -238,6 +238,12 @@ class MMD_Courses_Model_LmsOrderPush
         return array('status' => $status, 'json' => json_decode((string) $raw, true), 'error' => '');
     }
 
+    /** The LMS address and key for other storefront-to-LMS calls (MMD_Appeal), or null. */
+    public function lmsConnection()
+    {
+        return $this->_connection();
+    }
+
     /** The LMS address (plain https only) and key, or null. */
     private function _connection()
     {
