@@ -119,6 +119,10 @@ rm -rf /var/www/html/var/cache/* \
 # Server, port, db and password come from the <cache> block of app/etc/local.xml (SG prod's Redis
 # has a password: the old flush sent none and was skipped with NOAUTH on every deploy, 2026-12-20).
 # Only the cache db is flushed; sessions stay in MySQL. Non-fatal: a failed flush only logs.
+# The old container keeps serving until Coolify swaps it out and shares this Redis, so it can
+# write its own config/layout back after this flush (2026-12-20: /appeal/ rendered blank on SG,
+# a pre-deploy layout cached for its handle). flush_redis_cache runs again after the swap (end of file).
+flush_redis_cache() {
 if grep -q "Cm_Cache_Backend_Redis" /var/www/html/app/etc/local.xml 2>/dev/null; then
     php -r '
         require "/var/www/html/vendor/autoload.php";
@@ -138,6 +142,8 @@ if grep -q "Cm_Cache_Backend_Redis" /var/www/html/app/etc/local.xml 2>/dev/null;
         }
     ' 2>/dev/null || true
 fi
+}
+flush_redis_cache
 
 # Guarantee the merge-bundle directories exist AND are writable by Apache.
 # Required because:
@@ -472,5 +478,9 @@ php /var/www/html/scripts/maintenance/flat-url-debug.php \
         sleep 60
     done
 ) &
+
+# Flush the Redis cache again once the old container is gone (see flush_redis_cache above):
+# 2 and 5 minutes after Apache starts, past the health check and the swap. Non-fatal.
+( sleep 120; flush_redis_cache; sleep 180; flush_redis_cache ) &
 
 exec apache2-foreground
