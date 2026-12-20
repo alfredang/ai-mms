@@ -123,6 +123,16 @@
 	<?php //
 		$b = array();
 		$b['primary'] = $theme->getFormattedBlocks($this, 'block_footer_column', $theme->getCfg('footer/links_column_auto_width'));
+		/* The app badges of the Contact Us column (cms block content, every site) get a
+		   heading naming this site's app; the footer bar no longer repeats the badges. */
+		try {
+			$mmdApp = Mage::helper('mmd_mobileapi')->storeApp();
+			if ($mmdApp && is_string($b['primary']) && strpos($b['primary'], 'mmd-app-heading') === false) {
+				$b['primary'] = preg_replace('/<div class="app-store-badge"/',
+					'<h6 class="block-title heading mmd-app-heading" style="margin:22px 0 0;">Get the ' . $this->escapeHtml($mmdApp['name']) . ' App</h6>$0',
+					$b['primary'], 1);
+			}
+		} catch (Exception $e) {}
 		if ($tmp = $this->getChildHtml('block_footer_primary_bottom_left'))
 		{
 			$b['primary_bottom']['left'] = $tmp;
@@ -215,7 +225,6 @@
                 <div class="section clearer">
                 
                 	<div class="item item-left">
-                    	<?php /* Native app badges for this site's country (live stores only). */ try { echo Mage::helper('mmd_mobileapi')->appBadgesHtml('footer'); } catch (Exception $e) {} ?>
                     	<p class="footer-copyright"><?php echo str_replace('{{year}}', date('Y'), $this->getCopyright()); ?></p>
                     	<?php /* Malaysia shows its own legal entity (MY partner sign-off); SG unchanged. */ ?>
                     	<p class="powered-by">Powered by <a href="https://www.tertiaryinfotech.com/" target="_blank" rel="noopener"><?php echo Mage::app()->getStore()->getCode() === 'malaysia' ? 'Tertiary Infotech Sdn. Bhd.' : 'Tertiary Infotech Academy Pte Ltd'; ?></a></p>
