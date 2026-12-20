@@ -5,7 +5,8 @@
    and by prerequisite.phtml (non-WSQ courses on SG, every course on MY / GH).
    The steps follow each site's own class-reschedule.html, refund-request.html and
    cancellation-policy.html pages; keep them in step when those pages change.
-   SG: no penalty for withdrawing. MY / GH: withdrawal is not permitted, replacement is.
+   No penalty for withdrawing on any site (user decision 2026-12-20: MY / GH match SG; their
+   cancellation-policy.html pages were changed with it). MY / GH differ only in their form.
    No funding wording unless has_sfc is set (non-WSQ courses carry none). */
 $_isSg = (Mage::app()->getStore()->getCode() === 'singapore');
 $_hasSfc = $_isSg && (bool) $this->getHasSfc();
@@ -28,22 +29,20 @@ $_page = function ($path) { return $this->escapeHtml(Mage::getUrl('', array('_di
 <?php endif; ?>
 
 <h2>How to Withdraw from the Course</h2>
-<?php if ($_isSg): ?>
 <p>There is no penalty for withdrawing. Please read our <a href="<?php echo $_page('cancellation-policy.html'); ?>">Cancellation, Rescheduling &amp; Refund Policy</a> first.</p>
 <ol>
+<?php if ($_isSg): ?>
 <li>Fill up the <a href="<?php echo $_page('refund-request.html'); ?>">Withdrawal Form</a> with the course, your order or invoice number, the nett amount you paid and the amount to refund.</li>
+<?php else: ?>
+<li>Fill up the <a href="<?php echo $_page('refund-request.html'); ?>">Refund Request</a> form with your name, email, phone number, the course code, title and date, and your reason.</li>
+<?php endif; ?>
 <?php if ($_hasSfc): ?>
 <li>If you paid with SkillsFuture Credit, cancel the claim on MySkillsFuture on or before the course start date.</li>
 <?php endif; ?>
+<?php if ($_isSg): ?>
 <li>Our Finance and Operations teams reply within <strong>7 working days</strong>. A course fee paid by card, PayNow or bank transfer is refunded in full.</li>
+<?php else: ?>
+<li>We reply within <strong>7 working days</strong>. A course fee already paid is refunded in full.</li>
+<?php endif; ?>
 </ol>
 <p><strong>Replacing a trainee:</strong> a company can replace a registered trainee with at least 3 days' notice before the course starts. Group training booked with an external venue or catering cannot be cancelled or withdrawn; the full course fee is payable.</p>
-<?php else: ?>
-<p>Please read our <a href="<?php echo $_page('cancellation-policy.html'); ?>">Cancellation, Rescheduling &amp; Refund Policy</a> first. Once you have registered, the course fee is payable whether or not you attend, and cancellation or withdrawal is not permitted.</p>
-<ol>
-<li>If you cannot attend, move to another class date (see How to Reschedule Your Class) or send a replacement.</li>
-<li>To ask for a refund, fill up the <a href="<?php echo $_page('refund-request.html'); ?>">Refund Request</a> form with your name, email, phone number, the course code, title and date, and your reason.</li>
-<li>We review each request against the policy and reply by email.</li>
-</ol>
-<p><strong>Replacing a participant:</strong> a company can replace a registered participant with at least 3 days' notice before the course starts.</p>
-<?php endif; ?>
