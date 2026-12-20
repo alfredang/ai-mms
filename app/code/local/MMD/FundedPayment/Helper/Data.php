@@ -7,7 +7,8 @@
  *                                                        Funding Options: WSQ/CASL or IBF-STS Funding, picked
  *                                                        from the courses (fundingOption, splitsFunding());
  *                                                        Payment Options for the Nett Fee after Subsidy:
- *                                                        Invoice for Nett Fee, Bank Transfer, PayNow, HitPay
+ *                                                        Invoice for Nett Fee, PSEA (offersPsea()), Bank
+ *                                                        Transfer, PayNow, HitPay
  *   funded (TGS-) courses only, all company-sponsored -> two sections (user request 2026-12-19):
  *                                                        Funding Options: WSQ/CASL or IBF-STS Funding, picked
  *                                                        from the courses (fundingOption, splitsFunding());
@@ -61,7 +62,7 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
     const COMPANY_TYPE_RENAMED = ['Government Agency' => 'Public Institution'];
 
     /** Payment for the fee; the funding is chosen apart (FUNDING_OPTIONS). */
-    const METHODS_FUNDED_SELF    = ['invoicing', 'bankpayment', 'cash', 'hitpay'];
+    const METHODS_FUNDED_SELF    = ['invoicing', 'psea', 'bankpayment', 'cash', 'hitpay'];
     /** Payment for the net fee; the funding is chosen apart (FUNDING_OPTIONS). */
     const METHODS_FUNDED_COMPANY = ['sfec', 'purchaseorder', 'invoicing', 'bankpayment', 'cash', 'hitpay'];
     const METHODS_NON_WSQ        = ['purchaseorder', 'invoicing', 'bankpayment', 'cash', 'hitpay'];
@@ -176,6 +177,38 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
             }
         }
         return 'ibf';
+    }
+
+    /**
+     * PSEA is a payment option (MMD_FundedPayment_Model_Psea, user request 2026-12-20): SG funded-only cart,
+     * all self-sponsored, and every course carries the PSEA badge (WSQ and CASL courses do; IBF courses do not).
+     */
+    public function offersPsea($quote)
+    {
+        if (!$this->splitsFunding($quote) || $this->cartProfile($quote)['sponsor'] !== 'self') {
+            return false;
+        }
+        $badges = Mage::helper('mmd_courseimage');
+        foreach ($quote->getAllVisibleItems() as $item) {
+            $product = $item->getProduct();
+            if (!$product || !in_array('PSEA', $badges->getProductBadges($product), true)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The funded (TGS-) course codes of a quote or order, in cart order, without repeats. */
+    public function fundedSkus($holder)
+    {
+        $out = array();
+        foreach ($holder->getAllVisibleItems() as $item) {
+            $sku = trim((string) $item->getSku());
+            if (stripos($sku, 'TGS-') === 0 && !in_array($sku, $out, true)) {
+                $out[] = $sku;
+            }
+        }
+        return $out;
     }
 
     /** The Funding Options choice on a quote or order payment ('wsq' / 'ibf'), or ''. */

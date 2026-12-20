@@ -3,10 +3,12 @@
   MMD_Psea — PSEA Withdrawal Form submission page (SG only).
 
   Storefront page at /psea-submission/ where a learner attaches their filled
-  PSEA ad-hoc withdrawal form; it is emailed to enquiry@tertiaryinfotech.com
-  (cc sales@tertiarycourses.com.sg) with the form attached. Deliberately NO
-  database record — the email IS the submission (per ops request 2026-08).
-  Linked from the PSEA section of the WSQ Funding card on course pages.
+  PSEA ad-hoc withdrawal form; it is emailed with every detail of the form To the
+  Finance team (mmd_email/staff_teams/finance, else enquiry@tertiaryinfotech.com),
+  Cc sales@tertiarycourses.com.sg, with the form attached, and a copy is saved in
+  the "PSEA" folder of sales@'s Google Drive (user request 2026-12-20). No
+  database record. Linked from the PSEA section of the WSQ Funding card on course
+  pages and from the PSEA payment option at SG checkout (MMD_FundedPayment).
 -->
 <config>
     <modules>

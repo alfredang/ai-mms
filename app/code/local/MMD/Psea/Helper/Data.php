@@ -1,8 +1,10 @@
 <?php
 /**
- * PSEA submission mailer. Sends the learner's filled PSEA withdrawal form to
- * the ops mailboxes with the uploaded file attached. No lead/DB record is
- * created — the email IS the submission.
+ * PSEA submission mailer. Sends the learner's filled PSEA Withdrawal Form, with
+ * every detail of the form, To the Finance team (mmd_email/staff_teams/finance;
+ * enquiry@ when the site has none) Cc sales@, with the uploaded file attached,
+ * and keeps a copy in the "PSEA" folder of sales@tertiarycourses.com.sg's Google
+ * Drive (user request 2026-12-20). No lead/DB record is created.
  *
  * Transport mirrors MMD_Certificate: prefer the Gmail OAuth helper (SG), fall
  * back to Zend_Mail (Aschroder SMTPPro transport applies automatically).
@@ -15,8 +17,49 @@
  */
 class MMD_Psea_Helper_Data extends Mage_Core_Helper_Abstract
 {
+    /** Used only when the site has no Finance team (MMD_Email_Helper_Teams). */
     const TO_EMAIL = 'enquiry@tertiaryinfotech.com';
     const CC_EMAIL = 'sales@tertiarycourses.com.sg';
+    /** Folder at the top of the site account's My Drive (sales@ on SG). */
+    const DRIVE_FOLDER = 'PSEA';
+
+    /** @return string[] the Finance team, else the old enquiry mailbox. */
+    public function recipients()
+    {
+        return Mage::helper('mmd_email/teams')->emails('finance') ?: array(self::TO_EMAIL);
+    }
+
+    /**
+     * A copy of the filled form in the Drive PSEA folder, named by date, learner and course, with every
+     * detail of the form as its Drive description. Returns the file's link, or '' when Drive is off or
+     * the upload failed (logged): the email still goes out.
+     */
+    public function saveToDrive(array $data, array $file)
+    {
+        try {
+            $drive = Mage::helper('mmd_mobileapi/classDrive');
+            if (!$drive->isActive()) {
+                return '';
+            }
+            $date = Mage::getModel('core/date')->date('Y-m-d His');
+            $clean = function ($s) { return trim(preg_replace('#[\\\\/:*?"<>|\s]+#u', ' ', (string) $s)); };
+            $name = $date . ' ' . $clean($data['name'])
+                . ($data['course_code'] !== '' ? ' ' . $clean($data['course_code']) : '')
+                . ' - ' . $file['name'];
+            $lines = array();
+            foreach (array('Name' => 'name', 'Email' => 'email', 'Telephone' => 'telephone',
+                'Course Code' => 'course_code', 'Message' => 'message') as $label => $key) {
+                if (trim((string) $data[$key]) !== '') {
+                    $lines[] = $label . ': ' . trim((string) $data[$key]);
+                }
+            }
+            $res = $drive->uploadToMyDriveFolder(self::DRIVE_FOLDER, $name, $file['mime'], $file['bytes'], implode("\n", $lines));
+            return $res['url'] !== '' ? $res['url'] : 'https://drive.google.com/file/d/' . $res['id'] . '/view';
+        } catch (Exception $e) {
+            Mage::logException($e);
+            return '';
+        }
+    }
 
     /**
      * @param array $data  name, email, telephone, course_code, message
@@ -25,6 +68,8 @@ class MMD_Psea_Helper_Data extends Mage_Core_Helper_Abstract
      */
     public function sendSubmission(array $data, array $file)
     {
+        $data['drive_url'] = $this->saveToDrive($data, $file);
+        $to = $this->recipients();
         $subject = 'PSEA Form Submission — ' . $data['name']
             . ($data['course_code'] !== '' ? ' (' . $data['course_code'] . ')' : '');
         $body = $this->buildEmailHtml($data, $file['name']);
@@ -36,7 +81,7 @@ class MMD_Psea_Helper_Data extends Mage_Core_Helper_Abstract
             $gmail = Mage::helper('mmd_email/gmail');
             if ($gmail->isConfigured()) {
                 $gmail->sendWithAttachment(
-                    self::TO_EMAIL, $subject, $body,
+                    implode(', ', $to), $subject, $body,
                     $file['bytes'], $file['name'], $file['mime'],
                     'Tertiary Courses PSEA Submission',
                     array(self::CC_EMAIL),
@@ -50,7 +95,7 @@ class MMD_Psea_Helper_Data extends Mage_Core_Helper_Abstract
 
         try {
             $mail = new Zend_Mail('UTF-8');
-            $mail->addTo(self::TO_EMAIL)
+            $mail->addTo($to)
                  ->addCc(self::CC_EMAIL)
                  ->setFrom(
                      Mage::getStoreConfig('trans_email/ident_general/email') ?: self::CC_EMAIL,
@@ -111,6 +156,10 @@ class MMD_Psea_Helper_Data extends Mage_Core_Helper_Abstract
             . $row('Phone', $data['telephone'])
             . $row('Course Code', $data['course_code'])
             . $row('Attached File', $attachName)
+            . (!empty($data['drive_url'])
+                ? '<tr><td style="padding:8px 0;width:170px;color:#64748b;border-bottom:1px solid #eef2f7;vertical-align:top;">Google Drive</td>'
+                  . '<td style="padding:8px 0;border-bottom:1px solid #eef2f7;"><a href="' . $e($data['drive_url']) . '" style="color:#0d9488;text-decoration:none;">Saved in the PSEA folder</a></td></tr>'
+                : '')
             . '</table>'
             . '<p style="margin:20px 0 6px;color:#64748b;font-size:12px;text-transform:uppercase;letter-spacing:1px;">Message</p>'
             . '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:14px 16px;color:#334155;font-size:14px;line-height:1.55;">'

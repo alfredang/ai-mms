@@ -503,6 +503,30 @@ class MMD_MobileApi_Helper_ClassDrive extends Mage_Core_Helper_Abstract
         return (string) $res['id'];
     }
 
+    // ---- Other uploads -----------------------------------------------------------
+
+    /**
+     * Uploads a file into the folder $folderName at the top of the site account's My Drive (created when
+     * missing) with $description as its Drive description. SG: the PSEA Withdrawal Forms go to
+     * sales@tertiarycourses.com.sg's "PSEA" folder (MMD_Psea, user request 2026-12-20).
+     *
+     * @return array{id: string, url: string}
+     */
+    public function uploadToMyDriveFolder($folderName, $name, $mime, $bytes, $description = '')
+    {
+        $folder = $this->_findOrCreateFolder('root', $folderName);
+        $boundary = 'tcmms' . bin2hex(random_bytes(8));
+        $meta = array('name' => $name, 'parents' => array($folder));
+        if ($description !== '') {
+            $meta['description'] = $description;
+        }
+        $body = "--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" . json_encode($meta)
+            . "\r\n--$boundary\r\nContent-Type: $mime\r\n\r\n" . $bytes . "\r\n--$boundary--";
+        $res = $this->_call('POST', self::UPLOAD . '/files?uploadType=multipart&supportsAllDrives=true&fields=id,webViewLink',
+            $body, array('Content-Type: multipart/related; boundary=' . $boundary));
+        return array('id' => (string) $res['id'], 'url' => (string) ($res['webViewLink'] ?? ''));
+    }
+
     // ---- HTTP ------------------------------------------------------------------
 
     protected function _call($method, $url, $body = null, array $headers = array())

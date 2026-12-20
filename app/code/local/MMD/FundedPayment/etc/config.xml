@@ -3,8 +3,8 @@
   MMD_FundedPayment - SG storefront checkout payment rules (user rule 2026-12-19;
   see Helper/Data.php):
     funded (TGS-) + self-sponsored     -> Funding Options (WSQ/CASL or IBF-STS, selected from the course type)
-                                          + Payment Options for the Nett Fee after Subsidy: invoicing, bankpayment,
-                                          cash, hitpay (2026-12-20)
+                                          + Payment Options for the Nett Fee after Subsidy: invoicing, psea (every
+                                          course with the PSEA badge), bankpayment, cash, hitpay (2026-12-20)
     funded (TGS-) + company-sponsored  -> Funding Options (WSQ/CASL or IBF-STS, additional_information
                                           "funding_option") + Payment Options for the Nett Fee after Subsidy:
                                           invoicing, sfec (Enhanced SFEC), purchaseorder, bankpayment, cash, hitpay
@@ -47,6 +47,11 @@
                 </rewrite>
             </invoicing>
         </models>
+        <blocks>
+            <mmd_fundedpayment>
+                <class>MMD_FundedPayment_Block</class>
+            </mmd_fundedpayment>
+        </blocks>
         <helpers>
             <mmd_fundedpayment>
                 <class>MMD_FundedPayment_Helper</class>
@@ -99,6 +104,18 @@
                 <title_funded>Invoice for Nett Fee</title_funded>
                 <customtext_funded>Invoice for the nett fee will be sent after the registration.</customtext_funded>
             </invoicing>
+            <psea>
+                <!-- SG self-sponsored funded cart, every course with the PSEA badge (offersPsea(), 2026-12-20).
+                     Available only there (MMD_FundedPayment_Model_Psea::isAvailable), so MY / GH never show it. -->
+                <active>1</active>
+                <model>mmd_fundedpayment/psea</model>
+                <title>PSEA</title>
+                <order_status>pending</order_status>
+                <allowspecific>0</allowspecific>
+                <sort_order>1</sort_order>
+                <form_url>https://www.moe.gov.sg/api/media/94b3eeb8-ceed-47e3-9f58-921b33970c9a/psea-ad-hoc-withdrawal-form.pdf</form_url>
+                <customtext><![CDATA[Download the <a href="{{form_url}}" target="_blank" rel="noopener">PSEA Withdrawal Form</a> and send the filled PSEA Withdrawal Form using <a href="{{submission_url}}" target="_blank" rel="noopener">this link</a>.]]></customtext>
+            </psea>
             <citrep>
                 <customtext_company>We will send an invoice to your company contact for the nett fee payment after IBF-STS funding or Enhanced SFEC.</customtext_company>
             </citrep>
