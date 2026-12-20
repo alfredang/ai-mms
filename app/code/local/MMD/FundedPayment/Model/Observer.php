@@ -59,15 +59,28 @@ class MMD_FundedPayment_Model_Observer
             if ((string) $input->getMethod() === 'sfec') {
                 $payment->setAdditionalInformation(MMD_FundedPayment_Helper_Data::SFEC_KEY, 1);
             } else {
-                $payment->unsAdditionalInformation(MMD_FundedPayment_Helper_Data::SFEC_KEY);
+                $this->_dropInfo($payment, MMD_FundedPayment_Helper_Data::SFEC_KEY);
             }
             return;
         }
-        $payment->unsAdditionalInformation(MMD_FundedPayment_Helper_Data::FUNDING_KEY);
+        $this->_dropInfo($payment, MMD_FundedPayment_Helper_Data::FUNDING_KEY);
         if ($input->getData(MMD_FundedPayment_Helper_Data::SFEC_KEY) && $helper->showsSfecCheckbox($quote)) {
             $payment->setAdditionalInformation(MMD_FundedPayment_Helper_Data::SFEC_KEY, 1);
         } else {
-            $payment->unsAdditionalInformation(MMD_FundedPayment_Helper_Data::SFEC_KEY);
+            $this->_dropInfo($payment, MMD_FundedPayment_Helper_Data::SFEC_KEY);
+        }
+    }
+
+    /**
+     * Drop one key from a payment's additional information. Magento's unsAdditionalInformation($key)
+     * clears ALL of it when $key is not set, so calling it for the SFEC flag on an Invoice, PayNow or
+     * bank-transfer payment erased the Funding Options choice (seen 2026-12-20: orders 100043045-48
+     * reached the LMS with no fundingOption). Never call unsAdditionalInformation directly here.
+     */
+    private function _dropInfo($payment, $key)
+    {
+        if ($payment->hasAdditionalInformation($key)) {
+            $payment->unsAdditionalInformation($key);
         }
     }
 
