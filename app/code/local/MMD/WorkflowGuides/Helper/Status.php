@@ -114,6 +114,10 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                     Mage::getModel('mmd_rolemanager/classLearnerMail')->isEnabled() ? '' : $this->__('Class learner emails are switched off on this site (mmd/class_learner_mail/enabled).'));
             case 'class-evaluation-subflow':
                 return $this->_scheduled(array('mmd_feedbackform_digest' => $this->__('Class Evaluation email and reviews (daily 18:30 and 22:30)')), '');
+            case 'class-reschedule':
+                return $this->_make('active', 'ok', Mage::getStoreConfig('mmd_reschedule/automation/non_wsq_mode') === 'manual'
+                    ? $this->__('WSQ requests go to the LMS the moment the learner submits; non-WSQ requests wait for staff (Reschedule Now). Jobs: Google Calendar clean-up (every minute); LMS retry (hourly).')
+                    : $this->__('Runs the moment a learner submits the Class Reschedule Request form. Jobs: Google Calendar clean-up (every minute); LMS retry (hourly).'), null);
             case 'certificate':
                 return $this->_scheduled(array('mmd_certificate_auto_send' => $this->__('Certificate auto-send (daily 18:30)')),
                     Mage::getStoreConfigFlag('mmd/certificate/auto_enabled') ? '' : $this->__('Auto-send is off: staff send certificates from the class\'s Certificate page.'));
@@ -328,6 +332,24 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                         'when' => $this->__('With each of the two emails above'),
                         'to' => $this->__('The class\'s trainer (an email of their own)'), 'cc' => '', 'note' => $this->__('Adds the Trainer checklist: take attendance every session and run the class survey before the class ends'),
                         'configure' => $this->__('Same templates; the checklist is added by the system')),
+                );
+
+            case 'class-reschedule':
+                $teams = Mage::helper('mmd_email/teams');
+                $staff = array_merge($teams->emails('finance'), $this->isSg() ? array(MMD_Reschedule_Model_Service::EXTRA_TO) : array());
+                return array(
+                    array('name' => $this->__('Class Reschedule Confirmation'), 'kind' => 'email', 'lane' => '',
+                        'when' => $this->__('When the learner has been moved to the new class (status Success)'),
+                        'to' => $this->__('The learner'),
+                        'cc' => array_values(array_unique(array_merge($teams->emails('finance'), $teams->emails('operations')))),
+                        'note' => $this->__('Course title, course code, original start date and new start date'),
+                        'configure' => $this->__('Cc: the Finance and Operations teams (Company Setting → Teams)'),
+                        'templates' => $this->templateLinks(array(MMD_Reschedule_Model_Service::CONFIRM_TEMPLATE))),
+                    array('name' => $this->__('Class Reschedule Request (escalation)'), 'kind' => 'alert', 'lane' => '',
+                        'when' => $this->__('When a request is not completed: the learner typed the details, the move failed, or the LMS has not answered'),
+                        'to' => $staff, 'cc' => $teams->emails('operations'),
+                        'note' => $staff ? '' : $this->__('No Finance team on this site: the alert goes to the site\'s lead mailbox'),
+                        'configure' => $this->__('To the Finance team, Cc the Operations team (Company Setting → Teams)')),
                 );
 
             case 'certificate':

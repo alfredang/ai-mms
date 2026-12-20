@@ -5,23 +5,23 @@
  * Flow:
  *   1. POST /reschedule/ajax/sendotp    { email }           → sends OTP
  *   2. POST /reschedule/ajax/verifyotp  { email, code }     → sets session
- *   3. POST /reschedule/ajax/getenrollments                 → upcoming courses (MMS DB + LMS)
- *   4. POST /reschedule/ajax/getsiblingruns { run_id }      → future runs from LMS (graceful empty)
- *   5. POST /reschedule/ajax/submit     { all fields }      → save lead, push to LMS if WSQ
+ *   3. POST /reschedule/ajax/getenrollments                 → the learner's classes that have not started,
+ *                                                             each with the dates they can move to
+ *   4. POST /reschedule/ajax/submit     { all fields }      → the request is recorded and carried out
  *
  * After verifyotp succeeds, core/session carries 'reschedule_verified_email' which
- * gates getEnrollments, getSiblingRuns, and submit.
+ * gates getEnrollments and submit.
  *
- * LMS calls use env vars LMS_API_URL + LMS_API_KEY (set in Coolify).
- * All LMS calls are non-fatal: if unavailable, MMS saves the lead as lms_status=pending_push.
+ * The reschedule itself is MMD_Reschedule_Model_Service (Class Reschedule workflow, 2026-12-20): a
+ * non-WSQ class is moved here, a WSQ class by the LMS (the MMD_Courses_Model_LmsOrderPush address and
+ * key). An LMS that does not answer never fails the form: the request waits as Pending and is sent
+ * again every hour.
  */
 class MMD_Reschedule_AjaxController extends Mage_Core_Controller_Front_Action
 {
     const OTP_TTL_SECONDS  = 900;  // 15 min
     const OTP_RATE_LIMIT   = 3;    // max sends per email per rate window
     const OTP_RATE_WINDOW  = 600;  // 10 min
-    const LMS_TIMEOUT      = 8;    // seconds per LMS call
-    const EXTRA_TO         = 'angss@tertiaryinfotech.com';
 
     // ------------------------------------------------------------------
     // Helpers
@@ -63,65 +63,6 @@ class MMD_Reschedule_AjaxController extends Mage_Core_Controller_Front_Action
     private function _read()
     {
         return $this->_resource()->getConnection('core_read');
-    }
-
-    /** GET request to LMS external API. Returns decoded array or null on any failure. */
-    private function _lmsGet($path, array $query = array())
-    {
-        $baseUrl = rtrim((string) getenv('LMS_API_URL'), '/');
-        $apiKey  = (string) getenv('LMS_API_KEY');
-        if (!$baseUrl || !$apiKey) {
-            return null;
-        }
-        $url = $baseUrl . $path . ($query ? ('?' . http_build_query($query)) : '');
-        $ch = curl_init($url);
-        curl_setopt_array($ch, array(
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => self::LMS_TIMEOUT,
-            CURLOPT_HTTPHEADER     => array('X-API-Key: ' . $apiKey, 'Accept: application/json'),
-            CURLOPT_SSL_VERIFYPEER => true,
-        ));
-        $body = curl_exec($ch);
-        $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-        if ($http !== 200 || $body === false) {
-            return null;
-        }
-        $decoded = json_decode((string) $body, true);
-        return is_array($decoded) ? $decoded : null;
-    }
-
-    /** POST request to LMS external API. Returns decoded array (with _http key) or null on curl failure. */
-    private function _lmsPost($path, array $payload)
-    {
-        $baseUrl = rtrim((string) getenv('LMS_API_URL'), '/');
-        $apiKey  = (string) getenv('LMS_API_KEY');
-        if (!$baseUrl || !$apiKey) {
-            return null;
-        }
-        $bodyStr = json_encode($payload);
-        $ch = curl_init($baseUrl . $path);
-        curl_setopt_array($ch, array(
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => self::LMS_TIMEOUT,
-            CURLOPT_POST           => true,
-            CURLOPT_POSTFIELDS     => $bodyStr,
-            CURLOPT_HTTPHEADER     => array(
-                'X-API-Key: ' . $apiKey,
-                'Content-Type: application/json',
-                'Accept: application/json',
-            ),
-            CURLOPT_SSL_VERIFYPEER => true,
-        ));
-        $resp = curl_exec($ch);
-        $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-        if ($resp === false) {
-            return null;
-        }
-        $decoded = json_decode((string) $resp, true);
-        $base = array('_http' => $http);
-        return is_array($decoded) ? array_merge($decoded, $base) : $base;
     }
 
     // ------------------------------------------------------------------
@@ -217,7 +158,7 @@ class MMD_Reschedule_AjaxController extends Mage_Core_Controller_Front_Action
     }
 
     // ------------------------------------------------------------------
-    // Step 3 — fetch enrolled upcoming courses
+    // Step 3 — the learner's classes that have not started, each with the dates they can move to
     // ------------------------------------------------------------------
 
     public function getenrollmentsAction()
@@ -226,102 +167,23 @@ class MMD_Reschedule_AjaxController extends Mage_Core_Controller_Front_Action
         if (!$email) {
             return $this->_json(401, array('ok' => false, 'message' => 'Session expired. Please refresh and start again.'));
         }
-
+        $service = Mage::getSingleton('mmd_reschedule/service');
         $courses = array();
-
-        // --- MMS DB: non-WSQ upcoming enrolments ---
         try {
-            $read      = $this->_read();
-            $creTbl    = $this->_resource()->getTableName('course_run_enrolments');
-            $crTbl     = $this->_resource()->getTableName('course_runs');
-            $varTbl    = $this->_resource()->getTableName('catalog_product_entity_varchar');
-            $nameAttrId = (int) Mage::getSingleton('eav/config')->getAttribute('catalog_product', 'name')->getId();
-
-            $rows = $read->fetchAll(
-                "SELECT cr.run_id, cr.course_sku, cr.course_start_date, cr.course_end_date,
-                        COALESCE(cpev.value, cr.course_sku) AS course_title
-                 FROM `{$creTbl}` cre
-                 JOIN `{$crTbl}` cr ON cr.run_id = cre.run_id
-                 LEFT JOIN `{$varTbl}` cpev
-                   ON cpev.entity_id = cr.product_id
-                   AND cpev.attribute_id = {$nameAttrId}
-                   AND cpev.store_id = 0
-                 WHERE cre.learner_email = ?
-                   AND cr.course_sku NOT LIKE 'TGS-%'
-                   AND (cr.course_start_date IS NULL OR cr.course_start_date >= CURDATE())
-                 ORDER BY cr.course_start_date ASC
-                 LIMIT 20",
-                array($email)
-            );
-
-            foreach ($rows as $r) {
-                $courses[] = array(
-                    'source'            => 'mms',
-                    'run_id'            => (string) $r['run_id'],
-                    'course_sku'        => (string) $r['course_sku'],
-                    'course_title'      => (string) $r['course_title'],
-                    'course_start_date' => (string) $r['course_start_date'],
-                    'course_end_date'   => (string) $r['course_end_date'],
-                    'is_tgs'            => false,
-                );
-            }
+            $courses = $service->nonWsqClasses($email);          // non-WSQ: this site's own classes
         } catch (Exception $e) {
             Mage::logException($e);
-            // Non-fatal: continue to LMS lookup
         }
-
-        // --- LMS: WSQ enrolments (external/enrollments already exists) ---
-        $lmsData = $this->_lmsGet('/api/external/enrollments', array('learner_email' => $email));
-        if (is_array($lmsData) && !empty($lmsData['enrollments'])) {
-            foreach ((array) $lmsData['enrollments'] as $enr) {
-                if (empty($enr['courseRunId'])) {
-                    continue;
-                }
-                // Only show future runs
-                $startDate = isset($enr['startDate']) ? $enr['startDate'] : null;
-                if ($startDate && $startDate < date('Y-m-d')) {
-                    continue;
-                }
-                $courses[] = array(
-                    'source'            => 'lms',
-                    'run_id'            => (string) $enr['courseRunId'],
-                    'course_sku'        => isset($enr['courseSku'])   ? (string) $enr['courseSku']   : '',
-                    'course_title'      => isset($enr['courseTitle'])  ? (string) $enr['courseTitle']  :
-                                          (isset($enr['courseSku']) ? (string) $enr['courseSku'] : 'Unknown'),
-                    'course_start_date' => $startDate,
-                    'course_end_date'   => isset($enr['endDate']) ? (string) $enr['endDate'] : null,
-                    'is_tgs'            => true,
-                );
-            }
+        try {
+            $courses = array_merge($courses, $service->wsqClasses($email));   // WSQ: from the LMS
+        } catch (Exception $e) {
+            Mage::logException($e);
         }
-
         return $this->_json(200, array('ok' => true, 'courses' => $courses));
     }
 
     // ------------------------------------------------------------------
-    // Step 3b — sibling runs for selected WSQ course (LMS proxy)
-    // ------------------------------------------------------------------
-
-    public function getsiblingrunsAction()
-    {
-        if (!$this->_verifiedEmail()) {
-            return $this->_json(401, array('ok' => false, 'message' => 'Session expired. Please refresh and start again.'));
-        }
-
-        $runId = $this->_post('run_id');
-        if (!$runId) {
-            return $this->_json(400, array('ok' => false, 'message' => 'Missing run_id.'));
-        }
-
-        // Gracefully empty if LMS endpoint not yet available
-        $data = $this->_lmsGet('/api/external/sibling-course-runs', array('run_id' => $runId));
-        $runs = (is_array($data) && !empty($data['runs'])) ? $data['runs'] : array();
-
-        return $this->_json(200, array('ok' => true, 'runs' => $runs));
-    }
-
-    // ------------------------------------------------------------------
-    // Step 4 — submit reschedule request
+    // Step 4 — submit: the request is recorded, then carried out (MMD_Reschedule_Model_Service)
     // ------------------------------------------------------------------
 
     public function submitAction()
@@ -369,34 +231,28 @@ class MMD_Reschedule_AjaxController extends Mage_Core_Controller_Front_Action
             }
         }
 
-        // Attempt LMS push for WSQ leads when LMS env vars are set
-        $lmsStatus   = null;
-        $lmsResponse = null;
+        $service = Mage::getSingleton('mmd_reschedule/service');
 
-        if ($isWsq) {
-            if (getenv('LMS_API_URL') && getenv('LMS_API_KEY')) {
-                $lmsResult = $this->_lmsPost('/api/external/reschedule-request', array(
-                    'learner_email'  => $email,
-                    'current_run_id' => $runId,
-                    'target_run_id'  => $targetRunId,
-                    'course_sku'     => $courseCode,
-                    'course_title'   => $course,
-                    'preferred_date' => $nextDate,
-                    'name'           => $name,
-                    'nric'           => $nric,
-                ));
-                if ($lmsResult !== null) {
-                    $lmsStatus   = ((int) ($lmsResult['_http'] ?? 0) === 200) ? 'pushed' : 'failed';
-                    $lmsResponse = json_encode($lmsResult);
-                } else {
-                    $lmsStatus = 'pending_push'; // curl failure, retry later
-                }
+        // A non-WSQ class is read from this site's own roster, never from what the browser sent:
+        // the learner must be in the class, and its title, code and dates are the class's own.
+        if (!$isWsq && $runId !== '') {
+            $mine = null;
+            foreach ($service->nonWsqClasses($email) as $c) {
+                if ($c['run_id'] === $runId) $mine = $c;
+            }
+            if ($mine) {
+                $course = $mine['course_title'];
+                $courseCode = $mine['course_sku'];
+                $startDate = $mine['course_start_date'];
             } else {
-                $lmsStatus = 'pending_push'; // LMS not configured yet
+                $runId = $targetRunId = '';     // typed-in details: staff reschedule it by hand
             }
         }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}/', $startDate)) {
+            $startDate = substr($startDate, 0, 10);
+        }
 
-        // Save lead
+        // Record the request first: whatever happens next, it is in the backend.
         $lead = Mage::getModel('mmd_reschedule/lead')
             ->setStoreId(Mage::app()->getStore()->getId())
             ->setStoreCode(Mage::app()->getStore()->getCode())
@@ -404,35 +260,22 @@ class MMD_Reschedule_AjaxController extends Mage_Core_Controller_Front_Action
             ->setCourse($course)->setCourseCode($courseCode)
             ->setCourseStartDate($startDate)->setNextCourseStartDate($nextDate)
             ->setRunId($runId ?: null)->setTargetRunId($targetRunId ?: null)
-            ->setIsWsq($isWsq ? 1 : 0)->setLmsStatus($lmsStatus)->setLmsResponse($lmsResponse)
+            ->setIsWsq($isWsq ? 1 : 0)
             ->setMessage($comment)->setSource('class-reschedule')
             ->setIp($turnstile->getRemoteIp())
             ->setUserAgent(substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255))
             ->setStatus('new')
             ->save();
 
-        // Staff notification email
-        Mage::helper('mmd_leadmail')->notify(
-            'Class Reschedule Request',
-            $name, $email, $telephone,
-            array(
-                array('NRIC',             $nric),
-                array('Course Title',     $course),
-                array('Course Code',      $courseCode),
-                array('Course Start Date',$startDate),
-                array('Next Start Date',  $nextDate),
-                array('WSQ',              $isWsq ? 'Yes' : 'No'),
-                array('Run ID',           $runId ?: '-'),
-                array('Target Run ID',    $targetRunId ?: '-'),
-                array('LMS Status',       $lmsStatus ?: '-'),
-            ),
-            $comment,
-            array(self::EXTRA_TO)
-        );
-
-        // Auto-mode for non-WSQ: mark confirmed immediately
-        if (!$isWsq && Mage::getStoreConfig('mmd_reschedule/automation/non_wsq_mode') === 'auto') {
-            $lead->setStatus('confirmed')->save();
+        // Carry it out now: a WSQ class through the LMS, a non-WSQ class here (unless this site keeps
+        // non-WSQ reschedules for staff: Class Reschedule → Non-WSQ Reschedule Mode = Manual).
+        $status = 'new';
+        if ($runId !== '' && $targetRunId !== ''
+            && ($isWsq || Mage::getStoreConfig('mmd_reschedule/automation/non_wsq_mode') !== 'manual')) {
+            $status = $service->process($lead);
+        }
+        if ($status !== 'success') {
+            $service->notifyStaff($lead);     // To the Finance team, Cc the Operations team
         }
 
         // Clear verified session so the same OTP can't be reused for another submission
@@ -440,7 +283,11 @@ class MMD_Reschedule_AjaxController extends Mage_Core_Controller_Front_Action
 
         return $this->_json(200, array(
             'ok'      => true,
-            'message' => 'Thank you for your submission. We will respond within 7 working days. If you do not hear from us, please call our office hotline +65 6100 0613.',
+            'status'  => $status,
+            'message' => $status === 'success'
+                ? 'Your class has been rescheduled to ' . $service->dateRange($lead->getNextCourseStartDate())
+                    . '. A confirmation email has been sent to ' . $email . '.'
+                : $this->__('Thank you. We have received your reschedule request and will confirm it by email within 7 working days.'),
         ));
     }
 }

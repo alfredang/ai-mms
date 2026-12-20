@@ -455,9 +455,20 @@ class MMD_RoleManager_Model_CourseRunEnrolmentService
     // Find or create course_runs row
     // -------------------------------------------------------------------------
 
+    /**
+     * The class of a course on these dates and times, made when there is none yet: for a learner
+     * who is moved to another date with no order item to read (Class Reschedule workflow).
+     * @param int $modeOfTraining the mode a new class gets (the learner's old class's)
+     * @return int run_id
+     */
+    public function findOrCreateClass($productId, $sku, $startDate, $endDate, $startTime, $endTime, $modeOfTraining = 1)
+    {
+        return $this->_findOrCreateRun($productId, $sku, $startDate, $endDate, $startTime, $endTime, null, (int) $modeOfTraining);
+    }
+
     private function _findOrCreateRun(
         $productId, $sku, $startDate, $endDate, $startTime, $endTime,
-        Mage_Sales_Model_Order_Item $item
+        Mage_Sales_Model_Order_Item $item = null, $mode = null
     ) {
         $r = Mage::getSingleton('core/resource');
         $write = $r->getConnection('core_write');
@@ -468,7 +479,7 @@ class MMD_RoleManager_Model_CourseRunEnrolmentService
             // The C###### counter is shared across products, including TMS imports.
             $idLocked = (bool)$write->fetchOne('SELECT GET_LOCK(?,15)',array('mmd-class-id'));
             if (!$idLocked) throw new RuntimeException('Class ID allocator is busy.');
-            return $this->_findOrCreateRunUnlocked($productId,$sku,$startDate,$endDate,$startTime,$endTime,$item);
+            return $this->_findOrCreateRunUnlocked($productId,$sku,$startDate,$endDate,$startTime,$endTime,$item,$mode);
         } finally {
             if ($idLocked) $write->fetchOne('SELECT RELEASE_LOCK(?)',array('mmd-class-id'));
             $write->fetchOne('SELECT RELEASE_LOCK(?)',array($lock));
@@ -477,7 +488,7 @@ class MMD_RoleManager_Model_CourseRunEnrolmentService
 
     private function _findOrCreateRunUnlocked(
         $productId, $sku, $startDate, $endDate, $startTime, $endTime,
-        Mage_Sales_Model_Order_Item $item
+        Mage_Sales_Model_Order_Item $item = null, $mode = null
     ) {
         $resource = Mage::getSingleton('core/resource');
         $read     = $resource->getConnection('core_read');
@@ -514,7 +525,7 @@ class MMD_RoleManager_Model_CourseRunEnrolmentService
         }
 
         // 2. Derive mode_of_training from selected option if available.
-        $modeOfTraining = $this->_extractModeOfTraining($item);
+        $modeOfTraining = $item ? $this->_extractModeOfTraining($item) : max(1, (int) $mode);
 
         // 3. Class IDs use the uniform 'C' prefix on every site (C000001…).
         $_classId = MMD_RoleManager_Helper_Data::nextClassId($write, $table, MMD_RoleManager_Helper_Data::CLASS_ID_PREFIX);

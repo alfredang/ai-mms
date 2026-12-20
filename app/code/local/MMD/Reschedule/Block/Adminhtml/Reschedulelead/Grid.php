@@ -43,10 +43,10 @@ class MMD_Reschedule_Block_Adminhtml_Reschedulelead_Grid extends Mage_Adminhtml_
             'header' => $h->__('Course Title'), 'index' => 'course',
         ));
         $this->addColumn('course_start_date', array(
-            'header' => $h->__('Class Date'), 'index' => 'course_start_date', 'width' => 110,
+            'header' => $h->__('Original Start Date'), 'index' => 'course_start_date', 'width' => 110,
         ));
         $this->addColumn('next_course_start_date', array(
-            'header' => $h->__('Preferred Date'), 'index' => 'next_course_start_date', 'width' => 120,
+            'header' => $h->__('New Start Date'), 'index' => 'next_course_start_date', 'width' => 110,
         ));
         $this->addColumn('is_wsq', array(
             'header'  => $h->__('WSQ'),
@@ -55,24 +55,15 @@ class MMD_Reschedule_Block_Adminhtml_Reschedulelead_Grid extends Mage_Adminhtml_
             'type'    => 'options',
             'options' => array(0 => 'No', 1 => 'Yes'),
         ));
-        $this->addColumn('lms_status', array(
-            'header'  => $h->__('LMS'),
-            'index'   => 'lms_status',
-            'width'   => 110,
-            'type'    => 'options',
-            'options' => array(
-                ''             => '—',
-                'pending_push' => 'Pending push',
-                'pushed'       => 'Pushed',
-                'failed'       => 'Push failed',
-            ),
-        ));
         $this->addColumn('status', array(
             'header'  => $h->__('Status'),
             'index'   => 'status',
             'width'   => 90,
             'type'    => 'options',
-            'options' => array('new' => 'New', 'confirmed' => 'Confirmed', 'closed' => 'Closed'),
+            'options' => MMD_Reschedule_Model_Lead::statuses(),
+        ));
+        $this->addColumn('result_note', array(
+            'header' => $h->__('What Happened'), 'index' => 'result_note',
         ));
         $this->addColumn('action', array(
             'header'   => $h->__('Action'),
@@ -83,18 +74,13 @@ class MMD_Reschedule_Block_Adminhtml_Reschedulelead_Grid extends Mage_Adminhtml_
             'sortable' => false,
             'actions'  => array(
                 array(
-                    'caption' => $h->__('Approve'),
+                    'caption' => $h->__('Reschedule Now'),
                     'url'     => array('base' => '*/*/approve'),
                     'field'   => 'id',
                 ),
                 array(
                     'caption' => $h->__('Close'),
                     'url'     => array('base' => '*/*/close'),
-                    'field'   => 'id',
-                ),
-                array(
-                    'caption' => $h->__('Resend to LMS'),
-                    'url'     => array('base' => '*/*/resendlms'),
                     'field'   => 'id',
                 ),
             ),

@@ -1,10 +1,11 @@
 <?xml version="1.0"?>
 <!--
-  MMD_Reschedule — Corporate Application lead magnet. The corporate-application.html
-  landing page posts to reschedule/index/post; the controller enforces the same
-  invisible spam shield as Contact Us (honeypot + Cloudflare Turnstile), stores
-  the application in mmd_reschedule_lead, and emails the corporate mailbox. Admin grid:
-  Marketing -> Corporate Application Leads (adminhtml/corporatelead).
+  MMD_Reschedule: the Class Reschedule workflow (user request 2026-12-20; Agentic Workflows → Training →
+  Reschedule). The /class-reschedule.html form (email code, class picker, new date) posts to
+  reschedule/ajax/*; each request is recorded in mmd_reschedule_lead and carried out by
+  MMD_Reschedule_Model_Service: a non-WSQ class here, a WSQ class by the LMS (ai-lms-tms POST
+  /api/external/reschedule-request, the MMD_Courses_Model_LmsOrderPush address and key). Success: the
+  learner's confirmation, Cc the Finance and Operations teams. Admin grid: adminhtml/reschedulelead.
 -->
 <config>
     <modules><MMD_Reschedule><version>1.0.0</version></MMD_Reschedule></modules>
@@ -39,10 +40,24 @@
             <mmd_reschedule before="Mage_Adminhtml">MMD_Reschedule_Adminhtml</mmd_reschedule>
         </modules></args></adminhtml></routers>
     </admin>
+    <crontab>
+        <jobs>
+            <!-- Google Calendar work of the reschedules just done (never done in the learner's request). -->
+            <mmd_reschedule_calendar>
+                <schedule><cron_expr>* * * * *</cron_expr></schedule>
+                <run><model>mmd_reschedule/service::cleanupCalendar</model></run>
+            </mmd_reschedule_calendar>
+            <!-- WSQ requests the LMS has not answered yet: sent again every hour, at most 24 times. -->
+            <mmd_reschedule_lms_retry>
+                <schedule><cron_expr>23 * * * *</cron_expr></schedule>
+                <run><model>mmd_reschedule/service::retryLms</model></run>
+            </mmd_reschedule_lms_retry>
+        </jobs>
+    </crontab>
     <default>
         <mmd_reschedule>
             <lead><recipient_email>sales@tertiarycourses.com.sg</recipient_email></lead>
-            <automation><non_wsq_mode>manual</non_wsq_mode></automation>
+            <automation><non_wsq_mode>auto</non_wsq_mode></automation>
         </mmd_reschedule>
     </default>
 </config>

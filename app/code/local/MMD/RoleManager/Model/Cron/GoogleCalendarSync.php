@@ -174,6 +174,51 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
         }
     }
 
+    /**
+     * Take one learner off the guest list of every day event of a class they have left (moved to
+     * another class). sendUpdates=none: Google emails nobody. Never throws.
+     * @return int the number of events changed
+     */
+    public function removeGuest($runId, $email)
+    {
+        $email   = strtolower(trim((string) $email));
+        $changed = 0;
+        try {
+            if ($email === '' || !$this->_ready()) {
+                return 0;
+            }
+            $res  = Mage::getSingleton('core/resource');
+            $read = $res->getConnection('core_read');
+            $ids  = $read->fetchCol('SELECT event_id FROM `' . $res->getTableName('mmd_class_gcal_day') . '` WHERE run_id = ?', array((int) $runId));
+            $ids[] = (string) $read->fetchOne('SELECT gcal_event_id FROM `' . $res->getTableName('course_runs') . '` WHERE run_id = ?', array((int) $runId));
+            foreach (array_unique(array_filter($ids)) as $id) {
+                $path  = '/calendars/' . rawurlencode($this->_calendarId) . '/events/' . rawurlencode($id);
+                $event = $this->_getEvent($path);
+                if (!$event || !empty($event['attendeesOmitted'])) {
+                    continue;
+                }
+                $guests = isset($event['attendees']) ? $event['attendees'] : array();
+                $keep   = array();
+                foreach ($guests as $guest) {
+                    if (strtolower(trim((string) (isset($guest['email']) ? $guest['email'] : ''))) !== $email) {
+                        $keep[] = $guest;
+                    }
+                }
+                if (count($keep) !== count($guests)) {
+                    $this->_patchEvent($path, $event, array('attendees' => $keep));
+                    $changed++;
+                }
+            }
+            // The guest hash no longer matches the events: the next write of this class checks them again.
+            $res->getConnection('core_write')->update($res->getTableName('course_runs'),
+                array('gcal_guests_hash' => null), array('run_id = ?' => (int) $runId, 'gcal_guests_hash <> ?' => self::PENDING));
+            Mage::log('run ' . (int) $runId . ': ' . $email . ' taken off ' . $changed . ' event(s) (moved to another class)', Zend_Log::INFO, self::LOG_FILE);
+        } catch (Exception $e) {
+            Mage::log('run ' . (int) $runId . ' guest removal ERROR ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
+        }
+        return $changed;
+    }
+
     /** @return bool false when this site has no service-account key or no calendar */
     protected function _ready()
     {

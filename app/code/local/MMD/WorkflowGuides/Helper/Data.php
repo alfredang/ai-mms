@@ -3,7 +3,7 @@
  * Static content for the admin "Agentic Workflows" page (formerly "SOP" and "Workflow Guides";
  * the module, route and class names keep the old name): how each process works, drawn as an
  * animated flow chart in the ai-lms-tms Direct Application style, grouped in two categories,
- * Admin and Training. Content is a plain PHP array (no DB table): workflows are authored by
+ * Registration (id 'admin') and Training. Content is a plain PHP array (no DB table): workflows are authored by
  * developers, and each chart is changed together with the code it describes.
  */
 class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
@@ -71,20 +71,23 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         $subflow      = $this->_assignmentSubflowGuide();
         $ranking      = $this->_rankingSubflowGuide();
         $certificate  = $this->_certificateGuide();
+        $reschedule   = $this->_rescheduleGuide();   // staff only (user request 2026-12-20)
 
-        $admin    = array('id' => 'admin', 'label' => 'Admin', 'icon' => '🗂️',
+        // The category keeps its id 'admin' (shared ?category= links); its label is Registration
+        // (user request 2026-12-20).
+        $admin    = array('id' => 'admin', 'label' => 'Registration', 'icon' => '🗂️',
             'description' => 'What happens after a learner registers on the website.');
         $training = array('id' => 'training', 'label' => 'Training', 'icon' => '📚',
-            'description' => 'Non-WSQ classes: trainer assignment and ranking, pre-class emails, delivery and attendance, class evaluation, certificates.');
+            'description' => 'Classes: trainer assignment and ranking, class reschedule, pre-class emails, delivery and attendance, class evaluation, certificates.');
 
         return array(
             'admin' => array(
                 $admin + array('guides' => $adminGuides),
-                $training + array('guides' => array($assignment, $subflow, $ranking, $preClass, $delivery, $evaluation, $certificate)),
+                $training + array('guides' => array($assignment, $subflow, $ranking, $reschedule, $preClass, $delivery, $evaluation, $certificate)),
             ),
             'training_provider' => array(
                 $admin + array('guides' => $adminGuides),
-                $training + array('guides' => array($assignment, $subflow, $ranking, $preClass, $delivery, $evaluation, $certificate)),
+                $training + array('guides' => array($assignment, $subflow, $ranking, $reschedule, $preClass, $delivery, $evaluation, $certificate)),
             ),
             'trainer' => array(
                 $training + array('guides' => array($preClass, $delivery, $evaluation, $certificate)),
@@ -124,6 +127,110 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 'nodes' => $nodes,
             ),
         );
+    }
+
+    /**
+     * Training → Reschedule (user request 2026-12-20): a learner moves to another class date. A WSQ
+     * (TGS-) class is moved by the LMS, a non-WSQ (C code) class here; the new class gets a trainer
+     * through Trainer Assignment when it has none; an old class nobody is left in is cancelled and
+     * its calendar events removed (Google emails nobody); the learner gets a confirmation, Cc the
+     * Finance and Operations teams; the request is recorded with status Success.
+     * Code: Reschedule/Model/Service.php, Reschedule/controllers/AjaxController.php,
+     * RoleManager/Model/Cron/GoogleCalendarSync.php (removeGuest, removeClassEvents);
+     * ai-lms-tms pages/api/external/reschedule-request.ts. MY and GH sell non-WSQ courses only.
+     */
+    protected function _rescheduleGuide()
+    {
+        $status = Mage::helper('mmd_workflowguides/status');
+        $isSg   = $status->isSg();
+        $teams  = Mage::helper('mmd_email/teams');
+        $fin    = $teams->emails('finance');
+        $ops    = $teams->emails('operations');
+        $list   = function (array $emails) { return $emails ? implode(', ', $emails) : 'nobody yet (Company Setting → Teams)'; };
+        $manual = Mage::getStoreConfig('mmd_reschedule/automation/non_wsq_mode') === 'manual';
+        $cfOn   = Mage::getStoreConfig('mmd/class_formation/enabled');
+        $existingOnly = $cfOn !== null && $cfOn !== '' && !(int) $cfOn;
+        $autoInvite   = $status->autoInviteOn();
+
+        $nodes = array(
+            array('kind' => 'start', 'who' => 'Learner', 'title' => 'The learner asks to reschedule', 'lines' => array(
+                'Website: Class Reschedule Request. The learner proves their email with a one-time code, picks the class and the new date',
+                'Only classes that have not started; only the course\'s open dates are offered (a full class is not)',
+            )),
+            array('kind' => 'process', 'who' => 'This system', 'title' => 'Record the request', 'lines' => array(
+                'Class Management → Reschedule Requests: learner name, email, course title, course code, original start date, new start date',
+                'Status New until it is carried out; then Success, Pending (waiting for the LMS) or Failed',
+            )),
+        );
+        if ($isSg) {
+            $nodes[] = array('kind' => 'decision', 'who' => 'This system', 'title' => 'WSQ class (TGS- code)?', 'next' => 'No', 'side' => array(
+                'label' => 'Yes',
+                'title' => 'The LMS (ai-lms-tms) moves the learner',
+                'lines' => array(
+                    'Sent to the LMS at once: it moves the learner to the new class on TPGateway, on its class list and on the Google Calendar events',
+                    'New class with no trainer: the LMS starts its Trainer Assignment',
+                    'Old class with no learner left: the LMS cancels it and removes its events from the LMS Admin Calendar and Google Calendar; Google emails nobody',
+                    'The LMS does not answer: the request is Pending and sent again every hour (24 times at most)',
+                    'Then the same confirmation email and status Success as below',
+                ),
+            ));
+        }
+        $nodes[] = array('kind' => 'process', 'who' => 'This system', 'title' => 'Move the learner to the new class', 'lines' => array_values(array_filter(array(
+            'Non-WSQ (C code) class: the learner leaves the old class and joins the class of the new date, with the same learner details',
+            $existingOnly
+                ? 'This site only moves a learner into a class that already exists (bookings do not form classes here)'
+                : 'No class on the new date yet: it is created, with the old class\'s times and class type, and gets its Class ID',
+            'Within a minute the learner is a guest on the new class\'s Google Calendar events and off the old ones; Google emails nobody',
+            $manual ? 'Switched to Manual on this site: the request waits as New until staff click Reschedule Now (Reschedule Requests)' : '',
+        ))));
+        $nodes[] = array('kind' => 'decision', 'who' => 'This system', 'title' => 'Learner moved?', 'escalate' => $this->_emailEsc(
+            'The reschedule was not completed',
+            'Open Class Management → Reschedule Requests and read What Happened. Fix the cause and click Reschedule Now, or move the learner from the class page and Close the request.',
+            array_merge($fin, $isSg ? array(MMD_Reschedule_Model_Service::EXTRA_TO) : array()), $ops
+        ));
+        $nodes[] = array('kind' => 'decision', 'who' => 'This system', 'title' => 'New class has a trainer?', 'next' => 'Yes', 'side' => array(
+            'label' => 'No',
+            'title' => 'Trainer Assignment Subflow',
+            'opens' => 'trainer-assignment-subflow',
+            'lines' => array(
+                $autoInvite
+                    ? 'Started within a minute or two: the course\'s approved trainers are invited one at a time, in rank order, until one accepts'
+                    : 'Automated Invitations is OFF on this site: staff click Send Invitation for the class',
+                'The class is Pending until a trainer accepts, then Confirmed',
+            ),
+        ));
+        $nodes[] = array('kind' => 'decision', 'who' => 'This system', 'title' => 'Old class still has learners?', 'next' => 'Yes', 'side' => array(
+            'label' => 'No',
+            'title' => 'Cancel the old class',
+            'lines' => array(
+                'The old class is removed: it leaves the Admin Calendar and All Classes, and its open trainer invitation ends',
+                'Within a minute the Google Calendar event of every class day is deleted; Google emails nobody',
+                'The course\'s date stays on the website: a new order for it forms a new class',
+                'A class that had a trainer: the trainer is named in What Happened, for staff to tell them',
+            ),
+        ));
+        $nodes[] = array('kind' => 'process', 'who' => 'Learner', 'title' => '✉ Reschedule confirmation to the learner', 'lines' => array(
+            'Course title, course code, original start date and new start date',
+            'Cc the Finance team: ' . $list($fin),
+            'Cc the Operations team: ' . $list($ops),
+        ));
+        $nodes[] = array('kind' => 'end', 'who' => 'This system', 'title' => 'Status: Success', 'lines' => array(
+            'The request shows Success in Reschedule Requests, with what was done',
+            'The new class\'s emails follow as for any learner (Pre Class Info)',
+        ));
+
+        $guide = $this->_guide('class-reschedule', 'Reschedule',
+            'A learner moves to another class date: the learner is moved, the new class gets a trainer, an emptied old class is cancelled, and the learner gets a confirmation.',
+            'Automatic flow',
+            'Learner asks on the website → request recorded → '
+            . ($isSg ? 'WSQ (TGS-) class? Yes: the LMS moves the learner. No: ' : '')
+            . 'moved to the new class here → new class has no trainer: Trainer Assignment → old class has no learner left: cancelled, removed from the Admin Calendar and Google Calendar (no Google email) → confirmation to the learner, Cc Finance and Operations → status Success.',
+            'The escalation is an email To the Finance team, Cc the Operations team, when a reschedule is not completed. The teams are set in Company Setting → Teams.',
+            $nodes,
+            'Class Reschedule Agentic Flow'
+        );
+        $guide['flow']['updated'] = '20 Dec 2026';
+        return $guide;
     }
 
     /**

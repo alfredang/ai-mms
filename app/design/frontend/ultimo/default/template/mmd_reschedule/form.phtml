@@ -12,7 +12,7 @@
  * "fill in manually". Requires JavaScript.
  *
  * POST endpoints (all JSON): /reschedule/ajax/{sendotp,verifyotp,
- *   getenrollments,getsiblingruns,submit}
+ *   getenrollments,submit}
  */
 
 /** @var Mage_Core_Block_Template $this */
@@ -174,7 +174,7 @@ $isMy       = (Mage::app()->getStore()->getCode() === 'malaysia');
      </div>
     </div>
 
-    <!-- Target date: sibling-runs dropdown (TGS- courses, if LMS ready) or text input -->
+    <!-- New date: a dropdown of the dates the class can move to, or a text input when none is on offer -->
     <div id="rs-sibling-loading" class="rs-loading" style="display:none">Loading available dates&hellip;</div>
     <div class="rs-field" id="rs-target-select-field" style="display:none">
      <label for="rs-target-select">New Class Date <span style="color:#dc2626">*</span></label>
@@ -547,29 +547,19 @@ function rsFillStep4(course) {
     qs('rs-target-select').innerHTML = '<option value="">-- Select a date --</option>';
     qs('rs-next-date').value = '';
 
-    if (course.is_tgs) {
-        qs('rs-sibling-loading').style.display   = 'block';
-        qs('rs-target-text-field').style.display = 'none';
-        post('getsiblingruns', { run_id: course.run_id }).then(function(r) {
-            qs('rs-sibling-loading').style.display = 'none';
-            if (r.ok && r.runs && r.runs.length) {
-                var sel = qs('rs-target-select');
-                r.runs.forEach(function(run) {
-                    var opt = document.createElement('option');
-                    // LMS may return different field names; try common ones
-                    opt.value       = run.id || run.uuid || run.courseRunId || '';
-                    opt.textContent = run.startDate || run.label || run.date || opt.value;
-                    sel.appendChild(opt);
-                });
-                qs('rs-target-select-field').style.display = 'block';
-            } else {
-                // LMS endpoint not yet available — show text fallback
-                qs('rs-target-text-field').style.display = 'block';
-            }
-        }).catch(function() {
-            qs('rs-sibling-loading').style.display  = 'none';
-            qs('rs-target-text-field').style.display = 'block';
+    // The dates this class can move to come with the class (WSQ: from the LMS; non-WSQ: the course's
+    // open dates). None on offer: the learner types a date and staff reschedule it by hand.
+    var targets = course.targets || [];
+    if (targets.length) {
+        var sel = qs('rs-target-select');
+        targets.forEach(function(t) {
+            var opt = document.createElement('option');
+            opt.value       = t.id || '';
+            opt.textContent = t.label || t.start || opt.value;
+            sel.appendChild(opt);
         });
+        qs('rs-target-select-field').style.display = 'block';
+        qs('rs-target-text-field').style.display   = 'none';
     }
 }
 
@@ -600,13 +590,16 @@ window.rsSubmit = function() {
     var code   = qs('rs-course-code-h').value.trim();
     var startD = qs('rs-start-date-display').value.trim();
     var isTgs  = qs('rs-is-tgs').value === '1';
-    var usingSel = isTgs && qs('rs-target-select-field').style.display !== 'none';
+    var usingSel = qs('rs-target-select-field').style.display !== 'none';
     var nextD  = usingSel
         ? (qs('rs-target-select').options[qs('rs-target-select').selectedIndex] || {}).text || ''
         : qs('rs-next-date').value.trim();
 
     if (!name || !nric || !phone || !course || !code || !startD) {
         showError('Please complete all required fields.'); return;
+    }
+    if (usingSel ? !qs('rs-target-run-id').value : !nextD) {
+        showError('Please choose your new class date.'); return;
     }
 
     var payload = {
@@ -727,6 +720,8 @@ function rsDoSubmit(payload, isFb) {
         qs('rs-progress').style.display = 'none';
         showError('');
         qs('rs-success-msg').textContent = r.message || 'Thank you for your submission.';
+        var head = qs('rs-success').querySelector('h3');
+        if (head && r.status === 'success') head.textContent = 'Your class has been rescheduled';
         qs('rs-success').style.display = 'block';
     }).catch(function() {
         setLoading(isFb ? 'rs-btn-fb-submit' : 'rs-btn-submit', false);
