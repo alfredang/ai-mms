@@ -246,6 +246,7 @@ class MMD_FundedPayment_Model_Observer
             // same block class as the empty <dl> they go into (payment/info.phtml).
             if (substr((string) $block->getTemplate(), -strlen('payment/methods.phtml')) === 'payment/methods.phtml') {
                 $this->_prependFundingOptions($block, $observer->getEvent()->getTransport());
+                $this->_appendDefaultMethod($block, $observer->getEvent()->getTransport());
             }
             return;
         }
@@ -288,6 +289,26 @@ class MMD_FundedPayment_Model_Observer
             ->setTemplate('mmd/fundedpayment/funding-options.phtml')
             ->setQuote($quote)
             ->toHtml();
+        $transport->setHtml($html . $methodsHtml);
+    }
+
+    /**
+     * Carts with no funded course (SG, MY, GH): select the default payment option when none is chosen
+     * yet (Helper_Data::defaultMethod, mmd/fundedpayment/default-method.phtml).
+     */
+    protected function _appendDefaultMethod(Mage_Core_Block_Abstract $block, Varien_Object $transport)
+    {
+        $code = Mage::helper('mmd_fundedpayment')->defaultMethod(Mage::getSingleton('checkout/session')->getQuote());
+        if ($code === '') {
+            return;
+        }
+        // Read it first: the transport object is shared (see _prependFundingOptions).
+        $methodsHtml = $transport->getHtml();
+        $html = $block->getLayout()->createBlock('core/template')
+            ->setTemplate('mmd/fundedpayment/default-method.phtml')
+            ->setMethodCode($code)
+            ->toHtml();
+        // Before the radios: methods.phtml ends with payment.init(), which runs the after-init functions.
         $transport->setHtml($html . $methodsHtml);
     }
 }

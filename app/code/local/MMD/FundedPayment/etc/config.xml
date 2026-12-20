@@ -9,10 +9,16 @@
                                           "funding_option") + Payment Options for the Nett Fee after Subsidy:
                                           invoicing, sfec (Enhanced SFEC), purchaseorder, bankpayment, cash, hitpay
                                           (both: invoicing titled "Invoice for Nett Fee", first and selected, 2026-12-20)
-    non-WSQ (C-) only                  -> purchaseorder, invoicing, bankpayment, cash, hitpay
+    non-WSQ (C-) only                  -> purchaseorder, invoicing, bankpayment, cash, hitpay; self-sponsored:
+                                          invoicing (first, selected), bankpayment, cash, hitpay. invoicing is
+                                          titled "Invoice for Full Payment" (2026-12-20)
     mixed / other                      -> every option plus the Enhanced SFEC checkbox
   An Enhanced SFEC claim (checkbox, or the sfec option) is payment additional_information
-  "enhanced_sfec"; it and the funding option show on payment info blocks. MY/GH are not affected.
+  "enhanced_sfec"; it and the funding option show on payment info blocks.
+  MY and GH (2026-12-20): invoicing is "Invoice for Full Payment", selected for a self-sponsored cart.
+  MY also filters by Sponsorship: self -> invoicing, bankpay (DuitNow QR), bankpayment, card;
+  company -> hrdcorp (HRD Corp Funding, selected), invoicing (Company Invoicing), bankpayment, card.
+  Each shows only when the MY site has it switched on; MY keeps "Registration only" until then.
   Step 2 asks for the TPG enrolment details by cart (Helper/Registration.php, user request
   2026-12-19): learner NRIC/FIN, date of birth, nationality and education for a self-sponsored
   funded cart; company name and UEN for a company-sponsored one. Kept on the quote, copied to
@@ -103,7 +109,21 @@
                      first option, selected by default. -->
                 <title_funded>Invoice for Nett Fee</title_funded>
                 <customtext_funded>Invoice for the nett fee will be sent after the registration.</customtext_funded>
+                <!-- Cart or order with no funded course, SG / MY / GH (fullInvoice(), 2026-12-20). -->
+                <title_full>Invoice for Full Payment</title_full>
+                <customtext_full>Invoice for the full payment will be sent after the registration.</customtext_full>
             </invoicing>
+            <hrdcorp>
+                <!-- MY company-sponsored cart (2026-12-20). Malaysia only (MMD_FundedPayment_Model_Hrdcorp);
+                     switched on in the MY site's own settings. -->
+                <active>0</active>
+                <model>mmd_fundedpayment/hrdcorp</model>
+                <title>HRD Corp Funding</title>
+                <order_status>pending</order_status>
+                <allowspecific>0</allowspecific>
+                <sort_order>0</sort_order>
+                <customtext>We will send an invoice to your company after the registration. HRD Corp-registered employers can claim the course fee from their HRD Corp levy.</customtext>
+            </hrdcorp>
             <psea>
                 <!-- SG self-sponsored funded cart, every course with the PSEA badge (offersPsea(), 2026-12-20).
                      Available only there (MMD_FundedPayment_Model_Psea::isAvailable), so MY / GH never show it. -->

@@ -17,14 +17,27 @@
  *                                                        Bank Transfer, PayNow, HitPay
  *   (both: Invoice for Nett Fee = the invoicing method, first and selected by default,
  *   user request 2026-12-20; MMD_FundedPayment_Model_Invoicing)
- *   non-WSQ (C-) courses only, all self-sponsored     -> Bank Transfer, PayNow, HitPay (user rule 2026-12-20)
- *   non-WSQ (C-) courses only, any other sponsorship  -> e-Invoice, Company Invoicing, Bank Transfer, PayNow, HitPay
+ *   non-WSQ (C-) courses only, all self-sponsored     -> Invoice for Full Payment (first, selected), Bank
+ *                                                        Transfer, PayNow, HitPay (user request 2026-12-20)
+ *   non-WSQ (C-) courses only, any other sponsorship  -> e-Invoice, Invoice for Full Payment, Bank Transfer,
+ *                                                        PayNow, HitPay
+ *   (Invoice for Full Payment = the invoicing method on a cart with no funded course: fullInvoice())
  *   mixed or any other cart (self + company items,    -> every option (METHODS_ALL) plus the checkbox
  *   TGS- + C- items, no sponsorship chosen)
  *
  * Sponsorship is each item's "Sponsorship" custom option: Employer / Company /
  * Organisation = company, Self = self, anything else (none chosen) = other.
- * MY / GH are not touched. The cheque method is titled "WSQ/CASL Funding"
+ *
+ * MY and GH sell non-WSQ courses only (user request 2026-12-20):
+ *   GH: the site's own options, unfiltered; invoicing is Invoice for Full Payment, first and selected
+ *       for a self-sponsored cart.
+ *   MY self-sponsored    -> Invoice for Full Payment (selected), DuitNow QR (bankpay), Bank Transfer, card
+ *   MY company-sponsored -> HRD Corp Funding (hrdcorp, selected), Company Invoicing, Bank Transfer, card
+ *   MY mixed / none chosen -> all of the above
+ *   Only the options switched on in the MY site's own payment settings show; "Registration only"
+ *   (registration) is never filtered, so MY is unchanged until its settings are switched over.
+ *
+ * The cheque method is titled "WSQ/CASL Funding"
  * (no SFC) only when every item is company-sponsored: see companyFundingTitle().
  * Where the company options show, WSQ/CASL and IBF-STS carry a company note:
  * see companyNote().
@@ -33,6 +46,8 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
 {
     /** SG store code (store codes are full names). */
     const SG_STORE_CODE = 'singapore';
+    const MY_STORE_CODE = 'malaysia';
+    const GH_STORE_CODE = 'ghana';
 
     /**
      * Payment additional_information key for the Enhanced SFEC claim: the checkbox of a mixed
@@ -66,16 +81,26 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
     /** Payment for the net fee; the funding is chosen apart (FUNDING_OPTIONS). */
     const METHODS_FUNDED_COMPANY = ['sfec', 'purchaseorder', 'invoicing', 'bankpayment', 'cash', 'hitpay'];
     const METHODS_NON_WSQ        = ['purchaseorder', 'invoicing', 'bankpayment', 'cash', 'hitpay'];
-    const METHODS_NON_WSQ_SELF   = ['bankpayment', 'cash', 'hitpay'];
+    const METHODS_NON_WSQ_SELF   = ['invoicing', 'bankpayment', 'cash', 'hitpay'];
+    /** MY: the card option is whichever gateway the site has switched on. */
+    const METHODS_MY_SELF        = ['invoicing', 'bankpay', 'bankpayment', 'hitpay', 'stripe_payments'];
+    const METHODS_MY_COMPANY     = ['hrdcorp', 'invoicing', 'bankpayment', 'hitpay', 'stripe_payments'];
     /** Mixed or any other cart: every SG payment option. */
     const METHODS_ALL            = ['cheque', 'citrep', 'purchaseorder', 'invoicing', 'bankpayment', 'cash', 'hitpay'];
 
     /** Methods never filtered: Magento's zero-total method must stay usable. */
-    const METHODS_UNFILTERED = ['free'];
+    /** MY's "Registration only" (registration) too: it shows for as long as the MY site keeps it switched on. */
+    const METHODS_UNFILTERED = ['free', 'registration'];
+
+    /** Store code of a quote or order ('singapore', 'malaysia', 'ghana'), or ''. */
+    public function storeCode($holder)
+    {
+        return $holder ? (string) Mage::app()->getStore($holder->getStoreId())->getCode() : '';
+    }
 
     public function isSgQuote($quote)
     {
-        return $quote && Mage::app()->getStore($quote->getStoreId())->getCode() === self::SG_STORE_CODE;
+        return $this->storeCode($quote) === self::SG_STORE_CODE;
     }
 
     /**
@@ -107,12 +132,22 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
     }
 
     /**
-     * Payment codes the SG checkout offers for this cart, or null when the
-     * quote is not on SG (no filtering).
+     * Payment codes the checkout offers for this cart, or null when the site does not filter (GH).
      */
     public function allowedMethods($quote)
     {
-        if (!$this->isSgQuote($quote)) {
+        $store = $this->storeCode($quote);
+        if ($store === self::MY_STORE_CODE) {
+            $sponsor = $this->cartProfile($quote)['sponsor'];
+            if ($sponsor === 'self') {
+                return self::METHODS_MY_SELF;
+            }
+            if ($sponsor === 'company') {
+                return self::METHODS_MY_COMPANY;
+            }
+            return array_values(array_unique(array_merge(self::METHODS_MY_COMPANY, self::METHODS_MY_SELF)));
+        }
+        if ($store !== self::SG_STORE_CODE) {
             return null;
         }
         $profile = $this->cartProfile($quote);
@@ -126,6 +161,42 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
             return self::METHODS_FUNDED_COMPANY;
         }
         return self::METHODS_ALL;
+    }
+
+    /**
+     * The invoicing method is "Invoice for Full Payment" (user request 2026-12-20): a cart or order
+     * with no funded (TGS-) course on SG, MY or GH. On MY a company-sponsored one keeps
+     * "Company Invoicing", next to HRD Corp Funding.
+     */
+    public function fullInvoice($holder)
+    {
+        $store = $this->storeCode($holder);
+        if (!in_array($store, [self::SG_STORE_CODE, self::MY_STORE_CODE, self::GH_STORE_CODE], true)) {
+            return false;
+        }
+        $profile = $this->cartProfile($holder);
+        return !$profile['funded'] && !($store === self::MY_STORE_CODE && $profile['sponsor'] === 'company');
+    }
+
+    /**
+     * The payment option step 3 selects when none is chosen yet, or '': Invoice for Full Payment for a
+     * self-sponsored cart with no funded course (SG, MY, GH), HRD Corp Funding for a company-sponsored
+     * MY cart (user request 2026-12-20). The funded-only SG carts set theirs in funding-options.phtml.
+     */
+    public function defaultMethod($quote)
+    {
+        $store = $this->storeCode($quote);
+        if (!in_array($store, [self::SG_STORE_CODE, self::MY_STORE_CODE, self::GH_STORE_CODE], true)) {
+            return '';
+        }
+        $profile = $this->cartProfile($quote);
+        if ($profile['funded']) {
+            return '';
+        }
+        if ($profile['sponsor'] === 'self') {
+            return 'invoicing';
+        }
+        return $store === self::MY_STORE_CODE && $profile['sponsor'] === 'company' ? 'hrdcorp' : '';
     }
 
     /**

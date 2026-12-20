@@ -1,0 +1,23 @@
+<?php
+/**
+ * Checkout step 3, cart with no funded course (SG, MY, GH; user request 2026-12-20): select the
+ * default payment option when none is chosen yet. Added before the payment radios by
+ * MMD_FundedPayment_Model_Observer::_appendDefaultMethod; the code is
+ * MMD_FundedPayment_Helper_Data::defaultMethod (Invoice for Full Payment for a self-sponsored
+ * cart, HRD Corp Funding for a company-sponsored MY cart).
+ *
+ * @var $this Mage_Core_Block_Template
+ */
+$_code = $this->getMethodCode();
+?>
+<script type="text/javascript">
+//<![CDATA[
+    payment.addAfterInitFunction('mmd_default_method', function () {
+        var radio = $('p_method_<?php echo $this->jsQuoteEscape($_code) ?>');
+        if (radio && !$$('input[name="payment[method]"]').any(function (el) { return el.checked; })) {
+            radio.checked = true;
+            payment.switchMethod('<?php echo $this->jsQuoteEscape($_code) ?>');
+        }
+    });
+//]]>
+</script>
