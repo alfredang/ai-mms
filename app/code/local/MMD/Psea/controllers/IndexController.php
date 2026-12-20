@@ -1,6 +1,8 @@
 <?php
 /**
- * PSEA Withdrawal Form submission page (/psea-submission/).
+ * PSEA Withdrawal Form submission page (/psea-submission/). The SFC claim evidence
+ * page (/sfc-submission/, MMD_Psea_Sfc_IndexController) extends this class with
+ * $_kind = 'sfc'; the differences are in MMD_Psea_Helper_Data::kind().
  *
  * SG-only (404s on partner stores — PSEA is a Singapore scheme). Spam
  * protection mirrors the Contact Us form: same-origin referer guard,
@@ -11,6 +13,15 @@
 class MMD_Psea_IndexController extends Mage_Core_Controller_Front_Action
 {
     const MAX_FILE_BYTES = 8388608; // 8 MB
+
+    /** psea | sfc (MMD_Psea_Helper_Data::kind()) */
+    protected $_kind = 'psea';
+
+    /** Form fields beyond name / email / telephone / course / message; may throw. */
+    protected function _extraFields(array $post)
+    {
+        return array();
+    }
 
     public function preDispatch()
     {
@@ -28,7 +39,7 @@ class MMD_Psea_IndexController extends Mage_Core_Controller_Front_Action
         $this->_initLayoutMessages('customer/session');
         $head = $this->getLayout()->getBlock('head');
         if ($head) {
-            $head->setTitle('Submit PSEA Withdrawal Form');
+            $head->setTitle(Mage::helper('mmd_psea')->kind($this->_kind)['page']);
         }
         $this->renderLayout();
     }
@@ -72,6 +83,7 @@ class MMD_Psea_IndexController extends Mage_Core_Controller_Front_Action
                 Mage::throwException($this->__('Spam check failed. Please refresh the page and try again.'));
             }
 
+            $extra = $this->_extraFields($post);
             $file = $this->_validateUpload();
 
             $sent = Mage::helper('mmd_psea')->sendSubmission(array(
@@ -80,13 +92,13 @@ class MMD_Psea_IndexController extends Mage_Core_Controller_Front_Action
                 'telephone'   => $telephone,
                 'course_code' => $course,
                 'message'     => $message,
-            ), $file);
+            ) + $extra, $file, $this->_kind);
 
             if (!$sent) {
                 Mage::throwException($this->__('We could not send your submission. Please try again later or email it to enquiry@tertiaryinfotech.com.'));
             }
 
-            $session->addSuccess($this->__('Thank you! Your PSEA Withdrawal Form has been submitted. Our team will process it and get back to you shortly.'));
+            $session->addSuccess($this->__(Mage::helper('mmd_psea')->kind($this->_kind)['thanks']));
             $this->_redirect('*/*/', array('_query' => $course !== '' ? array('course' => $course) : array()));
             return;
         } catch (Mage_Core_Exception $e) {
@@ -99,17 +111,19 @@ class MMD_Psea_IndexController extends Mage_Core_Controller_Front_Action
     }
 
     /**
-     * Validate the uploaded PSEA form: present, ≤8 MB, PDF/JPG/PNG by both
-     * extension and finfo-sniffed MIME. Returns bytes + safe filename + mime.
+     * Validate the upload (the PSEA form / the SFC claim screenshot): present, ≤8 MB,
+     * PDF/JPG/PNG by both extension and finfo-sniffed MIME. Returns bytes + safe
+     * filename + mime.
      */
     protected function _validateUpload()
     {
-        $f = $_FILES['psea_form'] ?? null;
+        $k = Mage::helper('mmd_psea')->kind($this->_kind);
+        $f = $_FILES[$k['file']] ?? null;
         if (!$f || !isset($f['error']) || is_array($f['error'])) {
-            Mage::throwException($this->__('Please attach your filled PSEA Withdrawal Form.'));
+            Mage::throwException($this->__($k['need']));
         }
         if ($f['error'] === UPLOAD_ERR_NO_FILE) {
-            Mage::throwException($this->__('Please attach your filled PSEA Withdrawal Form.'));
+            Mage::throwException($this->__($k['need']));
         }
         if ($f['error'] === UPLOAD_ERR_INI_SIZE || $f['error'] === UPLOAD_ERR_FORM_SIZE || (int) $f['size'] > self::MAX_FILE_BYTES) {
             Mage::throwException($this->__('The attached file is too large — please keep it under 8 MB.'));
@@ -136,7 +150,7 @@ class MMD_Psea_IndexController extends Mage_Core_Controller_Front_Action
 
         $safeName = preg_replace('/[^A-Za-z0-9._ -]/', '', (string) $f['name']);
         if (trim(str_replace('.', '', (string) $safeName)) === '') {
-            $safeName = 'psea-withdrawal-form.' . $ext;
+            $safeName = ($this->_kind === 'sfc' ? 'sfc-claim.' : 'psea-withdrawal-form.') . $ext;
         }
 
         return array(

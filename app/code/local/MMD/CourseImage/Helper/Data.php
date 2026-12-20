@@ -469,10 +469,7 @@ class MMD_CourseImage_Helper_Data extends Mage_Core_Helper_Abstract
         if (!in_array('WSQ', $badges, true) && !in_array('CASL', $badges, true)) {
             return '';
         }
-        $availability = Mage::helper('courses')->getCourseAvailability($product);
-        $ssgCourseCode = !empty($availability['ssg_course_code'])
-            ? (string) $availability['ssg_course_code']
-            : $sku;
+        $ssgCourseCode = $this->_ssgCourseCode($product);
         $skuUrl  = rawurlencode($ssgCourseCode);
         $skuHtml = htmlspecialchars($ssgCourseCode, ENT_COMPAT, 'UTF-8');
         $html    = '';
@@ -490,13 +487,21 @@ class MMD_CourseImage_Helper_Data extends Mage_Core_Helper_Abstract
                 . 'How to Claim Enhanced SFEC</a></p>';
         }
 
-        // Inline-styled button (not a class-only one) because the AI brochure
-        // PDF consumes this HTML too and never loads custom.css.
+        // Inline-styled buttons (not class-only ones) because the AI brochure
+        // PDF consumes this HTML too and never loads custom.css. User request
+        // 2026-12-20: Submit SFC Claim opens the course on MySkillsFuture;
+        // Submit SFC Evidence opens /sfc-submission/ (claim ID + screenshot to
+        // Finance and the Drive SFC folder). "Direct Application on SkillsFuture
+        // Portal" moved under the Register Your Interest button (addtocart.phtml).
+        $sfcSubmitUrl = Mage::getUrl('mmd_sfc', array('_query' => array('course' => $sku)));
         $html .= '<h3>SkillsFuture Credit (SFC)</h3>'
             . '<p>Eligible Singapore Citizens can use their SFC to offset course fee payable after funding but the $4,000 Additional SFC (Mid-Career Support) cannot be used.</p>'
-            . '<p><a class="wsq-portal-btn" href="https://courses.myskillsfuture.gov.sg/courses/' . $skuUrl . '" title="SkillsFuture Credit" target="_blank" '
-            . 'style="display: inline-block; padding: 8px 18px; background: #2563eb; color: #ffffff; font-weight: 600; border-radius: 6px; text-decoration: none;">'
-            . 'Direct Application on SkillsFuture Portal</a></p>';
+            . '<p><a class="wsq-portal-btn" href="' . htmlspecialchars($this->getSkillsFuturePortalUrl($product), ENT_COMPAT, 'UTF-8') . '" title="Submit SFC claim on MySkillsFuture (course code: ' . $skuHtml . ')" target="_blank" rel="noopener" '
+            . 'style="display: inline-block; padding: 8px 18px; background: #2563eb; color: #ffffff; font-weight: 600; border-radius: 6px; text-decoration: none; margin-right: 8px;">'
+            . 'Submit SFC Claim</a>'
+            . '<a class="wsq-portal-btn wsq-portal-btn--sfc-outline" href="' . htmlspecialchars($sfcSubmitUrl, ENT_COMPAT, 'UTF-8') . '" title="Send us your SFC claim ID and a screenshot of the claim" '
+            . 'style="display: inline-block; padding: 6px 16px; background: #ffffff; color: #2563eb; font-weight: 600; border-radius: 6px; text-decoration: none; border: 2px solid #2563eb;">'
+            . 'Submit SFC Evidence</a></p>';
 
         if (in_array('UTAP', $badges, true)) {
             $html .= '<h3>UTAP</h3>'
@@ -528,6 +533,33 @@ class MMD_CourseImage_Helper_Data extends Mage_Core_Helper_Abstract
         }
 
         return $html;
+    }
+
+    /**
+     * The course's page on the MySkillsFuture portal, for a WSQ / CASL course
+     * ('' otherwise). Used by the SFC card's Submit SFC Claim button and by the
+     * "Direct Application on SkillsFuture Portal" button under Register Your
+     * Interest (catalog/product/view/addtocart.phtml).
+     */
+    public function getSkillsFuturePortalUrl(Mage_Catalog_Model_Product $product): string
+    {
+        if ((string) $product->getSku() === '') {
+            return '';
+        }
+        $badges = $this->getProductBadges($product);
+        if (!in_array('WSQ', $badges, true) && !in_array('CASL', $badges, true)) {
+            return '';
+        }
+        return 'https://courses.myskillsfuture.gov.sg/courses/' . rawurlencode($this->_ssgCourseCode($product));
+    }
+
+    /** SSG course reference pushed by TMS, else the SKU (before the first availability sync). */
+    protected function _ssgCourseCode(Mage_Catalog_Model_Product $product): string
+    {
+        $availability = Mage::helper('courses')->getCourseAvailability($product);
+        return !empty($availability['ssg_course_code'])
+            ? (string) $availability['ssg_course_code']
+            : (string) $product->getSku();
     }
 
     /**

@@ -74,6 +74,16 @@
 
     </div>
 
+    <?php
+    // SG WSQ / CASL course: the MySkillsFuture course page, right under Register Your Interest
+    // (moved here from the SFC card, user request 2026-12-20).
+    $_sfPortalUrl = Mage::app()->getStore()->getCode() === 'singapore'
+        ? Mage::helper('mmd_courseimage')->getSkillsFuturePortalUrl($_product) : '';
+    ?>
+    <?php if ($_sfPortalUrl !== ''): ?>
+        <div class="sf-portal-cta"><a class="sf-portal-btn" href="<?php echo $this->escapeHtml($_sfPortalUrl) ?>" target="_blank" rel="noopener"><?php echo $this->__('Direct Application on SkillsFuture Portal') ?></a></div>
+    <?php endif; ?>
+
     <?php if (Mage::app()->getStore()->getCode() === 'malaysia' && Mage::getStoreConfigFlag('mmd/my_sst/show_notice')): // Malaysia 8% SST (switched on with the SST setup) ?>
         <p class="my-sst-notice" style="clear:both;margin:8px 0 0;font-size:13px;color:#555;"><?php echo $this->__('Course fees are shown before SST. An 8% SST is included in the estimated total during registration.') ?></p>
     <?php endif; ?>

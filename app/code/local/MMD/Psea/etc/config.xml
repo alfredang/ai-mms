@@ -9,6 +9,11 @@
   the "PSEA" folder of sales@'s Google Drive (user request 2026-12-20). No
   database record. Linked from the PSEA section of the WSQ Funding card on course
   pages and from the PSEA payment option at SG checkout (MMD_FundedPayment).
+
+  Second page, same flow (user request 2026-12-20): /sfc-submission/ (route
+  mmd_sfc), where the learner sends their SFC claim ID and a screenshot of the
+  claim; To Finance Cc sales@, Drive folder "SFC". Linked from Submit SFC
+  Evidence in the SFC section of the WSQ Funding card.
 -->
 <config>
     <modules>
@@ -25,6 +30,14 @@
                     <frontName>psea-submission</frontName>
                 </args>
             </mmd_psea>
+            <!-- SFC claim evidence page (claim ID + screenshot), controllers/Sfc/IndexController.php -->
+            <mmd_sfc>
+                <use>standard</use>
+                <args>
+                    <module>MMD_Psea_Sfc</module>
+                    <frontName>sfc-submission</frontName>
+                </args>
+            </mmd_sfc>
         </routers>
         <layout>
             <updates>

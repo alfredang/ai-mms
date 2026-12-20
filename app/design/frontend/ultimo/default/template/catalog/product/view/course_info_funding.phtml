@@ -63,12 +63,13 @@ $_ext = ' target="_blank" rel="noopener"';
 <li>Click <strong>Submit a Claim</strong> and search for this course by its course code, <a href="<?php echo $this->escapeHtml($_msfCourseUrl); ?>"<?php echo $_ext; ?>><?php echo $this->escapeHtml($_sku); ?></a>.</li>
 <li>Select your class start date, enter the course fee payable after funding and the amount of credit to claim, then upload the invoice (PDF, JPG or PNG, under 4MB).</li>
 <li>Review, accept the terms and click <strong>Agree and Submit</strong>. The credit is paid directly to us; processing can take up to 14 working days.</li>
+<li><a href="<?php echo $this->escapeHtml(Mage::getUrl('mmd_sfc', array('_query' => array('course' => $_sku)))); ?>">Send us your claim ID and a screenshot of the claim</a> so we can match it to your registration.</li>
 </ol>
 <p><strong>Changing or withdrawing:</strong> cancel the claim on MySkillsFuture at least one day before the course starts. If your class date changes, cancel the claim and submit a new one with the new date.</p>
 <?php endif; ?>
 
 <?php if ($_has('SFEC')): ?>
-<h2>How to Apply SkillsFuture Enterprise Credit (SFEC)</h2>
+<h2>How to Apply Enhanced SkillsFuture Enterprise Credit (SFEC)</h2>
 <p>SFEC (Enhanced) started on <strong>1 December 2026</strong>. Eligible companies get a fresh <strong>$10,000 SFEC wallet</strong>, valid until <strong>30 November 2029</strong>, that offsets up to <strong>100% of the nett course fee</strong> after government subsidies, <strong>upfront</strong> (GST is not covered). The previous reimbursement scheme ended on 30 November 2026.</p>
 <p><strong>Eligibility:</strong> at least 3 Singapore Citizen or PR employees every month from 1 January to 31 December 2025, Skills Development Levy up to date, and an ACRA status other than inactive. The trainee must be a Singapore Citizen or PR directly employed by the company on the course start date, and the company must sponsor the course fee.</p>
 <ol>

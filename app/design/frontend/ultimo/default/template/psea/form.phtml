@@ -1,29 +1,52 @@
 <?php
 /**
- * PSEA Withdrawal Form submission page (/psea-submission/).
- * Linked from the PSEA section of the WSQ Funding card and from the PSEA payment
- * option at SG checkout (MMD_FundedPayment_Model_Psea). The learner attaches their
- * filled MOE PSEA ad-hoc withdrawal form; it is emailed to the Finance team with the
- * file attached and a copy is saved in the Drive PSEA folder (no DB record).
- * Styles scoped to .tc-psea.
+ * Submission page for two forms (kind set in layout/psea.xml, MMD_Psea_Helper_Data::kind()):
+ *  - psea (/psea-submission/): the learner attaches their filled MOE PSEA ad-hoc
+ *    withdrawal form. Linked from the PSEA section of the WSQ Funding card and from
+ *    the PSEA payment option at SG checkout (MMD_FundedPayment_Model_Psea).
+ *  - sfc (/sfc-submission/, user request 2026-12-20): the learner enters their SFC
+ *    claim ID and attaches a screenshot of the claim. Linked from Submit SFC Evidence
+ *    in the SFC section of the WSQ Funding card.
+ * Each is emailed to the Finance team with the file attached and a copy is saved in
+ * the Drive PSEA / SFC folder (no DB record). Styles scoped to .tc-psea; the colours
+ * are the --tc-* variables (green PSEA, blue SFC like the funding card).
  */
 $tsHelper  = Mage::helper('magentocaptcha/turnstile');
 $tsSiteKey = $tsHelper->getSiteKey();
 $courseCode = trim((string) $this->getRequest()->getParam('course', ''));
+$isSfc      = ($this->getKind() === 'sfc');
+$kind       = Mage::helper('mmd_psea')->kind($isSfc ? 'sfc' : 'psea');
 $formUrl    = 'https://www.moe.gov.sg/api/media/94b3eeb8-ceed-47e3-9f58-921b33970c9a/psea-ad-hoc-withdrawal-form.pdf';
+// SFC: the course's own MySkillsFuture page when the course code is known, else the portal.
+$sfcPortalUrl = 'https://www.myskillsfuture.gov.sg/';
+if ($isSfc && $courseCode !== '') {
+    $_p = Mage::getModel('catalog/product')->loadByAttribute('sku', $courseCode);
+    $_u = $_p ? Mage::helper('mmd_courseimage')->getSkillsFuturePortalUrl($_p) : '';
+    if ($_u !== '') {
+        $sfcPortalUrl = $_u;
+    }
+}
+$submitLabel = $isSfc ? $this->__('Submit SFC Evidence') : $this->__('Submit PSEA Form');
 ?>
 <?php if ($tsSiteKey): ?>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 <?php endif; ?>
 <style>
-.tc-psea{max-width:680px;margin:0 auto;}
-.tc-psea .tc-hero{background:#15803d;color:#fff;border-radius:14px;padding:28px 28px;margin-bottom:22px;box-shadow:0 10px 30px rgba(21,128,61,.18);}
+.tc-psea{max-width:680px;margin:0 auto;
+  --tc-hero:#15803d;--tc-hero-sub:#dcfce7;--tc-step:#22c55e;--tc-step-text:#f0fdf4;--tc-link:#bbf7d0;
+  --tc-accent:#16a34a;--tc-accent-dark:#15803d;--tc-rgb:22,163,74;
+  --tc-file-border:#86efac;--tc-file-bg:#f0fdf4;--tc-file-text:#166534;--tc-file-hint:#4d7c0f;}
+.tc-psea.tc-psea--sfc{
+  --tc-hero:#1d4ed8;--tc-hero-sub:#dbeafe;--tc-step:#3b82f6;--tc-step-text:#eff6ff;--tc-link:#bfdbfe;
+  --tc-accent:#2563eb;--tc-accent-dark:#1d4ed8;--tc-rgb:37,99,235;
+  --tc-file-border:#93c5fd;--tc-file-bg:#eff6ff;--tc-file-text:#1e40af;--tc-file-hint:#1e40af;}
+.tc-psea .tc-hero{background:var(--tc-hero);color:#fff;border-radius:14px;padding:28px 28px;margin-bottom:22px;box-shadow:0 10px 30px rgba(var(--tc-rgb),.18);}
 .tc-psea .tc-hero h1{color:#fff;margin:0 0 8px;font-size:28px;line-height:1.2;font-weight:700;}
-.tc-psea .tc-hero p{color:#dcfce7;margin:0;font-size:15px;line-height:1.55;}
+.tc-psea .tc-hero p{color:var(--tc-hero-sub);margin:0;font-size:15px;line-height:1.55;}
 .tc-psea .tc-steps{list-style:none;padding:0;margin:14px 0 0;display:flex;flex-direction:column;gap:8px;}
-.tc-psea .tc-steps li{color:#f0fdf4;font-size:14px;position:relative;padding-left:30px;line-height:1.5;}
-.tc-psea .tc-steps li span{position:absolute;left:0;top:1px;width:20px;height:20px;background:#22c55e;border-radius:50%;color:#fff;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;}
-.tc-psea .tc-hero a{color:#bbf7d0;text-decoration:underline;}
+.tc-psea .tc-steps li{color:var(--tc-step-text);font-size:14px;position:relative;padding-left:30px;line-height:1.5;}
+.tc-psea .tc-steps li span{position:absolute;left:0;top:1px;width:20px;height:20px;background:var(--tc-step);border-radius:50%;color:#fff;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;}
+.tc-psea .tc-hero a{color:var(--tc-link);text-decoration:underline;}
 .tc-psea .tc-card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:26px 28px;box-shadow:0 4px 14px rgba(15,23,42,.04);}
 .tc-psea .tc-card h2{font-size:20px;font-weight:700;color:#0f172a;margin:0 0 18px;padding:0;border:0;}
 .tc-psea form ul.form-list{list-style:none;padding:0;margin:0;}
@@ -40,27 +63,27 @@ $formUrl    = 'https://www.moe.gov.sg/api/media/94b3eeb8-ceed-47e3-9f58-921b3397
   font-family:inherit;line-height:1.4;height:auto !important;
 }
 .tc-psea form input.input-text:focus,
-.tc-psea form textarea.input-text:focus{outline:0;border-color:#16a34a;box-shadow:0 0 0 4px rgba(22,163,74,.14);}
+.tc-psea form textarea.input-text:focus{outline:0;border-color:var(--tc-accent);box-shadow:0 0 0 4px rgba(var(--tc-rgb),.14);}
 .tc-psea form textarea.input-text{min-height:110px;resize:vertical;width:100% !important;}
-.tc-psea .tc-file{border:2px dashed #86efac;border-radius:12px;background:#f0fdf4;padding:18px;text-align:center;}
-.tc-psea .tc-file input[type=file]{width:100%;font-size:14px;color:#166534;}
-.tc-psea .tc-file .tc-file-hint{color:#4d7c0f;font-size:12.5px;margin:8px 0 0;}
+.tc-psea .tc-file{border:2px dashed var(--tc-file-border);border-radius:12px;background:var(--tc-file-bg);padding:18px;text-align:center;}
+.tc-psea .tc-file input[type=file]{width:100%;font-size:14px;color:var(--tc-file-text);}
+.tc-psea .tc-file .tc-file-hint{color:var(--tc-file-hint);font-size:12.5px;margin:8px 0 0;}
 .tc-psea .buttons-set{margin-top:18px;padding:0;border:0;text-align:left;display:flex;flex-direction:column;gap:10px;}
 .tc-psea .buttons-set p.required{color:#6b7280;font-size:12.5px;margin:0;}
 .tc-psea .buttons-set .error{color:#dc2626;font-size:13px;line-height:1.5;min-height:0;}
 .tc-psea .buttons-set .error:empty{display:none;}
 .tc-psea button.tc-submit{
   display:inline-flex;align-items:center;justify-content:center;gap:10px;
-  background:#16a34a;color:#fff;border:0;border-radius:12px;padding:14px 28px;
+  background:var(--tc-accent);color:#fff;border:0;border-radius:12px;padding:14px 28px;
   font-size:15.5px;font-weight:700;letter-spacing:.2px;cursor:pointer;
-  box-shadow:0 8px 18px rgba(22,163,74,.28);
+  box-shadow:0 8px 18px rgba(var(--tc-rgb),.28);
   transition:transform .15s ease,box-shadow .15s ease,background .15s ease;
   width:auto;align-self:flex-start;min-width:200px;
 }
-.tc-psea button.tc-submit:hover{transform:translateY(-1px);background:#15803d;box-shadow:0 12px 24px rgba(22,163,74,.34);}
+.tc-psea button.tc-submit:hover{transform:translateY(-1px);background:var(--tc-accent-dark);box-shadow:0 12px 24px rgba(var(--tc-rgb),.34);}
 .tc-psea button.tc-submit:disabled{opacity:.65;cursor:default;transform:none;}
 .tc-psea .tc-trust{color:#6b7280;font-size:12.5px;margin:10px 0 0;display:inline-flex;align-items:center;gap:6px;}
-.tc-psea .tc-trust svg{width:14px;height:14px;color:#22c55e;}
+.tc-psea .tc-trust svg{width:14px;height:14px;color:var(--tc-step);}
 @media (max-width:600px){
   .tc-psea form ul.form-list li.fields{grid-template-columns:1fr;}
   .tc-psea .tc-hero{padding:22px 20px;}
@@ -72,8 +95,19 @@ $formUrl    = 'https://www.moe.gov.sg/api/media/94b3eeb8-ceed-47e3-9f58-921b3397
 
 <div id="messages_product_view"><?php echo $this->getMessagesBlock()->getGroupedHtml() ?></div>
 
-<div class="tc-psea">
+<div class="tc-psea<?php echo $isSfc ? ' tc-psea--sfc' : '' ?>">
 
+  <?php if ($isSfc): ?>
+  <div class="tc-hero">
+    <h1><?php echo $this->__('Submit Your SFC Claim Evidence') ?></h1>
+    <p><?php echo $this->__('Used your SkillsFuture Credit (SFC) for the course fee payable after funding? Send us your claim ID and a screenshot of the claim so we can match it to your registration.') ?></p>
+    <ul class="tc-steps">
+      <li><span>1</span><?php echo $this->__('Submit your SFC claim for this course on the') ?> <a href="<?php echo $this->escapeHtml($sfcPortalUrl) ?>" target="_blank" rel="noopener"><?php echo $this->__('MySkillsFuture portal') ?></a>.</li>
+      <li><span>2</span><?php echo $this->__('Take a screenshot of the submitted claim showing its Claim ID.') ?></li>
+      <li><span>3</span><?php echo $this->__('Enter the Claim ID and attach the screenshot below. Our Finance team will confirm with you by email.') ?></li>
+    </ul>
+  </div>
+  <?php else: ?>
   <div class="tc-hero">
     <h1><?php echo $this->__('Submit Your PSEA Withdrawal Form') ?></h1>
     <p><?php echo $this->__('Use your Post-Secondary Education Account (PSEA) to offset the course fee payable after funding.') ?></p>
@@ -83,11 +117,12 @@ $formUrl    = 'https://www.moe.gov.sg/api/media/94b3eeb8-ceed-47e3-9f58-921b3397
       <li><span>3</span><?php echo $this->__('Submit — our team will process it and confirm with you by email.') ?></li>
     </ul>
   </div>
+  <?php endif; ?>
 
   <div class="tc-card">
     <h2><?php echo $this->__('Your Details') ?></h2>
 
-    <form action="<?php echo Mage::getUrl('mmd_psea/index/post') ?>" name="pseaForm" id="pseaForm" method="post" enctype="multipart/form-data">
+    <form action="<?php echo Mage::getUrl($kind['route'] . '/index/post') ?>" name="pseaForm" id="pseaForm" method="post" enctype="multipart/form-data">
       <?php echo $this->getBlockHtml('formkey') ?>
       <ul class="form-list">
         <li class="fields">
@@ -118,10 +153,18 @@ $formUrl    = 'https://www.moe.gov.sg/api/media/94b3eeb8-ceed-47e3-9f58-921b3397
             </div>
           </div>
         </li>
+        <?php if ($isSfc): ?>
         <li class="wide">
-          <label for="psea_form" class="required"><em>*</em><?php echo $this->__('Filled PSEA Withdrawal Form') ?></label>
+          <label for="claim_id" class="required"><em>*</em><?php echo $this->__('SFC Claim ID') ?></label>
+          <div class="input-box">
+            <input name="claim_id" id="claim_id" maxlength="60" placeholder="<?php echo $this->__('The Claim ID shown on MySkillsFuture') ?>" class="input-text required-entry" type="text" autocomplete="off" />
+          </div>
+        </li>
+        <?php endif; ?>
+        <li class="wide">
+          <label for="<?php echo $kind['file'] ?>" class="required"><em>*</em><?php echo $isSfc ? $this->__('Screenshot of Your SFC Claim') : $this->__('Filled PSEA Withdrawal Form') ?></label>
           <div class="tc-file">
-            <input type="file" name="psea_form" id="psea_form" accept=".pdf,.jpg,.jpeg,.png" />
+            <input type="file" name="<?php echo $kind['file'] ?>" id="<?php echo $kind['file'] ?>" accept=".pdf,.jpg,.jpeg,.png" />
             <p class="tc-file-hint"><?php echo $this->__('PDF, JPG or PNG — max 8 MB.') ?></p>
           </div>
         </li>
@@ -146,13 +189,13 @@ $formUrl    = 'https://www.moe.gov.sg/api/media/94b3eeb8-ceed-47e3-9f58-921b3397
              data-error-callback="onTurnstileError"
              data-expired-callback="onTurnstileExpired"></div>
         <?php endif; ?>
-        <button type="submit" id="tc-submit-btn" title="<?php echo $this->__('Submit PSEA Form') ?>" class="tc-submit">
+        <button type="submit" id="tc-submit-btn" title="<?php echo $submitLabel ?>" class="tc-submit">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:18px;height:18px;"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-          <?php echo $this->__('Submit PSEA Form') ?>
+          <?php echo $submitLabel ?>
         </button>
         <p class="tc-trust">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-          <?php echo $this->__('Your form goes straight to our Finance team. Your details stay private.') ?>
+          <?php echo $isSfc ? $this->__('Your claim details go straight to our Finance team. Your details stay private.') : $this->__('Your form goes straight to our Finance team. Your details stay private.') ?>
         </p>
       </div>
     </form>
@@ -164,6 +207,8 @@ $formUrl    = 'https://www.moe.gov.sg/api/media/94b3eeb8-ceed-47e3-9f58-921b3397
 (function () {
     var TURNSTILE_ENABLED = <?php echo $tsSiteKey ? 'true' : 'false'; ?>;
     var MAX_BYTES = 8388608;
+    var IS_SFC = <?php echo $isSfc ? 'true' : 'false'; ?>;
+    var FILE_FIELD = "<?php echo $kind['file'] ?>";
     var pendingSubmit = false;
 
     function validateForm() {
@@ -173,13 +218,16 @@ $formUrl    = 'https://www.moe.gov.sg/api/media/94b3eeb8-ceed-47e3-9f58-921b3397
         if (!/^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,})+$/.test(f["email"].value)) {
             error += "Please enter a valid email<br/>";
         }
-        var file = f["psea_form"];
+        if (IS_SFC && !f["claim_id"].value.replace(/\s+/g, "")) {
+            error += "Please enter your SFC claim ID<br/>";
+        }
+        var file = f[FILE_FIELD];
         if (!file.files || !file.files.length) {
-            error += "Please attach your filled PSEA Withdrawal Form<br/>";
+            error += (IS_SFC ? "Please attach a screenshot of your SFC claim" : "Please attach your filled PSEA Withdrawal Form") + "<br/>";
         } else {
             var name = file.files[0].name.toLowerCase();
             if (!/\.(pdf|jpe?g|png)$/.test(name)) {
-                error += "The form must be a PDF, JPG or PNG file<br/>";
+                error += "The file must be a PDF, JPG or PNG file<br/>";
             } else if (file.files[0].size > MAX_BYTES) {
                 error += "The attached file is over 8 MB — please compress it<br/>";
             }
