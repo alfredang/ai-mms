@@ -32,6 +32,11 @@ if ($_isSgFunded) {
         ->setTemplate('catalog/product/view/course_info_funding.phtml')
         ->setProduct($_product)
         ->toHtml();
+} else {
+    // Non-WSQ courses (SG) and every course on MY / GH: how to reschedule and withdraw.
+    $prerequisite .= $this->getLayout()->createBlock('core/template')
+        ->setTemplate('catalog/product/view/course_info_class_changes.phtml')
+        ->toHtml();
 }
 ?>
 <?php if (trim(strip_tags($prerequisite)) !== ''){ ?>

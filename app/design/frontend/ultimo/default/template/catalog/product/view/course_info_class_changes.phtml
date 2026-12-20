@@ -1,0 +1,49 @@
+<?php
+/* How to Reschedule Your Class / How to Withdraw from the Course, for the Course Info
+   accordion of every course on every site (user requests 2026-12-20). Rendered by
+   course_info_funding.phtml (SG funded courses, with has_sfc from the course's badge)
+   and by prerequisite.phtml (non-WSQ courses on SG, every course on MY / GH).
+   The steps follow each site's own class-reschedule.html, refund-request.html and
+   cancellation-policy.html pages; keep them in step when those pages change.
+   SG: no penalty for withdrawing. MY / GH: withdrawal is not permitted, replacement is.
+   No funding wording unless has_sfc is set (non-WSQ courses carry none). */
+$_isSg = (Mage::app()->getStore()->getCode() === 'singapore');
+$_hasSfc = $_isSg && (bool) $this->getHasSfc();
+$_page = function ($path) { return $this->escapeHtml(Mage::getUrl('', array('_direct' => $path))); };
+?>
+<h2>How to Reschedule Your Class</h2>
+<p>Need to attend on a different date? You can move to another class date of this course, subject to seats on that date.</p>
+<ol>
+<li>Open the <a href="<?php echo $_page('class-reschedule.html'); ?>">Class Reschedule Request</a> form and enter the email address you registered with. We send you a one-time verification code.</li>
+<li>Enter the code, choose the class you want to move and pick your preferred new class date.</li>
+<li>Add your full name, NRIC or passport number and phone number, then submit.</li>
+<?php if ($_isSg): ?>
+<li>We reply within <strong>7 working days</strong>. If you do not hear from us, call <a href="tel:+6561000613">+65 6100 0613</a>.</li>
+<?php else: ?>
+<li>We reply within <strong>7 working days</strong>.</li>
+<?php endif; ?>
+</ol>
+<?php if ($_hasSfc): ?>
+<p><strong>Paid with SkillsFuture Credit?</strong> Cancel the claim on MySkillsFuture at least one day before the original start date, then submit a new claim with the new class date.</p>
+<?php endif; ?>
+
+<h2>How to Withdraw from the Course</h2>
+<?php if ($_isSg): ?>
+<p>There is no penalty for withdrawing. Please read our <a href="<?php echo $_page('cancellation-policy.html'); ?>">Cancellation, Rescheduling &amp; Refund Policy</a> first.</p>
+<ol>
+<li>Fill up the <a href="<?php echo $_page('refund-request.html'); ?>">Withdrawal Form</a> with the course, your order or invoice number, the nett amount you paid and the amount to refund.</li>
+<?php if ($_hasSfc): ?>
+<li>If you paid with SkillsFuture Credit, cancel the claim on MySkillsFuture on or before the course start date.</li>
+<?php endif; ?>
+<li>Our Finance and Operations teams reply within <strong>7 working days</strong>. A course fee paid by card, PayNow or bank transfer is refunded in full.</li>
+</ol>
+<p><strong>Replacing a trainee:</strong> a company can replace a registered trainee with at least 3 days' notice before the course starts. Group training booked with an external venue or catering cannot be cancelled or withdrawn; the full course fee is payable.</p>
+<?php else: ?>
+<p>Please read our <a href="<?php echo $_page('cancellation-policy.html'); ?>">Cancellation, Rescheduling &amp; Refund Policy</a> first. Once you have registered, the course fee is payable whether or not you attend, and cancellation or withdrawal is not permitted.</p>
+<ol>
+<li>If you cannot attend, move to another class date (see How to Reschedule Your Class) or send a replacement.</li>
+<li>To ask for a refund, fill up the <a href="<?php echo $_page('refund-request.html'); ?>">Refund Request</a> form with your name, email, phone number, the course code, title and date, and your reason.</li>
+<li>We review each request against the policy and reply by email.</li>
+</ol>
+<p><strong>Replacing a participant:</strong> a company can replace a registered participant with at least 3 days' notice before the course starts.</p>
+<?php endif; ?>

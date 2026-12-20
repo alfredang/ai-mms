@@ -123,31 +123,11 @@ $_ext = ' target="_blank" rel="noopener"';
 <p>Full details: <a href="https://www.myskillsfuture.gov.sg/content/portal/en/career-resources/career-resources/education-career-personal-development/redeem-ai-subscription.html"<?php echo $_ext; ?>>MySkillsFuture</a> and our <a href="<?php echo $this->escapeHtml(Mage::getUrl('', array('_direct' => 'blog/how-to-claim-free-ai-subscription-singapore-eligibility-steps-courses'))); ?>">claim guide</a>.</p>
 <?php endif; ?>
 
-<?php /* How to Reschedule / How to Withdraw (user request 2026-12-20): the steps of the live
-   class-reschedule.html and refund-request.html (Withdrawal Form) pages and the
-   cancellation-policy.html page; keep them in step when those pages change. */ ?>
-<h2>How to Reschedule Your Class</h2>
-<p>Need to attend on a different date? You can move to another class date of this course, subject to seats on that date.</p>
-<ol>
-<li>Open the <a href="<?php echo $this->escapeHtml(Mage::getUrl('', array('_direct' => 'class-reschedule.html'))); ?>">Class Reschedule Request</a> form and enter the email address you registered with. We send you a one-time verification code.</li>
-<li>Enter the code, choose the class you want to move and pick your preferred new class date.</li>
-<li>Add your full name, NRIC or passport number and phone number, then submit.</li>
-<li>We reply within <strong>7 working days</strong>. If you do not hear from us, call <a href="tel:+6561000613">+65 6100 0613</a>.</li>
-</ol>
-<?php if ($_has('SkillsFuture Credit')): ?>
-<p><strong>Paid with SkillsFuture Credit?</strong> Cancel the claim on MySkillsFuture at least one day before the original start date, then submit a new claim with the new class date.</p>
-<?php endif; ?>
-
-<h2>How to Withdraw from the Course</h2>
-<p>There is no penalty for withdrawing. Please read our <a href="<?php echo $this->escapeHtml(Mage::getUrl('', array('_direct' => 'cancellation-policy.html'))); ?>">Cancellation, Rescheduling &amp; Refund Policy</a> first.</p>
-<ol>
-<li>Fill up the <a href="<?php echo $this->escapeHtml(Mage::getUrl('', array('_direct' => 'refund-request.html'))); ?>">Withdrawal Form</a> with the course, your order or invoice number, the nett amount you paid and the amount to refund.</li>
-<?php if ($_has('SkillsFuture Credit')): ?>
-<li>If you paid with SkillsFuture Credit, cancel the claim on MySkillsFuture on or before the course start date.</li>
-<?php endif; ?>
-<li>Our Finance and Operations teams reply within <strong>7 working days</strong>. A course fee paid by card, PayNow or bank transfer is refunded in full.</li>
-</ol>
-<p><strong>Replacing a trainee:</strong> a company can replace a registered trainee with at least 3 days' notice before the course starts. Group training booked with an external venue or catering cannot be cancelled or withdrawn; the full course fee is payable.</p>
+<?php /* How to Reschedule / How to Withdraw: shared with non-WSQ courses and the partner sites. */
+echo $this->getLayout()->createBlock('core/template')
+    ->setTemplate('catalog/product/view/course_info_class_changes.phtml')
+    ->setHasSfc($_has('SkillsFuture Credit'))
+    ->toHtml(); ?>
 
 <h2>Appeal Process</h2>
 <p>If you disagree with an assessment decision, you have the right to appeal.</p>
