@@ -3,11 +3,12 @@
   MMD_FundedPayment - SG storefront checkout payment rules (user rule 2026-12-19;
   see Helper/Data.php):
     funded (TGS-) + self-sponsored     -> Funding Options (WSQ/CASL or IBF-STS, selected from the course type)
-                                          + Payment Options for the Nett Fee after Subsidy: bankpayment, cash,
-                                          hitpay (2026-12-20)
+                                          + Payment Options for the Nett Fee after Subsidy: invoicing, bankpayment,
+                                          cash, hitpay (2026-12-20)
     funded (TGS-) + company-sponsored  -> Funding Options (WSQ/CASL or IBF-STS, additional_information
                                           "funding_option") + Payment Options for the Nett Fee after Subsidy:
-                                          sfec (Enhanced SFEC), purchaseorder, invoicing, bankpayment, cash, hitpay
+                                          invoicing, sfec (Enhanced SFEC), purchaseorder, bankpayment, cash, hitpay
+                                          (both: invoicing titled "Invoice for Nett Fee", first and selected, 2026-12-20)
     non-WSQ (C-) only                  -> purchaseorder, invoicing, bankpayment, cash, hitpay
     mixed / other                      -> every option plus the Enhanced SFEC checkbox
   An Enhanced SFEC claim (checkbox, or the sfec option) is payment additional_information
@@ -92,6 +93,12 @@
                 <!-- Shown where the company options are offered (companyNote()). -->
                 <customtext_company>We will send an invoice to your company contact for the nett fee payment after SWDA funding or Enhanced SFEC.</customtext_company>
             </cheque>
+            <invoicing>
+                <!-- Funded-only cart or order, self- or company-sponsored (splitsFunding(), 2026-12-20):
+                     first option, selected by default. -->
+                <title_funded>Invoice for Nett Fee</title_funded>
+                <customtext_funded>Invoice for the nett fee will be sent after the registration.</customtext_funded>
+            </invoicing>
             <citrep>
                 <customtext_company>We will send an invoice to your company contact for the nett fee payment after IBF-STS funding or Enhanced SFEC.</customtext_company>
             </citrep>

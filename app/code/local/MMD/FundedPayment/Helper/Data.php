@@ -7,13 +7,15 @@
  *                                                        Funding Options: WSQ/CASL or IBF-STS Funding, picked
  *                                                        from the courses (fundingOption, splitsFunding());
  *                                                        Payment Options for the Nett Fee after Subsidy:
- *                                                        Bank Transfer, PayNow, HitPay
+ *                                                        Invoice for Nett Fee, Bank Transfer, PayNow, HitPay
  *   funded (TGS-) courses only, all company-sponsored -> two sections (user request 2026-12-19):
  *                                                        Funding Options: WSQ/CASL or IBF-STS Funding, picked
  *                                                        from the courses (fundingOption, splitsFunding());
- *                                                        Payment Options for the Nett Fee after Subsidy: Enhanced
- *                                                        SFEC (the sfec method), e-Invoice, Company Invoicing,
+ *                                                        Payment Options for the Nett Fee after Subsidy: Invoice
+ *                                                        for Nett Fee, Enhanced SFEC (the sfec method), e-Invoice,
  *                                                        Bank Transfer, PayNow, HitPay
+ *   (both: Invoice for Nett Fee = the invoicing method, first and selected by default,
+ *   user request 2026-12-20; MMD_FundedPayment_Model_Invoicing)
  *   non-WSQ (C-) courses only, all self-sponsored     -> Bank Transfer, PayNow, HitPay (user rule 2026-12-20)
  *   non-WSQ (C-) courses only, any other sponsorship  -> e-Invoice, Company Invoicing, Bank Transfer, PayNow, HitPay
  *   mixed or any other cart (self + company items,    -> every option (METHODS_ALL) plus the checkbox
@@ -59,7 +61,7 @@ class MMD_FundedPayment_Helper_Data extends Mage_Core_Helper_Abstract
     const COMPANY_TYPE_RENAMED = ['Government Agency' => 'Public Institution'];
 
     /** Payment for the fee; the funding is chosen apart (FUNDING_OPTIONS). */
-    const METHODS_FUNDED_SELF    = ['bankpayment', 'cash', 'hitpay'];
+    const METHODS_FUNDED_SELF    = ['invoicing', 'bankpayment', 'cash', 'hitpay'];
     /** Payment for the net fee; the funding is chosen apart (FUNDING_OPTIONS). */
     const METHODS_FUNDED_COMPANY = ['sfec', 'purchaseorder', 'invoicing', 'bankpayment', 'cash', 'hitpay'];
     const METHODS_NON_WSQ        = ['purchaseorder', 'invoicing', 'bankpayment', 'cash', 'hitpay'];
