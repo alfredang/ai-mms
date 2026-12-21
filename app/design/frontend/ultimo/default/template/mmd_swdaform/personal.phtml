@@ -3,7 +3,8 @@
  * SWDA Personal Form (/swda-personal-form/; user request 2026-12-21): the ai-mms copy of the LMS's personal
  * form (ai-lms-tms pages/enrol/[runId].tsx, Details step): the learner's details, sponsorship and "Will you
  * use SkillsFuture Credit (SFC)?". Posts by fetch (skin js/swda-form.js) to
- * MMD_SwdaForm_Personal_IndexController::postAction, which emails it To the Finance team, Cc the Operations team.
+ * MMD_SwdaForm_Personal_IndexController::postAction, which hands it to the LMS (SWDA Personal Form Submission);
+ * with SkillsFuture Credit the Thank-you panel shows the proforma invoice and takes the Claim ID (claimAction).
  */
 $h = Mage::helper('mmd_swdaform');
 $siteKey = Mage::helper('magentocaptcha/turnstile')->getSiteKey();
@@ -28,7 +29,38 @@ $field = function ($name, $label, $attrs = '', $required = true, $hint = '') use
 
   <div class="sw-done" id="sw-done" style="display:none" role="status">
     <h2><?php echo $this->__('Thank you. We have received your form.') ?></h2>
-    <p><?php echo $this->__('Your details were sent to our Finance and Operations teams. We will enrol you for the class and email you. If you chose to use SkillsFuture Credit, we email you a proforma invoice to submit your claim on MySkillsFuture.') ?></p>
+    <p class="sw-done-plain"><?php echo $this->__('We will enrol you for the class and email you the result. You do not need to send anything else.') ?></p>
+    <p class="sw-done-enrolled" style="display:none"><?php echo $this->__('You are already enrolled for this class. You do not need to do anything else.') ?></p>
+    <p class="sw-done-ref" style="display:none"><?php echo $this->__('Your reference:') ?> <strong></strong></p>
+
+    <div class="sw-claim" id="sw-claim" style="display:none">
+      <h3><?php echo $this->__('Claim your SkillsFuture Credit') ?></h3>
+      <ol>
+        <li class="sw-claim-pf">
+          <?php echo $this->__('Download your proforma invoice') ?> <strong class="sw-pf-number"></strong>.
+          <table class="sw-pf">
+            <tr><td><?php echo $this->__('Course fee') ?></td><td>$<span class="sw-pf-fee"></span></td></tr>
+            <tr><td><?php echo $this->__('Less grant') ?> <span class="sw-pf-grant-label"></span></td><td>-$<span class="sw-pf-grant"></span></td></tr>
+            <tr><td><?php echo $this->__('GST') ?></td><td>$<span class="sw-pf-gst"></span></td></tr>
+            <tr class="sw-pf-total"><td><?php echo $this->__('Net fee') ?></td><td>$<span class="sw-pf-net"></span></td></tr>
+          </table>
+          <a class="sw-btn sw-pf-link" href="#" target="_blank" rel="noopener"><?php echo $this->__('Download Proforma Invoice (PDF)') ?></a>
+        </li>
+        <li class="sw-claim-nopf" style="display:none"><?php echo $this->__('We are preparing your proforma invoice and will email it to you shortly.') ?></li>
+        <li><?php echo $this->__('Submit your SkillsFuture Credit claim for this course on MySkillsFuture and upload the proforma invoice.') ?>
+          <a class="sw-msf-link" href="#" target="_blank" rel="noopener"><?php echo $this->__('Open the course on MySkillsFuture') ?></a></li>
+        <li>
+          <?php echo $this->__('Enter the Claim ID that MySkillsFuture shows after you submit the claim. We check it with SSG and then email you the invoice for the net fee.') ?>
+          <div class="sw-claim-row">
+            <input class="sw-input" id="sw-claimId" maxlength="20" autocomplete="off" autocapitalize="characters" aria-label="<?php echo $this->__('Claim ID') ?>" placeholder="<?php echo $this->__('Claim ID') ?>" />
+            <button type="button" class="sw-btn" id="sw-claim-btn"><?php echo $this->__('Submit Claim ID') ?></button>
+          </div>
+          <p class="sw-err" id="sw-claim-err" role="alert"></p>
+        </li>
+      </ol>
+      <p class="sw-hint"><?php echo $this->__('Not ready yet? You can also reply to the proforma invoice email with your Claim ID. Your class enrolment does not wait for the claim.') ?></p>
+    </div>
+    <p class="sw-claim-ok" id="sw-claim-ok" style="display:none"></p>
   </div>
 
   <noscript><p class="sw-alert"><?php echo $this->__('Please turn on JavaScript to fill up this form.') ?></p></noscript>
@@ -102,7 +134,7 @@ $field = function ($name, $label, $attrs = '', $required = true, $hint = '') use
            data-callback="swdaTurnstileOk" data-error-callback="swdaTurnstileError" data-expired-callback="swdaTurnstileExpired"></div>
       <?php endif; ?>
       <button type="submit" class="sw-submit"><?php echo $this->__('Submit') ?></button>
-      <p class="sw-trust"><?php echo $this->__('Your form goes straight to our Finance and Operations teams. Your details stay private.') ?></p>
+      <p class="sw-trust"><?php echo $this->__('Your form goes straight to our enrolment system and our Finance and Operations teams. Your details stay private.') ?></p>
     </div>
   </form>
 </div>
@@ -111,6 +143,7 @@ document.addEventListener('DOMContentLoaded', function () {
     window.SwdaForm({
         kind: 'personal', formId: 'sw-form', doneId: 'sw-done',
         postUrl: <?php echo json_encode($this->getUrl('mmd_swdapersonal/index/post')) ?>,
+        claimUrl: <?php echo json_encode($this->getUrl('mmd_swdapersonal/index/claim')) ?>,
         turnstile: <?php echo $siteKey ? 'true' : 'false' ?>
     });
 });

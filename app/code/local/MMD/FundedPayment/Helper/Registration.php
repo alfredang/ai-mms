@@ -34,7 +34,8 @@
  *
  * Funded (TGS-) courses never have learner rows: the SWDA form collects the learner's details
  * and the LMS issues the certificate in the NRIC name. The course page no longer shows the
- * "Name(s) on Certificate" box, nor the message boxes of non-WSQ courses (isCheckoutOption()).
+ * "Name(s) on Certificate" box, nor the "Additional Message / Emails" box of any course, nor the
+ * trainee-names box of non-WSQ courses (isCheckoutOption()).
  */
 class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
 {
@@ -67,16 +68,17 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
 
     /**
      * A course-page option that step 2 of the checkout replaces: the "Name(s) on Certificate" box
-     * of every course, and the message / extra emails boxes of non-WSQ courses. Not shown and
+     * and the "Additional Message / Emails" boxes of every course (user request 2026-12-20), and the
+     * "Add your company trainee names" box of non-WSQ courses. Not shown and
      * never required there (catalog-product-view-options.phtml, Product_Option::getIsRequire).
      */
     public function isCheckoutOption($sku, $title)
     {
-        if (preg_match('/^\s*name\s*(\(s\))?\s+on\s+(the\s+)?certificate/i', (string) $title)) {
+        if (preg_match('/^\s*(name\s*(\(s\))?\s+on\s+(the\s+)?certificate|additional\s+(message|emails))/i', (string) $title)) {
             return true;
         }
         return $this->isNonWsqSku($sku)
-            && preg_match('/^\s*(additional\s+(message|emails)|add your company trainee names)/i', (string) $title);
+            && preg_match('/^\s*add your company trainee names/i', (string) $title);
     }
 
     /** The course is paid for by an employer / company / organisation (its "Sponsorship" option). */

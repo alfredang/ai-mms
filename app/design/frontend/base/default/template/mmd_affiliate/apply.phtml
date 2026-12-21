@@ -1,0 +1,44 @@
+<?php
+/** Affiliate application form. MMD_Affiliate_AccountController::applyAction() (creates the affiliate inactive). */
+$_fk  = Mage::getSingleton('core/session')->getFormKey();
+$_act = $this->getUrl('affiliate/account/apply');
+$_ts  = Mage::helper('magentocaptcha/turnstile');
+$_key = $_ts->getSiteKey();
+?>
+<?php if ($_key): ?><script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script><?php endif; ?>
+<style>
+.aff-portal{max-width:560px;margin:30px auto 50px;font-size:14px;color:#1f2937}
+.aff-portal h1{font-size:24px;margin:0 0 6px;color:#0f1d47}
+.aff-portal p.aff-lead{color:#4b5563;margin:0 0 18px}
+.aff-portal .aff-card{border:1px solid #d3dcee;border-radius:10px;padding:22px;background:#fff}
+.aff-portal .aff-f{margin-bottom:14px}
+.aff-portal label{display:block;font-weight:600;margin:0 0 6px}
+.aff-portal label .r{color:#dc2626}
+.aff-portal input.input-text,.aff-portal textarea{width:100%;box-sizing:border-box;padding:8px 12px;font-size:15px}
+.aff-portal input.input-text{height:40px}
+.aff-portal textarea{min-height:110px;resize:vertical}
+.aff-portal .aff-btn{display:inline-block;width:100%;margin-top:6px;height:42px;border:0;border-radius:6px;background:#2563eb;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+.aff-portal .aff-btn:hover{background:#1d4ed8}
+.aff-portal .aff-alt{margin-top:14px;font-size:13px;color:#4b5563;text-align:center}
+</style>
+<div class="aff-portal">
+    <h1>Become an Affiliate</h1>
+    <p class="aff-lead">Refer learners to our courses and earn a referral fee for each learner who attends. Apply below; we will email you once your affiliate account is ready.</p>
+    <div class="aff-card">
+        <form method="post" action="<?php echo $_act ?>" id="affApplyForm">
+            <input type="hidden" name="form_key" value="<?php echo $_fk ?>">
+            <div class="aff-f"><label for="aff-name">Name <span class="r">*</span></label>
+                <input id="aff-name" class="input-text" name="name" type="text" maxlength="255" autocomplete="name" required></div>
+            <div class="aff-f"><label for="aff-email">Email <span class="r">*</span></label>
+                <input id="aff-email" class="input-text" name="email" type="email" maxlength="255" autocomplete="email" required></div>
+            <div class="aff-f"><label for="aff-phone">Phone number <span class="r">*</span></label>
+                <input id="aff-phone" class="input-text" name="phone" type="tel" maxlength="50" autocomplete="tel" required></div>
+            <div class="aff-f"><label for="aff-how">Briefly describe how you would find your referees <span class="r">*</span></label>
+                <textarea id="aff-how" name="how" maxlength="2000" required></textarea></div>
+            <input type="text" name="hideit" value="" tabindex="-1" autocomplete="off" style="display:none !important;">
+            <?php if ($_key): ?><div class="cf-turnstile" data-sitekey="<?php echo $this->escapeHtml($_key) ?>" data-appearance="interaction-only"></div><?php endif; ?>
+            <button type="submit" class="aff-btn">Submit application</button>
+        </form>
+        <div class="aff-alt">Already an affiliate? <a href="<?php echo $this->getUrl('affiliate/account/login') ?>">Sign in to the Affiliate Portal</a></div>
+    </div>
+</div>

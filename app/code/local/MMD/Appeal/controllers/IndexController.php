@@ -1,5 +1,5 @@
 <?php
-/** Candidate Appeal Form — the page /appeal/ (every site; SG's category page assessment-appeal-form.html
+/** Assessment Appeal Form — the page /appeal/ (every site; SG's category page assessment-appeal-form.html
  *  shows the same form, mmd_appeal/form.phtml) and its handler appeal/index/post.
  *  Honeypot + Turnstile. User request 2026-12-20 (the form replaces the Google Form, on SG, MY and GH):
  *  asks the Google Form's questions too (time of assessment, name of assessor); each appeal is saved in
@@ -13,7 +13,7 @@ class MMD_Appeal_IndexController extends Mage_Core_Controller_Front_Action
         $this->_initLayoutMessages('core/session');
         $head = $this->getLayout()->getBlock('head');
         if ($head) {
-            $head->setTitle($this->__('Candidate Appeal Form'));
+            $head->setTitle($this->__('Assessment Appeal Form'));
         }
         $this->renderLayout();
     }

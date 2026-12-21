@@ -29,7 +29,8 @@ $select = function ($options, $choose = true) use ($e) {
 
   <div class="sw-done" id="sw-done" style="display:none" role="status">
     <h2><?php echo $this->__('Thank you. We have received your form.') ?></h2>
-    <p><span class="sw-done-learners"></span> <?php echo $this->__('and') ?> <span class="sw-done-docs"></span> <?php echo $this->__('were sent to our Finance and Operations teams. We will verify the documents and enrol the learners, and email the contact person if we need anything else.') ?></p>
+    <p><span class="sw-done-learners"></span> <?php echo $this->__('and') ?> <span class="sw-done-docs"></span> <?php echo $this->__('were received. We check the documents and enrol the learners for the class, then email the contact person the result and the invoice for the net fee. We will write if we need anything else.') ?></p>
+    <p class="sw-done-ref" style="display:none"><?php echo $this->__('Your reference:') ?> <strong></strong></p>
   </div>
 
   <noscript><p class="sw-alert"><?php echo $this->__('Please turn on JavaScript to fill up this form.') ?></p></noscript>
@@ -85,11 +86,15 @@ $select = function ($options, $choose = true) use ($e) {
       <h2><?php echo $this->__('3. Supporting documents') ?></h2>
       <p class="sw-sub"><?php echo $this->__('Upload the documents for all the learners here, in one place. You can choose several files, or one file that covers every learner. PDF, JPG, PNG, Word or Excel, up to 8 MB each and 15 MB in all.') ?></p>
       <div class="sw-check">
-        <strong><?php echo $this->__('Checklist') ?></strong>
-        <ul>
-          <li><strong><?php echo $this->__('Evidence of employment for every learner') ?></strong> <?php echo $this->__('(required): the latest CPF contribution statement, the latest payslip, or an employment letter from the company, showing the learner is an employee of the company.') ?></li>
-          <li><?php echo $this->__("Name each file with the learner's name where you can, so we can match it to the learner.") ?></li>
-        </ul>
+        <strong><?php echo $this->__('We require a supporting document for the grant application, for every learner.') ?></strong>
+        <p><?php echo $this->__('It can be one of the following, but is not limited to. A CPF contribution supporting document would be best. You can block out the numbers and other personal information.') ?></p>
+      </div>
+      <div class="sw-field sw-decl sw-doc-types">
+        <p class="sw-legend"><?php echo $this->__('Tick the supporting document(s) you are uploading') ?> *</p>
+        <?php $docTypes = Mage::helper('mmd_swdaform')->supportingDocTypes(); $n = 0; foreach ($docTypes as $key => $text): $n++; ?>
+        <div><label><input type="checkbox" name="documentTypes[]" value="<?php echo $e($key) ?>" /><span><?php echo $e($this->__($text)) ?><?php echo $n <= count($docTypes) - 2 ? '; OR' : '' ?></span></label></div>
+        <?php endforeach; ?>
+        <p class="sw-err" data-err="documentTypes"></p>
       </div>
       <div class="sw-field">
         <div class="sw-file">
@@ -98,6 +103,15 @@ $select = function ($options, $choose = true) use ($e) {
         <ul class="sw-files" id="sw-doc-list"></ul>
         <p class="sw-hint" id="sw-doc-count">0 <?php echo $this->__('files chosen') ?></p>
         <p class="sw-err" data-err="documents"></p>
+      </div>
+      <div class="sw-field sw-decl sw-doc-visible">
+        <label><input type="checkbox" name="declarationVisible" value="1" /><span><?php echo $this->__('Sensitive information is masked, but the following are <strong>clearly visible</strong> on the documents, for every learner:') ?> *</span></label>
+        <ul>
+          <?php foreach (Mage::helper('mmd_swdaform')->supportingDocMustShow() as $text): ?>
+          <li><?php echo $e($this->__($text)) ?></li>
+          <?php endforeach; ?>
+        </ul>
+        <p class="sw-err" data-err="declarationVisible"></p>
       </div>
     </div>
 
@@ -116,7 +130,7 @@ $select = function ($options, $choose = true) use ($e) {
       <?php foreach (array(
           'consentTerms' => "We consent to the collection and use of the learners' personal data for SkillsFuture Singapore (SSG) course enrolment and training grant applications, and accept the SSG terms for funded training.",
           'declarationTrue' => 'We declare that the information given is true and that the learners are employees of the company.',
-          'declarationDocuments' => 'We declare that the supporting documents uploaded above (for example the latest CPF contribution statement) show every learner on this form as an employee of the company.',
+          'declarationDocuments' => 'We declare that the supporting documents uploaded above (for example the latest CPF contribution report) show every learner on this form as an employee of the company.',
           'consentMarketing' => 'We would like to receive course updates and promotions (optional).',
       ) as $key => $text): ?>
       <div class="sw-field">

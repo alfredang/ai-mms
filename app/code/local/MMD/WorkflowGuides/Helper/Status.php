@@ -114,6 +114,11 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                     Mage::getModel('mmd_rolemanager/classLearnerMail')->isEnabled() ? '' : $this->__('Class learner emails are switched off on this site (mmd/class_learner_mail/enabled).'));
             case 'class-evaluation-subflow':
                 return $this->_scheduled(array('mmd_feedbackform_digest' => $this->__('Class Evaluation email and reviews (daily 18:30 and 22:30)')), '');
+            case 'swda-personal-form':
+            case 'swda-company-form':
+                return Mage::helper('mmd_swdaform/lms')->enabled() && Mage::getSingleton('courses/lmsOrderPush')->lmsConnection()
+                    ? $this->_make('active', 'ok', $this->__('Runs the moment the form is submitted on the website. It has no scheduled job.'), null)
+                    : $this->_make('inactive', 'off', $this->__('The hand-off to the LMS is off on this site (mmd_swdaform/lms/enabled, or the LMS address and key are not set): each form is emailed to the Finance and Operations teams.'), null);
             case 'class-reschedule':
                 return $this->_make('active', 'ok', Mage::getStoreConfig('mmd_reschedule/automation/non_wsq_mode') === 'manual'
                     ? $this->__('WSQ requests go to the LMS the moment the learner submits; non-WSQ requests wait for staff (Reschedule Now). Jobs: Google Calendar clean-up (every minute); LMS retry (hourly).')
@@ -279,6 +284,25 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                         'note' => $this->addresses(self::LMS_ALERT_TO_PATH) ? '' : $this->__('No To address yet: no alert is sent until one is saved below'),
                         'configure' => $this->__('To and Cc: the form below')),
                     array('name' => $this->__('Enrolment forms, enrolment result and Needs attention alerts'), 'kind' => 'email', 'lane' => 'WSQ',
+                        'when' => $this->__('Sent by the LMS during its enrolment, not by this website'),
+                        'to' => $this->__('Set in the LMS'), 'cc' => $this->__('Set in the LMS'), 'note' => '',
+                        'configure' => $this->__('LMS → Training Provider → Templates → Order Enrolment Emails')),
+                );
+
+            case 'swda-personal-form':
+            case 'swda-company-form':
+                $teams = Mage::helper('mmd_email/teams');
+                $company = $guideId === 'swda-company-form';
+                return array(
+                    array('name' => $this->__('Form not taken by the LMS (to staff)'), 'kind' => 'alert', 'lane' => 'WSQ',
+                        'when' => $this->__('When a form is submitted and the LMS does not take it over, or has no class for it yet: the whole form with the reason') . ($company ? $this->__(', documents attached') : ''),
+                        'to' => $teams->emails('finance') ?: array(MMD_SwdaForm_Helper_Data::FALLBACK_TO),
+                        'cc' => $teams->emails('operations'), 'note' => '',
+                        'configure' => $this->__('Company Setting → Teams (Finance, Operations)')),
+                    array('name' => $company
+                            ? $this->__('Form and document check, enrolment result, Enhanced SFEC form, company invoice, Needs attention alerts')
+                            : $this->__('Enrolment result, proforma invoice, invoice for the net fee, Needs attention alerts'),
+                        'kind' => 'email', 'lane' => 'WSQ',
                         'when' => $this->__('Sent by the LMS during its enrolment, not by this website'),
                         'to' => $this->__('Set in the LMS'), 'cc' => $this->__('Set in the LMS'), 'note' => '',
                         'configure' => $this->__('LMS → Training Provider → Templates → Order Enrolment Emails')),

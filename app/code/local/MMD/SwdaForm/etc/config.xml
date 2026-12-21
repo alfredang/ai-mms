@@ -9,8 +9,12 @@
                           sponsorship and "Will you use SkillsFuture Credit?". Route mmd_swdapersonal,
                           controllers/Personal/IndexController.php.
   The LMS forms belong to one class or registration; these ask for the course and the start date instead.
-  Each submission is emailed To the Finance team, Cc the Operations team (MMD_LeadMail, staff teams
-  mmd_email/staff_teams/*), with the company's documents attached. No database record, no LMS call.
+  Each submission goes to the LMS (Helper/Lms.php -> ai-lms-tms /api/external/swda-form-submission), which
+  runs it as its Website Registration flow: SWDA Personal Form Submission and SWDA Company Form Submission,
+  drawn on Agentic Workflows -> WSQ Processes. A form the LMS does not take (mmd_swdaform/lms/enabled = 0,
+  LMS not reachable, class not in the LMS yet) is emailed To the Finance team, Cc the Operations team
+  (MMD_LeadMail, staff teams mmd_email/staff_teams/*), with the company's documents attached and the reason.
+  No database record on this site.
   Field checks follow the LMS's (lib/forms/swdaFieldRules.ts, lib/orderIntake/orderIntakeRule.ts
   validateCompanySubmission, lib/learner/enrolmentDetailRules.ts): keep them in step.
   Linked from the footer "Training Grant and Subsidy" menu (migration 2040).
@@ -46,6 +50,13 @@
             </updates>
         </layout>
     </frontend>
+    <default>
+        <mmd_swdaform>
+            <lms>
+                <enabled>1</enabled>
+            </lms>
+        </mmd_swdaform>
+    </default>
     <global>
         <helpers>
             <mmd_swdaform>

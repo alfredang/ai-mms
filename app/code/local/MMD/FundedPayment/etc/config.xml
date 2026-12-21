@@ -135,7 +135,7 @@
                 <allowspecific>0</allowspecific>
                 <sort_order>1</sort_order>
                 <form_url>https://www.moe.gov.sg/api/media/94b3eeb8-ceed-47e3-9f58-921b33970c9a/psea-ad-hoc-withdrawal-form.pdf</form_url>
-                <customtext><![CDATA[Download the <a href="{{form_url}}" target="_blank" rel="noopener">PSEA Withdrawal Form</a> and send the filled PSEA Withdrawal Form using <a href="{{submission_url}}" target="_blank" rel="noopener">this link</a>.]]></customtext>
+                <customtext><![CDATA[Please download and fill up the <a href="{{form_url}}" target="_blank" rel="noopener" style="color:#0B4F9C;font-weight:bold;text-decoration:underline;">PSEA Withdrawal Form</a>, then submit the completed form to us using <a href="{{submission_url}}" target="_blank" rel="noopener" style="color:#0B4F9C;font-weight:bold;text-decoration:underline;">this link</a>.]]></customtext>
             </psea>
             <citrep>
                 <customtext_company>We will send an invoice to your company contact for the nett fee payment after IBF-STS funding or Enhanced SFEC.</customtext_company>

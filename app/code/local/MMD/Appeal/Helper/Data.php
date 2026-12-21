@@ -1,6 +1,6 @@
 <?php
 /**
- * Candidate Appeal Form helpers. Since user request 2026-12-20 each appeal (mmd_appeal_lead) is:
+ * Assessment Appeal Form helpers. Since user request 2026-12-20 each appeal (mmd_appeal_lead) is:
  *  - sent to the LMS: POST <lms>/api/external/assessment-appeal with the MMD_Courses_Model_LmsOrderPush
  *    address and key. A site without them (MY, GH today) records lms_status 'off'; a failed call is
  *    'failed' and the hourly cron (MMD_Appeal_Model_Cron) sends it again;

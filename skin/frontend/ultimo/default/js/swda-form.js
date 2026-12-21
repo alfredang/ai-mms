@@ -152,6 +152,53 @@
             $all('[name="cf-turnstile-response"]', form).forEach(function (t) { t.value = ''; });
             if (cfg.turnstile && window.turnstile) { try { window.turnstile.reset(); } catch (e) { /* ignore */ } }
         }
+        // The Thank-you panel: reference, and for SkillsFuture Credit the proforma invoice and Claim ID step.
+        function afterSubmit(done, j) {
+            var show = function (sel, on) { var el = $(sel, done); if (el) { el.style.display = on ? '' : 'none'; } return el; };
+            var text = function (sel, v) { var el = $(sel, done); if (el) { el.textContent = v; } };
+            var ref = show('.sw-done-ref', !!j.reference);
+            if (ref && j.reference) { $('strong', ref).textContent = j.reference; }
+            show('.sw-done-enrolled', !!j.alreadyEnrolled);
+            show('.sw-done-plain', !j.alreadyEnrolled && !j.sfc);
+            var claim = $('#sw-claim', done);
+            if (!claim || !j.sfc || j.alreadyEnrolled) { return; }
+            var p = j.sfc.proforma;
+            show('.sw-claim-pf', !!p); show('.sw-claim-nopf', !p);
+            if (p) {
+                text('.sw-pf-number', p.number); text('.sw-pf-fee', p.fee); text('.sw-pf-grant', p.grant);
+                text('.sw-pf-grant-label', p.grantLabel ? '(' + p.grantLabel + ')' : '');
+                text('.sw-pf-gst', p.gst); text('.sw-pf-net', p.netFee);
+                $('.sw-pf-link', done).href = p.url;
+            }
+            var msf = $('.sw-msf-link', done);
+            if (msf) { if (j.sfc.mySkillsFutureUrl) { msf.href = j.sfc.mySkillsFutureUrl; } else { msf.style.display = 'none'; } }
+            claim.style.display = '';
+            var input = $('#sw-claimId', done), cbtn = $('#sw-claim-btn', done), err = $('#sw-claim-err', done), ok = $('#sw-claim-ok', done);
+            cbtn.addEventListener('click', function () {
+                err.textContent = '';
+                var id = input.value.replace(/\s+/g, '').toUpperCase();
+                if (!/^[A-Z0-9-]{6,20}$/.test(id)) { err.textContent = 'Enter the Claim ID shown on MySkillsFuture after you submitted the claim.'; return; }
+                var body = new FormData(); body.append('claimId', id);
+                cbtn.disabled = true;
+                var label = cbtn.textContent; cbtn.textContent = 'Checking…';
+                fetch(cfg.claimUrl, { method: 'POST', body: body, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                    .then(function (r) { return r.json(); })
+                    .then(function (c) {
+                        if (c.success) {
+                            claim.style.display = 'none';
+                            ok.textContent = c.verified
+                                ? 'Thank you. Your Claim ID ' + id + ' is confirmed' + (c.amount ? ' ($' + c.amount + ')' : '') + '. We will email you the invoice for the net fee.'
+                                : 'Thank you. We have recorded your Claim ID ' + id + '. Our Finance team will confirm it with SSG and email you the invoice for the net fee.';
+                            ok.style.display = '';
+                            return;
+                        }
+                        err.textContent = c.error || 'Could not check the Claim ID.';
+                        if (c.closed) { input.disabled = true; cbtn.style.display = 'none'; }
+                    })
+                    .catch(function () { err.textContent = 'Could not check the Claim ID. Please check your connection and try again.'; })
+                    .then(function () { cbtn.disabled = false; cbtn.textContent = label; });
+            });
+        }
         function send() {
             var body = new FormData(form);
             files.forEach(function (f) { body.append('documents[]', f, f.name); });
@@ -166,6 +213,7 @@
                         var n = $('.sw-done-learners', done), d = $('.sw-done-docs', done);
                         if (n) { n.textContent = j.learners + ' learner' + (j.learners === 1 ? '' : 's'); }
                         if (d) { d.textContent = j.documents + ' document' + (j.documents === 1 ? '' : 's'); }
+                        afterSubmit(done, j);
                         form.style.display = 'none';
                         done.style.display = '';
                         window.scrollTo({ top: 0, behavior: 'smooth' });

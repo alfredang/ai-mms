@@ -1,5 +1,5 @@
 <?php
-/* Candidate (Assessment) Appeal Form, posts to appeal/index/post (MMD_Appeal). Shown on SG's category page
+/* Assessment Appeal Form, posts to appeal/index/post (MMD_Appeal). Shown on SG's category page
    assessment-appeal-form.html (CMS block appeal_landing) and, with is_page set (layout appeal.xml), as the
    page /appeal/ on every site. User request 2026-12-20: replaces the Google Form, so it also asks the time
    of assessment and the assessor's name; ?course=<SKU> (the Course Info link) fills in the course, and
@@ -32,7 +32,7 @@ $today = Mage::getModel('core/date')->date('Y-m-d');
 .tca-intro{max-width:760px;margin:0 auto;color:#0f172a;line-height:1.6}.tca-intro h1{font-size:26px;font-weight:800;margin:0 0 10px}.tca-intro p{color:#475569;font-size:16px;margin:0 0 6px}
 </style>
 <?php if ($this->getIsPage()): ?>
-<div class="tca-intro"><h1><?php echo $this->__('Candidate Appeal Form') ?></h1><p><?php echo $this->__('If you disagree with an assessment decision and discussing it with the assessor or the assessment manager did not resolve it, lodge your appeal here within <strong>7 days</strong>, giving your reasons. An Assessment Appeal Panel reviews it and tells you the outcome within <strong>2 weeks</strong>. The panel\'s decision is final.') ?></p></div>
+<div class="tca-intro"><h1><?php echo $this->__('Assessment Appeal Form') ?></h1><p><?php echo $this->__('If you disagree with an assessment decision and discussing it with the assessor or the assessment manager did not resolve it, lodge your appeal here within <strong>7 days</strong>, giving your reasons. An Assessment Appeal Panel reviews it and tells you the outcome within <strong>2 weeks</strong>. The panel\'s decision is final.') ?></p></div>
 <?php endif; ?>
 <div class="tca-w" id="appeal-enquiry">
   <div class="tca-h"><h3><?php echo $this->__('Submit an Assessment Appeal') ?></h3><p><?php echo $this->__('Complete the form below and our assessment team will review your appeal.') ?></p></div>

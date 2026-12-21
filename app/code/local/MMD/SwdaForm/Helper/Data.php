@@ -179,6 +179,27 @@ class MMD_SwdaForm_Helper_Data extends Mage_Core_Helper_Abstract
      * The SWDA Company Form (the LMS's validateCompanySubmission).
      * @return array array('data' => ..., 'errors' => field key => message); learner keys are learners.<i>.<field>
      */
+    /**
+     * The supporting document for the grant application (user rule 2026-12-21; the LMS's
+     * SUPPORTING_DOC_TYPES / SUPPORTING_DOC_MUST_SHOW in lib/orderIntake/orderIntakeRule.ts): the company
+     * ticks which it is uploading (at least one) and that the three facts stay visible after masking.
+     */
+    public function supportingDocTypes()
+    {
+        return array(
+            'cpf90'             => 'Latest company CPF90 report',
+            'cpf_contribution'  => "Trainee's latest CPF contribution report",
+            'payslip'           => "Trainee's payslip",
+            'employment_letter' => "Letter of employment indicating the trainee's employer UEN, company / organisation name, employment start date, current job role, and department",
+            'other'             => 'Another document that shows the trainee is employed by the company',
+        );
+    }
+
+    public function supportingDocMustShow()
+    {
+        return array('Company / organisation name', "Trainee's name (as per NRIC)", "The last 4 characters of the trainee's NRIC");
+    }
+
     public function validateCompany(array $in)
     {
         $errors = array();
@@ -194,6 +215,9 @@ class MMD_SwdaForm_Helper_Data extends Mage_Core_Helper_Abstract
             'consentTerms'       => !empty($in['consentTerms']),
             'declarationTrue'    => !empty($in['declarationTrue']),
             'declarationDocuments' => !empty($in['declarationDocuments']),
+            'documentTypes'      => array_values(array_intersect(array_keys($this->supportingDocTypes()),
+                isset($in['documentTypes']) && is_array($in['documentTypes']) ? array_map('strval', $in['documentTypes']) : array())),
+            'declarationVisible' => !empty($in['declarationVisible']),
             'consentMarketing'   => !empty($in['consentMarketing']),
             'learners'           => array(),
         );
@@ -206,6 +230,8 @@ class MMD_SwdaForm_Helper_Data extends Mage_Core_Helper_Abstract
         if (!$data['consentTerms']) $errors['consentTerms'] = $this->__('Consent is needed to apply for the training grant.');
         if (!$data['declarationTrue']) $errors['declarationTrue'] = $this->__('Please confirm the declaration.');
         if (!$data['declarationDocuments']) $errors['declarationDocuments'] = $this->__('Please confirm the supporting documents cover every learner.');
+        if (!$data['documentTypes']) $errors['documentTypes'] = $this->__('Tick the supporting document(s) you are uploading.');
+        if (!$data['declarationVisible']) $errors['declarationVisible'] = $this->__("Please confirm the company name, the trainee's name and the last 4 characters of the NRIC are clearly visible.");
 
         $rows = isset($in['learners']) && is_array($in['learners']) ? array_values($in['learners']) : array();
         if (!$rows) {
@@ -383,10 +409,12 @@ class MMD_SwdaForm_Helper_Data extends Mage_Core_Helper_Abstract
         );
     }
 
-    public function notifyCompany(array $d, array $docs)
+    /** $lmsNote: why the LMS did not take the form over (MMD_SwdaForm_Helper_Lms::staffNote), shown first. */
+    public function notifyCompany(array $d, array $docs, $lmsNote = '')
     {
         $yn = function ($b) { return $b ? 'Yes' : 'No'; };
-        $rows = array_merge(array(array('Form', 'SWDA Company Form (company-sponsored)')), $this->_courseRows($d), array(
+        $rows = array_merge(array(array('Form', 'SWDA Company Form (company-sponsored)')),
+            $lmsNote !== '' ? array(array('LMS', $lmsNote)) : array(), $this->_courseRows($d), array(
             array('Company Name', $d['companyName']),
             array('UEN', $d['uen']),
             array('Contact Person', $d['contactName'] . ' (' . $d['contactDesignation'] . ')'),
@@ -407,19 +435,23 @@ class MMD_SwdaForm_Helper_Data extends Mage_Core_Helper_Abstract
             )));
         }
         $rows[] = array('Supporting Documents', implode("\n", array_map(function ($f) { return $f['name']; }, $docs)) . "\n(attached)");
+        $types = $this->supportingDocTypes();
+        $rows[] = array('Kind of Supporting Document (ticked)', implode("\n", array_map(function ($k) use ($types) { return $types[$k]; }, $d['documentTypes'])));
         $rows[] = array('Declarations', implode("\n", array(
             'Consent to SSG enrolment and terms: ' . $yn($d['consentTerms']),
             'Information true, learners are employees: ' . $yn($d['declarationTrue']),
             'Documents cover every learner: ' . $yn($d['declarationDocuments']),
+            'Company name, trainee name and last 4 of NRIC clearly visible: ' . $yn($d['declarationVisible']),
             'Course updates and promotions: ' . $yn($d['consentMarketing']),
         )));
         return $this->_notify('SWDA Company Form', $d['contactName'] . ', ' . $d['companyName'],
             $d['contactEmail'], $d['contactPhone'], $rows, $docs);
     }
 
-    public function notifyPersonal(array $d)
+    public function notifyPersonal(array $d, $lmsNote = '')
     {
-        $rows = array_merge(array(array('Form', 'SWDA Personal Form')), $this->_courseRows($d), array(
+        $rows = array_merge(array(array('Form', 'SWDA Personal Form')),
+            $lmsNote !== '' ? array(array('LMS', $lmsNote)) : array(), $this->_courseRows($d), array(
             array('NRIC/FIN', $d['nric']),
             array('Date of Birth', $this->_date($d['dateOfBirth'])),
             array('Nationality', $d['nationality']),

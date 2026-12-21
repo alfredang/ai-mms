@@ -40,7 +40,8 @@ class MMD_Reschedule_Adminhtml_RescheduleleadController extends Mage_Adminhtml_C
             $this->_getSession()->addNotice($this->__('Request #%s is already %s.', $id, $lead->getStatus()));
             return $this->_redirect('*/*/');
         }
-        if (!$lead->getRunId() || !$lead->getTargetRunId()) {
+        // A WSQ request typed by hand has no class on record: the LMS finds its classes.
+        if (!$lead->getIsWsq() && (!$lead->getRunId() || !$lead->getTargetRunId())) {
             $this->_getSession()->addError($this->__('Request #%s has no class or no new date on record (the learner typed the details): move the learner from the class page, then Close the request.', $id));
             return $this->_redirect('*/*/');
         }

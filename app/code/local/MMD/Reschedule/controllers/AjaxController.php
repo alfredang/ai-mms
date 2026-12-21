@@ -271,11 +271,13 @@ class MMD_Reschedule_AjaxController extends Mage_Core_Controller_Front_Action
             ->setStatus('new')
             ->save();
 
-        // Carry it out now: a WSQ class through the LMS, a non-WSQ class here (unless this site keeps
-        // non-WSQ reschedules for staff: Class Reschedule → Non-WSQ Reschedule Mode = Manual).
+        // Carry it out now. A WSQ class always goes to the LMS, with or without a class picked (user
+        // rule 2026-12-21): the LMS finds the classes of a request typed by hand. A non-WSQ class is
+        // moved here when the learner picked it and its new date (unless this site keeps non-WSQ
+        // reschedules for staff: Class Reschedule → Non-WSQ Reschedule Mode = Manual).
         $status = 'new';
-        if ($runId !== '' && $targetRunId !== ''
-            && ($isWsq || Mage::getStoreConfig('mmd_reschedule/automation/non_wsq_mode') !== 'manual')) {
+        if ($isWsq || ($runId !== '' && $targetRunId !== ''
+            && Mage::getStoreConfig('mmd_reschedule/automation/non_wsq_mode') !== 'manual')) {
             $status = $service->process($lead);
         }
         if ($status !== 'success') {

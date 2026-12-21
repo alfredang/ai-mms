@@ -6,9 +6,14 @@
  * Every request is a mmd_reschedule_lead row (learner name, email, course title and code, original
  * start date, new start date); its status ends as success once the learner is in the new class.
  *
- *   WSQ / CASL / IBF (TGS-): the request goes to the LMS (ai-lms-tms POST /api/external/reschedule-request),
- *     which moves the learner to the new class, starts its Trainer Assignment when that class has no
- *     trainer, and cancels the old class and removes its calendar events when nobody is left in it.
+ *   WSQ / CASL / IBF (TGS-): EVERY request goes to the LMS (ai-lms-tms POST /api/external/reschedule-request),
+ *     also one the learner typed by hand with no class picked (user rule 2026-12-21: "if the reschedule
+ *     class is a wsq course, the ai-mms must trigger to ai-lms-tms to start the rescheduling flow").
+ *     The LMS finds the class to leave and, from this website's schedule, the class for the date asked
+ *     (found, imported from TPGateway or created there with its sessions), moves the learner, starts
+ *     Trainer Assignment when the new class has no trainer, and cancels the old class and removes its
+ *     calendar events when nobody is left in it. While TPGateway is still creating the new course run
+ *     the LMS answers "pending" and the request is sent again every hour.
  *   Non-WSQ (C code): done here. The learner's roster row moves to the class of the new date (made when
  *     there is none); mmd_class_changed starts the Trainer Assignment Subflow when that class has no
  *     trainer and adds the learner to its Google Calendar events; an old class with nobody left is
@@ -355,20 +360,28 @@ class MMD_Reschedule_Model_Service
         }
     }
 
-    /** WSQ: the LMS moves the learner, invites a trainer for the new class and cancels an emptied old class. */
+    /**
+     * WSQ: the LMS moves the learner, invites a trainer for the new class and cancels an emptied old class.
+     * Every WSQ request is sent, with or without a class picked: a request typed by hand carries the
+     * course code, the original start date and the new date as typed, and the LMS finds the classes.
+     */
     protected function _moveWsq(MMD_Reschedule_Model_Lead $lead)
     {
-        if (!$lead->getRunId() || !$lead->getTargetRunId()) {
-            return $this->_record($lead, 'new', 'No class chosen: staff to reschedule in the LMS');
-        }
+        // The date as the learner typed it, kept for every later try (the row's date becomes the class's).
+        $asked = (string) $lead->getTargetRunId() === '' ? (string) $lead->getNextCourseStartDate() : '';
         $answer = $this->_lms('POST', array('dryRun' => false, 'request' => array(
-            'sourceSite'   => (string) $lead->getStoreCode(),
-            'sourceId'     => (int) $lead->getId(),
-            'learnerEmail' => (string) $lead->getEmail(),
-            'learnerName'  => (string) $lead->getName(),
-            'courseCode'   => (string) $lead->getCourseCode(),
-            'currentRunId' => (string) $lead->getRunId(),
-            'targetRunId'  => (string) $lead->getTargetRunId(),
+            'sourceSite'        => (string) $lead->getStoreCode(),
+            'sourceId'          => (int) $lead->getId(),
+            'learnerEmail'      => (string) $lead->getEmail(),
+            'learnerName'       => (string) $lead->getName(),
+            'learnerPhone'      => (string) $lead->getTelephone(),
+            'courseCode'        => (string) $lead->getCourseCode(),
+            'courseTitle'       => (string) $lead->getCourse(),
+            'currentRunId'      => (string) $lead->getRunId(),
+            'targetRunId'       => (string) $lead->getTargetRunId(),
+            'originalStartDate' => (string) $lead->getCourseStartDate(),
+            'newStartDate'      => $asked,
+            'submittedAt'       => (string) $lead->getCreatedAt(),
         )), self::LMS_TIMEOUT_SECS);
         $json = $answer['json'];
         $lead->setLmsAttempts((int) $lead->getLmsAttempts() + 1)->setLmsResponse(mb_substr((string) $answer['raw'], 0, 4000));
@@ -379,8 +392,18 @@ class MMD_Reschedule_Model_Service
         }
         if ($answer['status'] === 200 && is_array($json) && !empty($json['success']) && !empty($json['moved'])) {
             $lead->setLmsStatus('pushed');
+            // The classes the LMS found for a request typed by hand.
+            if (!$lead->getRunId() && !empty($json['currentRunId'])) $lead->setRunId((string) $json['currentRunId']);
+            if (!$lead->getTargetRunId() && !empty($json['targetRunId'])) $lead->setTargetRunId((string) $json['targetRunId']);
             if (!empty($json['target']['startDate'])) $lead->setNextCourseStartDate(substr((string) $json['target']['startDate'], 0, 10));
             return $this->_record($lead, 'success', isset($json['summary']) ? (string) $json['summary'] : 'Moved in the LMS.');
+        }
+        // The LMS is waiting for TPGateway (the new course run is being created): asked again every hour.
+        if ($answer['status'] === 200 && is_array($json) && !empty($json['success']) && !empty($json['pending'])) {
+            $lead->setLmsStatus('pending_push');
+            $gaveUp = (int) $lead->getLmsAttempts() >= self::LMS_MAX_ATTEMPTS;
+            $why    = isset($json['summary']) ? (string) $json['summary'] : 'The LMS is preparing the new class';
+            return $this->_record($lead, $gaveUp ? 'failed' : 'pending', $why . ($gaveUp ? ' (not ready after ' . self::LMS_MAX_ATTEMPTS . ' tries)' : ' Asked again every hour.'));
         }
         // The LMS answered and refused (a blocker, or a step that failed): a person has to look.
         if ($answer['status'] >= 400 && $answer['status'] < 500 && is_array($json)) {

@@ -37,6 +37,7 @@ $_act  = $this->getUrl('affiliate/account/login');
             <input id="aff-email" class="input-text" name="email" type="email" autocomplete="email" required autofocus value="<?php echo $this->escapeHtml($this->getEmail()) ?>">
             <button type="submit" class="aff-btn">Email me a sign-in code</button>
         </form>
+        <div class="aff-alt">Not an affiliate yet? <a href="<?php echo $this->getUrl('affiliate/account/apply') ?>">Apply to become one</a></div>
     <?php endif; ?>
     </div>
 </div>

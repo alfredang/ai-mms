@@ -23,7 +23,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
      * Returns the workflow categories for a given role code, or an empty array if the role has none.
      *
      * Shape: array of
-     *   'id'    => category slug ('admin' | 'training'), the ?category= value
+     *   'id'    => category slug ('admin' | 'training' | 'wsq'), the ?category= value
      *   'label' => category label
      *   'description' => one line shown on the category card
      *   'icon'  => emoji, mapped to an SVG by the template
@@ -81,15 +81,21 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         $training = array('id' => 'training', 'label' => 'Training', 'icon' => '📚',
             'description' => 'Classes: trainer assignment and ranking, class reschedule and withdrawal, pre-class emails, delivery and attendance, class evaluation, certificates.');
 
+        $staff = array(
+            $admin + array('guides' => $adminGuides),
+            $training + array('guides' => array($assignment, $subflow, $ranking, $reschedule, $withdrawal, $preClass, $delivery, $evaluation, $certificate)),
+        );
+        // WSQ Processes (user request 2026-12-21): the SWDA Personal and Company Form Submission flows.
+        // Singapore only (SWDA is Singapore's), staff only.
+        if (Mage::helper('mmd_workflowguides/status')->isSg()) {
+            $staff[] = array('id' => 'wsq', 'label' => 'WSQ Processes', 'icon' => '📝',
+                'description' => 'The SWDA Personal Form and SWDA Company Form: sent to the LMS, which enrols the learners, assigns the trainer and sends the invoice for the net fee.',
+                'guides' => array($this->_swdaPersonalGuide(), $this->_swdaCompanyGuide()));
+        }
+
         return array(
-            'admin' => array(
-                $admin + array('guides' => $adminGuides),
-                $training + array('guides' => array($assignment, $subflow, $ranking, $reschedule, $withdrawal, $preClass, $delivery, $evaluation, $certificate)),
-            ),
-            'training_provider' => array(
-                $admin + array('guides' => $adminGuides),
-                $training + array('guides' => array($assignment, $subflow, $ranking, $reschedule, $withdrawal, $preClass, $delivery, $evaluation, $certificate)),
-            ),
+            'admin' => $staff,
+            'training_provider' => $staff,
             'trainer' => array(
                 $training + array('guides' => array($preClass, $delivery, $evaluation, $certificate)),
             ),
@@ -128,6 +134,162 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 'nodes' => $nodes,
             ),
         );
+    }
+
+    /** Shared by the two SWDA form flows: the node drawn when the LMS did not take the form over. */
+    protected function _swdaStaffEsc($what)
+    {
+        $teams = Mage::helper('mmd_email/teams');
+        return $this->_emailEsc(
+            'The LMS did not take the form: it is emailed to staff',
+            'The email says why in its LMS row (switched off, LMS not reachable, the class is not in the LMS yet, an IBF class). ' . $what,
+            $teams->emails('finance') ?: array(MMD_SwdaForm_Helper_Data::FALLBACK_TO),
+            $teams->emails('operations')
+        );
+    }
+
+    /**
+     * WSQ Processes → SWDA Personal Form Submission (Singapore only; user request 2026-12-21): the
+     * learner submits /swda-personal-form/; the form goes to the LMS, which runs it as its Website
+     * Registration - Personal flow: class, TPGateway enrolment, trainer, and for SkillsFuture Credit the
+     * proforma invoice (downloaded on the form's Thank-you page), the Claim ID and the invoice for the
+     * net fee. Code: SwdaForm/controllers/IndexController.php, controllers/Personal/IndexController.php,
+     * SwdaForm/Helper/Lms.php; ai-lms-tms pages/api/external/swda-form-submission.ts,
+     * lib/orderIntake/swdaFormSubmission.ts.
+     */
+    protected function _swdaPersonalGuide()
+    {
+        $on = Mage::helper('mmd_swdaform/lms')->enabled() && Mage::getSingleton('courses/lmsOrderPush')->lmsConnection();
+        $guide = $this->_guide('swda-personal-form', 'SWDA Personal Form',
+            'A learner submits the SWDA Personal Form: the LMS finds the class, enrols the learner on TPGateway, assigns the trainer, gives the proforma invoice for the SkillsFuture Credit claim, takes the Claim ID and sends the invoice for the net fee.',
+            'Automatic flow',
+            'Learner submits the SWDA Personal Form → sent to the LMS at once → class found → learner enrolled on TPGateway (enrolment ID) → added to the class, trainer assigned → SkillsFuture Credit? Yes: proforma invoice to download, learner submits the claim and enters the Claim ID, checked with SSG → invoice for the net fee.',
+            'A form the LMS does not take is emailed To the Finance team, Cc the Operations team (Company Setting → Teams). Every other email of this flow is sent by the LMS.',
+            array(
+                array('kind' => 'start', 'who' => 'Learner', 'title' => 'The learner submits the SWDA Personal Form', 'lines' => array(
+                    'Website: /swda-personal-form/ (footer: Training Grant and Subsidy)',
+                    'Course, start date, optional order number; name as in NRIC, NRIC/FIN, date of birth, nationality, mobile, email',
+                    'Self or company sponsored; "Will you use SkillsFuture Credit?" (self sponsored only)',
+                    'Every field is checked with the LMS\'s own rules, then the spam check',
+                )),
+                array('kind' => 'process', 'who' => 'This system', 'title' => 'Send the form to the LMS', 'lines' => $on
+                    ? array(
+                        'At once, while the learner waits on the page: POST /api/external/swda-form-submission',
+                        'A form with the order number of a website registration continues that order; any other form gets its own reference (FORM-######)',
+                        'Nothing is stored on this website',
+                    )
+                    : array(
+                        'Off on this site: the form is only emailed to staff (mmd_swdaform/lms/enabled, or the LMS address and key are not set)',
+                    )),
+                array('kind' => 'decision', 'who' => 'LMS', 'title' => 'LMS took the form, class found?', 'escalate' => $this->_swdaStaffEsc(
+                    'When the class was not found, the form waits in the LMS at Needs attention (Training Provider → Templates → Order Enrolment Emails → Recent orders): create the course run, and the flow carries on by itself.'
+                )),
+                array('kind' => 'process', 'who' => 'LMS', 'title' => 'Find the learner and the class', 'lines' => array(
+                    'The class of that course and start date in the LMS; a class only on TPGateway is brought in',
+                    'The learner is looked up on the class by NRIC/FIN: one already enrolled is told so, and nothing is done twice',
+                    'An IBF class: the LMS emails its IBF Personal Form (the IBF-STS questions) instead',
+                )),
+                array('kind' => 'subflow', 'who' => 'LMS', 'title' => 'Enrol the learner on TPGateway', 'lines' => array(
+                    'TPGateway Enrolment Subflow: the SSG enrolment ID is saved on the learner',
+                    'The result is emailed to the Finance and Operations teams; a refusal waits at Needs attention with the reason',
+                )),
+                array('kind' => 'process', 'who' => 'LMS', 'title' => 'Add the learner to the class, assign the trainer', 'lines' => array(
+                    'The learner is on the class roster and the LMS Admin Calendar; the Google Calendar guest is added',
+                    'A class with no trainer starts Trainer Assignment (invitation by email and WhatsApp)',
+                )),
+                array('kind' => 'decision', 'who' => 'LMS', 'title' => 'Use SkillsFuture Credit?', 'next' => 'No', 'side' => array(
+                    'label' => 'Yes',
+                    'title' => 'Proforma invoice, claim and Claim ID',
+                    'lines' => array(
+                        'Proforma Invoice Subflow: made when the form is submitted; the Thank-you page shows it for download (and the LMS emails it)',
+                        'The learner submits the SkillsFuture Credit claim on MySkillsFuture with the proforma invoice',
+                        'The learner enters the Claim ID on the same page (or replies to the email): checked with SSG, the amount read from the claim',
+                        'SSG not reachable: the Claim ID is recorded for Finance to confirm',
+                        'The enrolment never waits for the claim; the invoice does',
+                    ),
+                )),
+                array('kind' => 'end', 'who' => 'LMS', 'title' => '✉ Invoice for the net fee', 'lines' => array(
+                    'Course fee less the grant and the SkillsFuture Credit claimed, with GST: sent to the learner from QuickBooks',
+                    'A company-sponsored learner: the company is invoiced (Company Invoice Subflow)',
+                )),
+            ),
+            'SWDA Personal Form Submission Agentic Flow'
+        );
+        $guide['flow']['updated'] = '21 Dec 2026';
+        return $guide;
+    }
+
+    /**
+     * WSQ Processes → SWDA Company Form Submission (Singapore only; user request 2026-12-21): the company
+     * contact submits /swda-company-form/ with the learners and the supporting documents; the LMS runs it
+     * as its Website Registration - Company flow: documents checked, learners enrolled on TPGateway, added
+     * to the class, trainer assigned, Enhanced SFEC, company invoice for the net fee. Code as the
+     * Personal flow, plus ai-lms-tms lib/orderIntake/companySubmission.ts.
+     */
+    protected function _swdaCompanyGuide()
+    {
+        $on = Mage::helper('mmd_swdaform/lms')->enabled() && Mage::getSingleton('courses/lmsOrderPush')->lmsConnection();
+        $guide = $this->_guide('swda-company-form', 'SWDA Company Form',
+            'A company contact submits the SWDA Company Form: the LMS checks the supporting documents, enrols the learners on TPGateway, adds them to the class, assigns the trainer, checks the Enhanced SFEC and sends the company invoice for the net fee.',
+            'Automatic flow',
+            'Company contact submits the SWDA Company Form with the documents → sent to the LMS at once → supporting documents checked → learners enrolled on TPGateway (enrolment IDs) → added to the class, trainer assigned → Enhanced SFEC? → company invoice for the net fee.',
+            'A form the LMS does not take is emailed To the Finance team, Cc the Operations team, with the documents attached (Company Setting → Teams). Every other email of this flow is sent by the LMS.',
+            array(
+                array('kind' => 'start', 'who' => 'Company', 'title' => 'The contact person submits the SWDA Company Form', 'lines' => array(
+                    'Website: /swda-company-form/ (footer: Training Grant and Subsidy)',
+                    'Course, start date, optional order number; company name, UEN and contact person',
+                    'Up to ' . MMD_SwdaForm_Helper_Data::MAX_LEARNERS . ' learners, each with NRIC/FIN, date of birth, qualification, mobile and email',
+                    'Supporting documents (CPF report, payslip, letter of employment), the kind ticked; Enhanced SFEC; declarations',
+                )),
+                array('kind' => 'process', 'who' => 'This system', 'title' => 'Send the form and documents to the LMS', 'lines' => $on
+                    ? array(
+                        'At once, while the contact person waits on the page: POST /api/external/swda-form-submission',
+                        'A form with the order number of a website registration continues that order; any other form gets its own reference (FORM-######)',
+                        'Nothing is stored on this website',
+                    )
+                    : array(
+                        'Off on this site: the form is only emailed to staff (mmd_swdaform/lms/enabled, or the LMS address and key are not set)',
+                    )),
+                array('kind' => 'decision', 'who' => 'LMS', 'title' => 'LMS took the form, class found?', 'escalate' => $this->_swdaStaffEsc(
+                    'Enrol the learners from the email and its attached documents, or create the course run in the LMS and ask the company to submit again.'
+                )),
+                array('kind' => 'process', 'who' => 'LMS', 'title' => 'Check the supporting documents', 'lines' => array(
+                    'The documents are saved to the class\'s Google Drive folder and read',
+                    'Each learner needs a document showing the company name, the name as per NRIC and the last 4 NRIC characters',
+                    'The form and the result of the check are emailed to the Finance and Operations teams',
+                )),
+                array('kind' => 'decision', 'who' => 'LMS', 'title' => 'Documents cover every learner?', 'next' => 'Yes', 'side' => array(
+                    'label' => 'No',
+                    'title' => 'Staff verify the documents',
+                    'lines' => array(
+                        'The learners wait in the LMS (Company Application) until staff confirm the documents or ask the company for more',
+                        'Once confirmed, the flow carries on from the next step',
+                    ),
+                )),
+                array('kind' => 'subflow', 'who' => 'LMS', 'title' => 'Enrol the learners on TPGateway', 'lines' => array(
+                    'TPGateway Enrolment Subflow, employer sponsored: each learner\'s SSG enrolment ID is saved',
+                    'The result is emailed to the Finance and Operations teams; a refusal waits at Needs attention with the reason',
+                )),
+                array('kind' => 'process', 'who' => 'LMS', 'title' => 'Add the learners to the class, assign the trainer', 'lines' => array(
+                    'The learners are on the class roster and the LMS Admin Calendar; the Google Calendar guests are added',
+                    'A class with no trainer starts Trainer Assignment (invitation by email and WhatsApp)',
+                )),
+                array('kind' => 'decision', 'who' => 'LMS', 'title' => 'Enhanced SFEC?', 'next' => 'No', 'side' => array(
+                    'label' => 'Yes',
+                    'title' => 'Enhanced SFEC Subflow',
+                    'lines' => array(
+                        'The company ticked that it will claim its Enhanced SFEC: the LMS sends the SFEC form and claim guide',
+                        'The invoice shows the Enhanced SFEC',
+                    ),
+                )),
+                array('kind' => 'end', 'who' => 'LMS', 'title' => '✉ Company invoice for the net fee', 'lines' => array(
+                    'Company Invoice Subflow: course fees less each learner\'s grant, with GST, sent to the contact person from QuickBooks',
+                )),
+            ),
+            'SWDA Company Form Submission Agentic Flow'
+        );
+        $guide['flow']['updated'] = '21 Dec 2026';
+        return $guide;
     }
 
     /**
@@ -250,6 +412,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             array('kind' => 'start', 'who' => 'Learner', 'title' => 'The learner asks to reschedule', 'lines' => array(
                 'Website: Class Reschedule Request. The learner proves their email with a one-time code, picks the class and the new date',
                 'Only classes that have not started; only the course\'s open dates are offered (a full class is not)',
+                'A learner whose class is not listed types the course, the original start date and the new date by hand',
             )),
             array('kind' => 'process', 'who' => 'This system', 'title' => 'Record the request', 'lines' => array(
                 'Class Management → Reschedule Requests: learner name, email, course title, course code, original start date, new start date',
@@ -261,7 +424,10 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 'label' => 'Yes',
                 'title' => 'The LMS (ai-lms-tms) moves the learner',
                 'lines' => array(
-                    'Sent to the LMS at once: it moves the learner to the new class on TPGateway, on its class list and on the Google Calendar events',
+                    'Every WSQ request is sent to the LMS at once, whether a class was picked or the details were typed',
+                    'Typed details: the LMS finds the learner\'s class and, from this website\'s schedule, the class for the date asked ("April": the class of that month, weekend to weekend, weekday to weekday). No such date: staff are emailed to choose',
+                    'New date with no course run on TPGateway: the LMS creates the run and its sessions; the request is Pending and asked again every hour until it is published',
+                    'The LMS moves the learner to the new class on TPGateway, on its class list (Admin Calendar) and on the Google Calendar events',
                     'New class with no trainer: the LMS starts its Trainer Assignment',
                     'Old class with no learner left: the LMS cancels it and removes its events from the LMS Admin Calendar and Google Calendar; Google emails nobody',
                     'The LMS does not answer: the request is Pending and sent again every hour (24 times at most)',
@@ -271,6 +437,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         }
         $nodes[] = array('kind' => 'process', 'who' => 'This system', 'title' => 'Move the learner to the new class', 'lines' => array_values(array_filter(array(
             'Non-WSQ (C code) class: the learner leaves the old class and joins the class of the new date, with the same learner details',
+            'Details typed by hand (no class picked): the request stays New and staff are emailed to move the learner from the class page',
             $existingOnly
                 ? 'This site only moves a learner into a class that already exists (bookings do not form classes here)'
                 : 'No class on the new date yet: it is created, with the old class\'s times and class type, and gets its Class ID',
@@ -317,13 +484,13 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             'A learner moves to another class date: the learner is moved, the new class gets a trainer, an emptied old class is cancelled, and the learner gets a confirmation.',
             'Automatic flow',
             'Learner asks on the website → request recorded → '
-            . ($isSg ? 'WSQ (TGS-) class? Yes: the LMS moves the learner. No: ' : '')
+            . ($isSg ? 'WSQ (TGS-) class? Yes: always sent to the LMS, which finds the classes (the new one from this website\'s schedule) and moves the learner. No: ' : '')
             . 'moved to the new class here → new class has no trainer: Trainer Assignment → old class has no learner left: cancelled, removed from the Admin Calendar and Google Calendar (no Google email) → confirmation to the learner, Cc Finance and Operations → status Success.',
             'The escalation is an email To the Finance team, Cc the Operations team, when a reschedule is not completed. The teams are set in Company Setting → Teams.',
             $nodes,
             'Class Reschedule Agentic Flow'
         );
-        $guide['flow']['updated'] = '20 Dec 2026';
+        $guide['flow']['updated'] = '21 Dec 2026';
         return $guide;
     }
 

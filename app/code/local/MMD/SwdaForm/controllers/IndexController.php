@@ -6,8 +6,10 @@
  * SG only (SWDA is Singapore's). The page posts by AJAX and gets JSON back, so a field the server
  * refuses is shown beside the field and nothing the company typed (every learner) is lost.
  * Order of checks: same-origin referer, honeypot, the fields (and documents), then Turnstile, so a
- * correction does not use up the spam-check token. Then one email To the Finance team, Cc the
- * Operations team, with the documents attached (MMD_SwdaForm_Helper_Data). Nothing is stored.
+ * correction does not use up the spam-check token. Then the form goes to the LMS (MMD_SwdaForm_Helper_Lms:
+ * SWDA Personal / Company Form Submission, Agentic Workflows -> WSQ Processes), which enrols and invoices;
+ * a form the LMS does not take is emailed To the Finance team, Cc the Operations team, with the documents
+ * attached (MMD_SwdaForm_Helper_Data). Nothing is stored on this site.
  */
 class MMD_SwdaForm_IndexController extends Mage_Core_Controller_Front_Action
 {
@@ -73,19 +75,45 @@ class MMD_SwdaForm_IndexController extends Mage_Core_Controller_Front_Action
                 }
             }
 
-            $sent = $this->_kind === 'personal' ? $h->notifyPersonal($check['data']) : $h->notifyCompany($check['data'], $docs);
-            if (!$sent) {
-                return $this->_json(array('success' => false, 'captcha' => true,
-                    'error' => $this->__('We could not send your form. Please try again, or email it to enquiry@tertiaryinfotech.com.')));
+            // SWDA Personal / Company Form Submission (Agentic Workflows -> WSQ Processes): the LMS takes the
+            // form and runs it as its Website Registration flow. When it does not (switched off, not
+            // reachable, no class yet), the form is emailed to staff with the reason, as before.
+            $lmsHelper = Mage::helper('mmd_swdaform/lms');
+            $lms = $this->_kind === 'personal'
+                ? $lmsHelper->send('personal', $lmsHelper->personalPayload($check['data']))
+                : $lmsHelper->send('company', $lmsHelper->companyPayload($check['data']), $docs);
+            $answer = is_array($lms['json']) ? $lms['json'] : array();
+            if ($lms['ok'] && $lms['status'] === 400 && !empty($answer['fieldErrors']) && is_array($answer['fieldErrors'])) {
+                return $this->_json(array('success' => false, 'captcha' => true, 'fieldErrors' => $answer['fieldErrors'],
+                    'error' => $this->__('Please correct the fields marked in red.')));
             }
-            return $this->_json(array('success' => true,
+            $taken = $lms['ok'] && $lms['status'] === 200 && !empty($answer['accepted']);
+            $classFound = $taken && (!isset($answer['classFound']) || $answer['classFound']);
+            if (!$taken || !$classFound) {
+                $note = $lmsHelper->staffNote($lms);
+                $sent = $this->_kind === 'personal' ? $h->notifyPersonal($check['data'], $note) : $h->notifyCompany($check['data'], $docs, $note);
+                if (!$sent && !$taken) {
+                    return $this->_json(array('success' => false, 'captcha' => true,
+                        'error' => $this->__('We could not send your form. Please try again, or email it to enquiry@tertiaryinfotech.com.')));
+                }
+            }
+            $out = array('success' => true,
                 'learners' => $this->_kind === 'company' ? count($check['data']['learners']) : 1,
-                'documents' => count($docs)));
+                'documents' => count($docs),
+                'reference' => $taken && !empty($answer['reference']) ? (string) $answer['reference'] : '',
+                'alreadyEnrolled' => $taken && !empty($answer['alreadyEnrolled']));
+            return $this->_json($out + $this->_afterLms($check['data'], $taken && $classFound ? $answer : array()));
         } catch (Exception $e) {
             Mage::logException($e);
             return $this->_json(array('success' => false, 'captcha' => true,
                 'error' => $this->__('Unable to submit the form. Please try again later.')));
         }
+    }
+
+    /** More for the page from the LMS's answer (the Personal Form: proforma invoice and Claim ID step). */
+    protected function _afterLms(array $data, array $answer)
+    {
+        return array();
     }
 
     protected function _json(array $data)

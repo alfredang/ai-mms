@@ -58,6 +58,65 @@ class MMD_Affiliate_AccountController extends Mage_Core_Controller_Front_Action
             array('step' => $step, 'email' => (string) $session->getData(self::LOGIN_EMAIL_KEY)));
     }
 
+    /**
+     * Public affiliate application, /affiliate/account/apply (replaced the Google Form on the MY affiliate
+     * page; user rule 2026-12-20: no Google Forms). Creates the affiliate INACTIVE: staff review it on
+     * Marketing > Affiliate Marketing and switch it on, and only then can it sign in. The site's lead
+     * mailbox gets an "Affiliate Application" email. Honeypot + form key + Turnstile.
+     */
+    public function applyAction()
+    {
+        $session = $this->_session();
+        $req     = $this->getRequest();
+        if ($req->isPost()) {
+            $back = 'affiliate/account/apply';
+            try {
+                if (!$this->_validateFormKey()) {
+                    Mage::throwException('Your session expired. Please try again.');
+                }
+                if (trim((string) $req->getPost('hideit')) !== '') {
+                    Mage::throwException('Unable to submit your application. Please try again later.');
+                }
+                $name  = trim((string) $req->getPost('name'));
+                $email = strtolower(trim((string) $req->getPost('email')));
+                $phone = trim((string) $req->getPost('phone'));
+                $how   = trim((string) $req->getPost('how'));
+                if ($name === '' || $phone === '' || $how === '' || !Zend_Validate::is($email, 'EmailAddress')) {
+                    Mage::throwException('Please fill in your name, a valid email, your phone number and how you will find referees.');
+                }
+                $turnstile = Mage::helper('magentocaptcha/turnstile');
+                if ($turnstile->isConfigured()) {
+                    $res = $turnstile->verify((string) $req->getPost(MMD_MagentoCaptcha_Helper_Turnstile::TOKEN_FIELD), $turnstile->getRemoteIp());
+                    if (empty($res['ok'])) {
+                        Mage::throwException('Spam check failed. Please refresh the page and try again.');
+                    }
+                }
+                $helper = Mage::helper('mmd_affiliate');
+                if ($helper->loadByEmail($email)) {
+                    Mage::throwException('This email already has an affiliate account or application. Sign in at ' . $helper->portalUrl() . ' or contact us.');
+                }
+                $id = $helper->saveAffiliate(array(
+                    'name'  => $name,
+                    'email' => $email,
+                    'phone' => $phone,
+                    'notes' => 'Applied on ' . Mage::getModel('core/date')->date('Y-m-d') . " via the website.\nHow they will find referees: " . $how,
+                ));
+                $helper->setActive($id, false);
+                Mage::helper('mmd_leadmail')->notify('Affiliate Application', $name, $email, $phone, array(
+                    array('Status', 'Waiting for approval (Marketing > Affiliate Marketing)'),
+                ), $how);
+                $session->addSuccess('Thank you for applying. We will review your application and email you once your affiliate account is ready.');
+            } catch (Mage_Core_Exception $e) {
+                $session->addError($e->getMessage());
+            } catch (Exception $e) {
+                Mage::logException($e);
+                $session->addError('Unable to submit your application. Please try again later.');
+            }
+            return $this->_redirect($back);
+        }
+        $this->_render('mmd_affiliate/apply.phtml', 'Affiliate Application', array());
+    }
+
     public function logoutAction()
     {
         $this->_session()->unsetData(MMD_Affiliate_Helper_Data::SESSION_KEY);

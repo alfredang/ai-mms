@@ -55,6 +55,12 @@
 .swda .sw-decl label input{margin-top:3px;flex:0 0 auto;width:16px;height:16px;}
 .swda .sw-decl > div{margin:0 0 12px;}
 .swda .sw-decl .sw-err{margin-left:26px;}
+.swda .sw-check p{margin:4px 0 0;}
+.swda .sw-legend{font-size:13.5px;font-weight:600;margin:0 0 8px;}
+.swda .sw-doc-types > div{margin:0 0 8px;}
+.swda .sw-doc-types .sw-err{margin-left:0;}
+.swda .sw-doc-visible{border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin-top:14px;}
+.swda .sw-doc-visible ul{margin:6px 0 0 44px;padding:0;list-style:disc;font-size:13.5px;line-height:1.5;color:#475569;}
 .swda .sw-alert{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;padding:11px 14px;font-size:14px;margin:0 0 12px;}
 .swda .sw-alert:empty{display:none;}
 .swda .sw-done{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:14px;padding:22px 24px;color:#065f46;}
@@ -71,3 +77,22 @@
   .swda .sw-hero h1{font-size:23px;}
   .swda .sw-card{padding:18px 16px;}
 }
+
+/* Thank-you panel: reference, proforma invoice and Claim ID (SWDA Personal Form Submission) */
+.swda .sw-done p + p{margin-top:8px;}
+.swda .sw-claim{background:#fff;border:1px solid #a7f3d0;border-radius:12px;padding:18px 20px;margin-top:16px;color:#1f2937;}
+.swda .sw-claim h3{margin:0 0 10px;font-size:17px;color:#047857;}
+.swda .sw-claim ol{margin:0 0 0 20px;padding:0;list-style:decimal;}
+.swda .sw-claim li{margin:0 0 14px;font-size:15px;line-height:1.55;}
+.swda .sw-claim .sw-pf{margin:10px 0;border-collapse:collapse;font-size:14px;min-width:260px;}
+.swda .sw-claim .sw-pf td{padding:4px 18px 4px 0;border:0;}
+.swda .sw-claim .sw-pf td:last-child{text-align:right;padding-right:0;font-variant-numeric:tabular-nums;}
+.swda .sw-claim .sw-pf-total td{font-weight:700;border-top:1px solid #d1d5db;}
+.swda .sw-claim a.sw-btn,.swda .sw-claim button.sw-btn{display:inline-block;background:var(--sw-accent);color:#fff;border:0;border-radius:10px;
+  padding:10px 18px;font-size:14.5px;font-weight:600;cursor:pointer;text-decoration:none;}
+.swda .sw-claim a.sw-btn:hover,.swda .sw-claim button.sw-btn:hover{background:var(--sw-accent-dark);color:#fff;}
+.swda .sw-claim button.sw-btn:disabled{opacity:.65;cursor:default;}
+.swda .sw-claim .sw-msf-link{display:block;margin-top:4px;font-weight:600;color:var(--sw-accent);text-decoration:underline;}
+.swda .sw-claim-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;}
+.swda .sw-claim-row .sw-input{flex:1 1 200px;max-width:280px;}
+.swda .sw-claim-ok{margin-top:14px !important;font-weight:600;}

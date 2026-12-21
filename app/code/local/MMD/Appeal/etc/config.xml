@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <!--
-  MMD_Appeal: the Candidate (Assessment) Appeal Form. User request 2026-12-20: an internal form, never a
+  MMD_Appeal: the Assessment Appeal Form. User request 2026-12-20: an internal form, never a
   Google Form, on SG, MY and GH. The form is this module's page /appeal/ (indexAction, template
   appeal/form.phtml; SG's old CMS page assessment-appeal-form.html 301s to it, migration 2030), linked from
   step 4 of the Assessment Appeal Process in the Course Info tab of SG funded courses (course_info_funding.phtml).
