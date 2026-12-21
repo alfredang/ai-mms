@@ -2,9 +2,11 @@
 /**
  * Marketing Dashboard — relocated from the admin master dashboard.
  *
- * Hosts five marketing-relevant cards: Most Popular Courses (by views),
- * Top Courses by Sign-Ups, Latest 10 Sign-Ups, Latest 10 Search Terms,
- * Top 10 Search Terms.
+ * Interactive cards: Most Popular Courses (by views), Top Courses by Sign-Ups
+ * and Top Search Terms have a period slider (last 1-24 months, default 12) and
+ * a Top N slider (1-20, default 10); the lists and campaign charts have a
+ * "how many" slider. Data: MMD_Marketing_Helper_Insights; the sliders work in
+ * the browser on data already in the page (script at the end of this file).
  * Phase C will add MailerLite KPIs and the subscriber growth chart.
  *
  * Phase A intentionally DUPLICATES the SQL + markup from the admin
@@ -21,86 +23,28 @@
 $resource = Mage::getSingleton('core/resource');
 $read     = $resource->getConnection('core_read');
 
-// product_name attribute_id (admin store fallback). 71 is the historical
-// Magento default; verified live in this project.
-$nameAid = 71;
-
 // External-link icon (clicks through to the admin product / search-term edit page).
 $_extIcon = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>';
 
-// Phase A decision: no per-country scoping yet — show all-store totals.
-// Phase C can wire the country chip row.
-$_adminWid = 0;
-$_admStoreWhere = '';
-$_admSearchStoreWhere = '';
-$_viewStoreWhere = '';
-$_admSalesStoreWhere = 'WHERE';
-
-// ---- Latest 10 Search Terms ----
-$_admDashRecentSearches = $read->fetchAll("
-    SELECT query_id, query_text, num_results, popularity, updated_at, store_id
-    FROM catalogsearch_query
-    {$_admSearchStoreWhere}
-    ORDER BY updated_at DESC
-    LIMIT 10
-");
-
-// ---- Top 10 Search Terms ----
-$_admDashTopSearches = $read->fetchAll("
-    SELECT query_id, query_text, popularity, num_results, store_id
-    FROM catalogsearch_query
-    {$_admSearchStoreWhere}
-    ORDER BY popularity DESC, query_text ASC
-    LIMIT 10
-");
-
-// ---- Latest 10 Sign-Ups — most recent learner registrations (order items) ----
-$_admDashLatestSignups = $read->fetchAll("
-    SELECT o.entity_id AS order_id, o.increment_id, o.created_at,
-           o.customer_email,
-           TRIM(CONCAT_WS(' ', o.customer_firstname, o.customer_lastname)) AS learner,
-           oi.name AS course_name, oi.sku
-    FROM sales_flat_order_item oi
-    INNER JOIN sales_flat_order o ON oi.order_id=o.entity_id AND o.state NOT IN ('canceled','holded')
-    WHERE oi.parent_item_id IS NULL
-    ORDER BY o.created_at DESC, oi.item_id DESC
-    LIMIT 10
-");
-
-// ---- Most Popular Courses (by views) — from report_event event_type_id=1 ----
-$_admDashTopCourses = $read->fetchAll("
-    SELECT re.object_id AS product_id, p.sku,
-           COALESCE(vname.value, CONCAT('Product #', re.object_id)) AS name,
-           COUNT(*) AS views
-    FROM report_event re
-    LEFT JOIN catalog_product_entity p ON p.entity_id=re.object_id
-    LEFT JOIN catalog_product_entity_varchar vname
-           ON vname.entity_id=re.object_id
-          AND vname.attribute_id={$nameAid}
-          AND vname.store_id=0
-    WHERE re.event_type_id=1
-    GROUP BY re.object_id
-    ORDER BY views DESC
-    LIMIT 10
-");
-
-// ---- Top Courses by Sign-Ups — SUM(qty_ordered) per product, all-time, non-cancelled ----
-$_admDashTopSignups = $read->fetchAll("
-    SELECT oi.product_id, MAX(oi.name) AS name, MAX(oi.sku) AS sku,
-           SUM(oi.qty_ordered) AS qty
-    FROM sales_flat_order_item oi
-    INNER JOIN sales_flat_order o ON oi.order_id=o.entity_id AND o.state NOT IN ('canceled','holded')
-    WHERE (oi.parent_item_id IS NULL)
-    GROUP BY oi.product_id
-    ORDER BY qty DESC
-    LIMIT 10
-");
+// ---- Course and search cards. A failing source leaves its own card empty. ----
+/** @var MMD_Marketing_Helper_Insights $_ins */
+$_ins = Mage::helper('mmd_marketing/insights');
+$_insGet = function ($method) use ($_ins) {
+    try { return $_ins->$method(); } catch (Exception $e) { Mage::logException($e); return array(); }
+};
+$_admDashLatestSignups  = $_insGet('latestSignups');
+$_admDashRecentSearches = $_insGet('latestSearches');
+$_mktRanked = array(
+    'views'    => $_insGet('popularCourses'),
+    'signups'  => $_insGet('topSignups'),
+    'searches' => $_insGet('topSearches'),
+);
 
 // ---- Newsletter KPIs: Hostinger Reach once the site uses it, else MailerLite (cached 5 min) ----
 $_mlSubsSG    = null;
 $_mlCampSent  = null;
 $_mlConfigured = false;
-$_mlPerf = array(); $_mlSent = array(); $_mlSent10 = array(); $_mlScheduled = array(); $_mlGrowth = array();
+$_mlPerf = array(); $_mlSent = array(); $_mlScheduled = array(); $_mlGrowth = array();
 $_nlLatest = array();
 /** @var MMD_Marketing_Helper_Newsletterstats $nl */
 $nl = Mage::helper('mmd_marketing/newsletterstats');
@@ -113,12 +57,11 @@ try {
         $_mlSubsSG    = $nl->getSubscribers();
         $_mlCampSent  = $nl->getCampaignsSentLast30Days();
         $_mlPerf      = $nl->getPerformanceSummary();
-        $_mlSent      = $nl->getSentCampaigns(8);
-        $_mlSent10    = $nl->getSentCampaigns(10);
+        $_mlSent      = $nl->getSentCampaigns(20);
         $_mlScheduled = $nl->getScheduledCampaigns();
         $nl->snapshotSubscribers();                    // record today's count (idempotent)
-        $_mlGrowth    = $nl->getMonthlySubscriberSnapshots(13);  // monthly closing counts, oldest→newest
-        $_nlLatest    = $nl->getLatestSubscribers(10);
+        $_mlGrowth    = $nl->getMonthlySubscriberSnapshots(24);  // monthly closing counts, oldest→newest
+        $_nlLatest    = $nl->getLatestSubscribers(20);
     }
 } catch (Exception $e) {
     Mage::logException($e);
@@ -145,6 +88,25 @@ try {
 } catch (Exception $e) {
     // mmd_blog table not present yet — leave KPI at zero.
 }
+
+// ---- Slider / filter controls (behaviour: script at the end of this file) ----
+// $kind: 'months' (period) or 'n' (how many). $words = text before / after the number.
+$_mktSlider = function ($kind, $value, $max, $words, $aria, $min = 1) {
+    $value = max($min, min($value, $max));
+    return '<label class="mkt-ctl"><span>' . $words[0] . ' <b>' . $value . '</b> ' . $words[1] . '</span>'
+         . '<input type="range" data-ctl="' . $kind . '" min="' . $min . '" max="' . max($min, $max) . '" step="1" value="' . $value . '"'
+         . ' aria-label="' . $aria . '"></label>';
+};
+$_mktFilter = function (array $options, $aria) {
+    $h = '<select class="mm-select-sm" data-ctl="filter" aria-label="' . $aria . '">';
+    foreach ($options as $v => $l) { $h .= '<option value="' . $v . '">' . $l . '</option>'; }
+    return $h . '</select>';
+};
+// The course type filter only makes sense on a site that sells funded courses.
+$_mktTypes = Mage::app()->getDefaultStoreView() && Mage::app()->getDefaultStoreView()->getCode() === 'singapore'
+    ? $_mktFilter(array('' => 'All courses', 'funded' => 'WSQ / IBF / CASL', 'nonwsq' => 'Non-WSQ'), 'Course type') : '';
+$_mktHide = function ($i) { return $i >= 10 ? ' style="display:none"' : ''; };
+$_mktEditUrl = function ($route) { return Mage::helper('adminhtml')->getUrl($route, array('id' => '__ID__')); };
 ?>
 <style>
 /* Page-level wrapper so the cards have breathing room inside the admin
@@ -212,6 +174,30 @@ try {
 :root[data-theme="light"] .mmd-mkt-rate-bar{background:rgba(8,145,178,.5);}
 :root[data-theme="light"] .mmd-mkt-rate-col:hover .mmd-mkt-rate-bar{background:#0891b2;}
 :root[data-theme="light"] .mmd-mkt-rate-val{color:var(--t4);}
+
+/* Card controls: sliders + filter, and the ranked rows they drive */
+.mkt-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:28px;}
+.dash-summary-head.mkt-head{padding:8px 14px;}
+.mmd-mkt-chart-head.mkt-head{margin-bottom:10px;}
+.mkt-ctls{display:flex;gap:18px;padding:10px 14px 8px;}
+.mkt-ctl{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:4px;margin:0;font-size:12px;font-weight:500;color:var(--t4);cursor:pointer;text-transform:none;letter-spacing:0;}
+.mkt-ctl b{display:inline-block;min-width:16px;text-align:center;color:var(--t1);font-variant-numeric:tabular-nums;}
+.admin-main .mkt-ctl input[type=range]{width:100% !important;height:16px !important;min-height:0 !important;margin:0 !important;padding:0 !important;border:0 !important;background:transparent !important;box-shadow:none !important;accent-color:var(--blue);cursor:pointer;}
+.admin-main .mkt-ctl input[type=range]:focus-visible{outline:2px solid var(--ring) !important;outline-offset:2px;border-radius:6px !important;}
+.admin-main .mkt-ctl input[type=range]:disabled{opacity:.4;cursor:default;}
+.mkt-ctls--one{border-bottom:1px solid var(--b1);}
+.mkt-ctls--one .mkt-ctl{flex:0 1 260px;}
+.admin-main table.mkt-campaigns td.strong{max-width:360px;overflow:hidden;text-overflow:ellipsis;}
+.mkt-head .mkt-ctl{flex:0 0 auto;flex-direction:row;align-items:center;gap:8px;white-space:nowrap;}
+.admin-main .mkt-head .mkt-ctl input[type=range]{width:120px !important;}
+.mkt-note{padding:0 14px 8px;font-size:11px;color:var(--t4);border-bottom:1px solid var(--b1);}
+.admin-main table.dash-summary-table.mkt-fit{table-layout:fixed;}
+.admin-main table.dash-summary-table.mkt-fit .num{text-align:right !important;font-variant-numeric:tabular-nums;}
+.mkt-fit .dash-summary-trunc{max-width:none;}
+.mkt-fit td.mkt-rank{color:var(--t4);}
+.mkt-name{overflow:hidden;text-overflow:ellipsis;}
+.mkt-bar{height:4px;margin-top:3px;border-radius:2px;background:var(--d5);}
+.mkt-bar i{display:block;height:4px;min-width:2px;border-radius:2px;background:var(--blue);}
 
 /* Leads-by-store mini list */
 .mmd-mkt-leads-by-store{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;}
@@ -310,15 +296,15 @@ try {
       </div>
 
       <?php if ($_mlSent): ?>
-      <div style="margin-top:16px;background:var(--d3,#1e293b);border:1px solid var(--b1,#374151);border-radius:12px;overflow:hidden;">
-        <div style="font:700 12px var(--font-sans);text-transform:uppercase;letter-spacing:.6px;color:var(--t2,#e2e8f0);padding:12px 16px;border-bottom:1px solid var(--b1,#374151);">Recent Campaigns</div>
-        <table class="mm-table" style="width:100%;">
+      <div data-mkt-rows style="margin-top:16px;background:var(--d3,#1e293b);border:1px solid var(--b1,#374151);border-radius:12px;overflow:hidden;">
+        <div class="mkt-head" style="font:700 12px var(--font-sans);text-transform:uppercase;letter-spacing:.6px;color:var(--t2,#e2e8f0);padding:8px 16px;border-bottom:1px solid var(--b1,#374151);"><span>Recent Campaigns</span><?php echo $_mktSlider('n', 10, count($_mlSent), array('Latest', 'campaigns'), 'Number of campaigns to show') ?></div>
+        <table class="mm-table mkt-campaigns" style="width:100%;">
           <thead><tr><th>Campaign</th><th>Via</th><th class="num">Sent</th><th class="num">Opens</th><th class="num">Open %</th><th class="num">Clicks</th><th class="num">Click %</th><th class="num">CTOR</th><th class="num">Unsubs</th><th class="num">Bounces</th><th class="num">Delivered</th><th>Date</th></tr></thead>
           <tbody>
           <?php $_dash = function ($v, $fmt) { return $v === null ? '—' : $fmt($v); }; ?>
-          <?php foreach ($_mlSent as $c): $_pend = empty($c['has_stats']); ?>
-            <tr>
-              <td class="strong"><?php echo $this->escapeHtml($c['name']) ?></td>
+          <?php foreach ($_mlSent as $_i => $c): $_pend = empty($c['has_stats']); ?>
+            <tr data-r<?php echo $_mktHide($_i) ?>>
+              <td class="strong" title="<?php echo $this->escapeHtml($c['name']) ?>"><?php echo $this->escapeHtml($c['name']) ?></td>
               <td class="muted"><?php echo $this->escapeHtml(isset($c['provider']) ? $c['provider'] : 'MailerLite') ?></td>
               <?php if ($_pend): ?>
               <td class="num muted" colspan="9">statistics arrive within minutes of the send</td>
@@ -364,15 +350,15 @@ try {
 
     <?php if ($_nlLatest): ?>
     <!-- Latest newsletter subscribers on this site (Reach, newest first). -->
-    <div style="margin-bottom:22px;background:var(--d3,#1e293b);border:1px solid var(--b1,#374151);border-radius:12px;overflow:hidden;">
-      <div style="font:700 12px var(--font-sans);text-transform:uppercase;letter-spacing:.6px;color:var(--t2,#e2e8f0);padding:12px 16px;border-bottom:1px solid var(--b1,#374151);">Latest Subscribers (<?php echo $this->escapeHtml($_nlSite) ?>)</div>
+    <div data-mkt-rows style="margin-bottom:22px;background:var(--d3,#1e293b);border:1px solid var(--b1,#374151);border-radius:12px;overflow:hidden;">
+      <div class="mkt-head" style="font:700 12px var(--font-sans);text-transform:uppercase;letter-spacing:.6px;color:var(--t2,#e2e8f0);padding:8px 16px;border-bottom:1px solid var(--b1,#374151);"><span>Latest Subscribers (<?php echo $this->escapeHtml($_nlSite) ?>)</span><?php echo $_mktSlider('n', 10, count($_nlLatest), array('Latest', 'subscribers'), 'Number of subscribers to show') ?></div>
       <table class="mm-table" style="width:100%;">
         <thead><tr><th>Email</th><th>Name</th><th>How they joined</th><th>Subscribed</th></tr></thead>
         <tbody>
-        <?php foreach ($_nlLatest as $s):
+        <?php foreach ($_nlLatest as $_i => $s):
             $_how = $s['note'] !== '' ? $s['note'] : $s['source'];
             $_when = $s['subscribed_at'] ? Mage::app()->getLocale()->date(strtotime($s['subscribed_at']), null, null, true)->toString('d MMM yyyy, HH:mm') : '—'; ?>
-          <tr>
+          <tr data-r<?php echo $_mktHide($_i) ?>>
             <td class="strong"><?php echo $this->escapeHtml($s['email']) ?></td>
             <td><?php echo $this->escapeHtml($s['name'] !== '' ? $s['name'] : '—') ?></td>
             <td class="muted"><?php echo $this->escapeHtml($_how !== '' ? $_how : '—') ?></td>
@@ -392,43 +378,14 @@ try {
               $_gPoints[] = array('d' => $_g['label'], 'c' => (int)$_g['count'], 'e' => !empty($_g['estimated']));
               if (!empty($_g['estimated'])) { $_gEst = true; }
           } ?>
-    <div class="mmd-mkt-chart-card">
-        <div class="mmd-mkt-chart-head"><?php echo $_nlProvider === 'Reach' ? 'Newsletter Subscriber Growth — ' . $this->escapeHtml($_nlSite) . ' (MailerLite history, then Reach; by month, last 13 months)' : 'MailerLite Subscriber Growth — Singapore (by month, last 13 months)' ?></div>
+    <div class="mmd-mkt-chart-card" id="mkt-growth-card">
+        <div class="mmd-mkt-chart-head mkt-head"><span><?php echo $_nlProvider === 'Reach' ? 'Newsletter Subscriber Growth — ' . $this->escapeHtml($_nlSite) . ' (MailerLite history, then Reach; by month)' : 'MailerLite Subscriber Growth — Singapore (by month)' ?></span><?php if (count($_gPoints) > 2) { echo $_mktSlider('months', 12, count($_gPoints), array('Last', 'months'), 'Months of subscriber growth to show', 2); } ?></div>
         <?php if (!empty($_gEst)): ?>
-        <div class="mmd-mkt-chart-note">Lighter bars are reconstructed from subscriber signup dates — daily snapshots only began 13 Jul 2026. They exclude anyone who has since unsubscribed, so early months read slightly low.</div>
+        <div class="mmd-mkt-chart-note" data-est-note>Lighter bars are reconstructed from subscriber signup dates — daily snapshots only began 13 Jul 2026. They exclude anyone who has since unsubscribed, so early months read slightly low.</div>
         <?php endif; ?>
         <?php if (count($_gPoints) >= 2): ?>
-            <?php
-                // Baseline the bars below the smallest month so month-to-month
-                // GROWTH is legible. Scaling a ~15k running balance from zero
-                // renders every bar at near-full height and hides the trend.
-                $_gMax = 0; $_gMin = PHP_INT_MAX;
-                foreach ($_gPoints as $_g) {
-                    if ($_g['c'] > $_gMax) { $_gMax = $_g['c']; }
-                    if ($_g['c'] < $_gMin) { $_gMin = $_g['c']; }
-                }
-                $_gBase  = max(0, $_gMin - max(1, (int) round(($_gMax - $_gMin) * 0.35)));
-                $_gSpan  = max(1, $_gMax - $_gBase);
-            ?>
-            <div class="mmd-mkt-chart-body" id="mmd-mkt-growth">
-                <?php foreach ($_gPoints as $_g): $_gH = max(4, round(($_g['c'] - $_gBase) / $_gSpan * 100, 1)); ?>
-                    <div class="mmd-mkt-growth-col">
-                        <div class="mmd-mkt-growth-bar<?php echo $_g['e'] ? ' is-est' : '' ?>" style="height:<?php echo $_gH ?>%;"
-                             data-date="<?php echo htmlspecialchars($_g['d']) ?>"
-                             data-count="<?php echo (int)$_g['c'] ?>"
-                             data-est="<?php echo $_g['e'] ? '1' : '0' ?>"></div>
-                        <div class="mmd-mkt-growth-xlabel"><?php echo htmlspecialchars($_g['d']) ?></div>
-                    </div>
-                <?php endforeach; ?>
-                <div class="mmd-mkt-growth-tip" id="mmd-mkt-growth-tip"></div>
-            </div>
-            <div class="mmd-mkt-chart-foot">
-                <span><?php echo htmlspecialchars($_gPoints[0]['d']) ?></span>
-                <span><?php echo number_format($_gPoints[0]['c']) ?> → <b><?php echo number_format(end($_gPoints)['c']) ?></b> subscribers
-                    <?php $_gDelta = end($_gPoints)['c'] - $_gPoints[0]['c']; ?>
-                    (<?php echo $_gDelta >= 0 ? '+' : '−' ?><?php echo number_format(abs($_gDelta)) ?>)</span>
-                <span><?php echo htmlspecialchars(end($_gPoints)['d']) ?></span>
-            </div>
+            <div class="mmd-mkt-chart-body" id="mmd-mkt-growth"><div class="mmd-mkt-growth-tip" id="mmd-mkt-growth-tip"></div></div>
+            <div class="mmd-mkt-chart-foot"><span data-from></span><span data-sum></span><span data-to></span></div>
             <script>
             (function(){
                 var wrap = document.getElementById('mmd-mkt-growth'); if(!wrap) return;
@@ -456,44 +413,28 @@ try {
         <?php endif; ?>
     </div>
 
-    <!-- Campaign open/click-rate bar charts — last 10 sent campaigns from the
-         same cached MailerLite payload as the Recent Campaigns table. -->
+    <!-- Campaign open/click-rate bar charts — newest sent campaigns, from the
+         same rows as the Recent Campaigns table; bars are drawn by the script
+         at the end of this file. -->
     <?php if ($_mlConfigured): ?>
     <?php
-        $_rateData   = array_reverse($_mlSent10);   // oldest → newest, left to right
+        $_rateData = array();   // newest first
+        foreach ($_mlSent as $_c) {
+            $_rateData[] = array('name' => (string) $_c['name'], 'd' => $_c['sent_at'] ? date('j M Y', strtotime($_c['sent_at'])) : '—',
+                'open_rate' => (float) $_c['open_rate'], 'click_rate' => (float) $_c['click_rate']);
+        }
         $_rateCharts = array(
-            array('id' => 'mmd-mkt-openrate',  'title' => 'Campaign Open Rate % — last 10 campaigns',  'key' => 'open_rate',  'kind' => 'open rate'),
-            array('id' => 'mmd-mkt-clickrate', 'title' => 'Campaign Click Rate % — last 10 campaigns', 'key' => 'click_rate', 'kind' => 'click rate'),
+            array('id' => 'mmd-mkt-openrate',  'title' => 'Campaign Open Rate %',  'key' => 'open_rate',  'kind' => 'open rate'),
+            array('id' => 'mmd-mkt-clickrate', 'title' => 'Campaign Click Rate %', 'key' => 'click_rate', 'kind' => 'click rate'),
         );
     ?>
     <div class="mmd-mkt-rate-grid">
         <?php foreach ($_rateCharts as $_rc): ?>
-        <div class="mmd-mkt-chart-card">
-            <div class="mmd-mkt-chart-head"><?php echo $_rc['title'] ?></div>
+        <div class="mmd-mkt-chart-card" data-mkt-rate="<?php echo $_rc['key'] ?>">
+            <div class="mmd-mkt-chart-head mkt-head"><span><?php echo $_rc['title'] ?></span><?php if ($_rateData) { echo $_mktSlider('n', 10, count($_rateData), array('Last', 'campaigns'), 'Number of campaigns in the chart'); } ?></div>
             <?php if ($_rateData): ?>
-                <?php
-                    $_rMax = 0; $_rSum = 0;
-                    foreach ($_rateData as $_c) { if ($_c[$_rc['key']] > $_rMax) { $_rMax = $_c[$_rc['key']]; } $_rSum += $_c[$_rc['key']]; }
-                    if ($_rMax <= 0) { $_rMax = 1; }
-                ?>
-                <div class="mmd-mkt-rate-body" id="<?php echo $_rc['id'] ?>">
-                    <?php foreach ($_rateData as $_c): $_rH = max(3, (int)round($_c[$_rc['key']] / $_rMax * 108)); ?>
-                        <div class="mmd-mkt-rate-col"
-                             data-rate="<?php echo number_format($_c[$_rc['key']], 1) ?>"
-                             data-kind="<?php echo $_rc['kind'] ?>"
-                             data-name="<?php echo htmlspecialchars($_c['name']) ?>"
-                             data-date="<?php echo $_c['sent_at'] ? date('j M Y', strtotime($_c['sent_at'])) : '—' ?>">
-                            <span class="mmd-mkt-rate-val"><?php echo number_format($_c[$_rc['key']], 1) ?>%</span>
-                            <div class="mmd-mkt-rate-bar" style="height:<?php echo $_rH ?>px;"></div>
-                        </div>
-                    <?php endforeach; ?>
-                    <div class="mmd-mkt-growth-tip"></div>
-                </div>
-                <div class="mmd-mkt-chart-foot">
-                    <span><?php echo $_rateData[0]['sent_at'] ? date('j M', strtotime($_rateData[0]['sent_at'])) : '' ?></span>
-                    <span>avg <b><?php echo number_format($_rSum / count($_rateData), 1) ?>%</b> <?php echo $_rc['kind'] ?></span>
-                    <span><?php echo end($_rateData)['sent_at'] ? date('j M', strtotime(end($_rateData)['sent_at'])) : '' ?></span>
-                </div>
+                <div class="mmd-mkt-rate-body" id="<?php echo $_rc['id'] ?>" data-kind="<?php echo $_rc['kind'] ?>"><div class="mmd-mkt-growth-tip"></div></div>
+                <div class="mmd-mkt-chart-foot"><span data-from></span><span data-sum></span><span data-to></span></div>
             <?php else: ?>
                 <div class="mmd-mkt-chart-empty">No sent campaigns yet.</div>
             <?php endif; ?>
@@ -528,123 +469,81 @@ try {
     <?php endif; ?>
     <?php endif; ?>
 
-
+    <?php
+    // Ranked cards: rows are drawn by the script below from $_mktRanked.
+    $_mktCards = array(
+        array('key' => 'views',    'title' => 'Most Popular Courses', 'col' => 'Course', 'val' => 'Views',
+              'filter' => $_mktTypes, 'route' => 'adminhtml/catalog_product/edit', 'link' => 'View course', 'aria' => 'Number of courses'),
+        array('key' => 'signups',  'title' => 'Top Courses by Sign-Ups', 'col' => 'Course', 'val' => 'Pax',
+              'filter' => $_mktTypes, 'route' => 'adminhtml/catalog_product/edit', 'link' => 'View course', 'aria' => 'Number of courses'),
+        array('key' => 'searches', 'title' => 'Top Search Terms', 'col' => 'Term', 'val' => 'Searches',
+              'filter' => $_mktFilter(array('' => 'By period', 'all' => 'All time'), 'Search period'),
+              'route' => 'adminhtml/catalog_search/edit', 'link' => 'View search term', 'aria' => 'Number of search terms'),
+    );
+    ?>
     <div class="dash-summary-grid">
-
-        <div class="dash-summary-card">
-            <div class="dash-summary-head">Most Popular Courses <span class="dash-summary-sub">(by views)</span></div>
+        <?php foreach ($_mktCards as $_k): ?>
+        <div class="dash-summary-card" data-mkt-top="<?php echo $_k['key'] ?>" data-url="<?php echo $_mktEditUrl($_k['route']) ?>" data-link="<?php echo $_k['link'] ?>">
+            <div class="dash-summary-head mkt-head"><span><?php echo $_k['title'] ?></span><?php echo $_k['filter'] ?></div>
+            <div class="mkt-ctls">
+                <?php echo $_mktSlider('months', 12, MMD_Marketing_Helper_Insights::MONTHS, array('Last', 'months'), 'Period in months') ?>
+                <?php echo $_mktSlider('n', 10, MMD_Marketing_Helper_Insights::MAX_N, array('Top', ''), $_k['aria']) ?>
+            </div>
+            <div class="mkt-note" data-note></div>
             <div class="dash-summary-body">
-                <table class="dash-summary-table dash-summary-table--compact">
-                    <thead><tr><th>Course</th><th style="text-align:right;width:70px;">Views</th><th style="width:32px;"></th></tr></thead>
-                    <tbody>
-                    <?php foreach ($_admDashTopCourses as $_c):
-                        $_cUrl = Mage::helper('adminhtml')->getUrl('adminhtml/catalog_product/edit', array('id' => (int)$_c['product_id']));
-                    ?>
-                        <tr>
-                            <td class="dash-summary-trunc" title="<?php echo htmlspecialchars($_c['name']) ?>"><?php echo htmlspecialchars($_c['name']) ?></td>
-                            <td style="text-align:right;"><?php echo (int)$_c['views'] ?></td>
-                            <td><a href="<?php echo $_cUrl ?>" title="View course" class="dash-summary-icon"><?php echo $_extIcon ?></a></td>
-                        </tr>
-                    <?php endforeach; if (empty($_admDashTopCourses)): ?>
-                        <tr><td colspan="3" class="dash-summary-empty">No view data yet.</td></tr>
-                    <?php endif; ?>
-                    </tbody>
+                <table class="dash-summary-table mkt-fit">
+                    <thead><tr><th class="num" style="width:14px;">#</th><th><?php echo $_k['col'] ?></th><?php if ($_k['key'] === 'searches'): ?><th class="num" style="width:62px;">Results</th><?php endif; ?><th class="num" style="width:<?php echo $_k['key'] === 'searches' ? 66 : 46 ?>px;"><?php echo $_k['val'] ?></th><th style="width:16px;"></th></tr></thead>
+                    <tbody></tbody>
                 </table>
             </div>
         </div>
-
-        <div class="dash-summary-card">
-            <div class="dash-summary-head">Top Courses by Sign-Ups</div>
-            <div class="dash-summary-body">
-                <table class="dash-summary-table dash-summary-table--compact">
-                    <thead><tr><th>Course</th><th style="text-align:right;width:60px;">Pax</th><th style="width:32px;"></th></tr></thead>
-                    <tbody>
-                    <?php foreach ($_admDashTopSignups as $_c):
-                        $_cUrl = Mage::helper('adminhtml')->getUrl('adminhtml/catalog_product/edit', array('id' => (int)$_c['product_id']));
-                        $_cLabel = $_c['name'] . ($_c['sku'] !== null && $_c['sku'] !== '' ? ' (' . $_c['sku'] . ')' : '');
-                    ?>
-                        <tr>
-                            <td class="dash-summary-trunc" title="<?php echo htmlspecialchars($_cLabel) ?>"><?php echo htmlspecialchars($_cLabel) ?></td>
-                            <td style="text-align:right;font-weight:600;"><?php echo (int)$_c['qty'] ?></td>
-                            <td><a href="<?php echo $_cUrl ?>" title="View course" class="dash-summary-icon"><?php echo $_extIcon ?></a></td>
-                        </tr>
-                    <?php endforeach; if (empty($_admDashTopSignups)): ?>
-                        <tr><td colspan="3" class="dash-summary-empty">No sign-up data yet.</td></tr>
-                    <?php endif; ?>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        <div class="dash-summary-card">
-            <div class="dash-summary-head">Latest 10 Sign-Ups</div>
-            <div class="dash-summary-body">
-                <table class="dash-summary-table dash-summary-table--compact">
-                    <thead><tr><th style="width:140px;">Learner</th><th>Course</th><th style="text-align:right;width:90px;">Date</th><th style="width:32px;"></th></tr></thead>
-                    <tbody>
-                    <?php foreach ($_admDashLatestSignups as $_c):
-                        $_cUrl = Mage::helper('adminhtml')->getUrl('adminhtml/sales_order/view', array('order_id' => (int)$_c['order_id']));
-                        $_cLearner = $_c['learner'] !== '' ? $_c['learner'] : $_c['customer_email'];
-                    ?>
-                        <tr>
-                            <td class="dash-summary-trunc" title="<?php echo htmlspecialchars($_c['customer_email']) ?>"><?php echo htmlspecialchars($_cLearner) ?></td>
-                            <td class="dash-summary-trunc" title="<?php echo htmlspecialchars($_c['course_name'] . ' (' . $_c['sku'] . ')') ?>"><?php echo htmlspecialchars($_c['course_name']) ?></td>
-                            <td style="text-align:right;"><?php echo Mage::helper('core')->formatDate($_c['created_at'], 'medium') ?></td>
-                            <td><a href="<?php echo $_cUrl ?>" title="View registration #<?php echo htmlspecialchars($_c['increment_id']) ?>" class="dash-summary-icon"><?php echo $_extIcon ?></a></td>
-                        </tr>
-                    <?php endforeach; if (empty($_admDashLatestSignups)): ?>
-                        <tr><td colspan="4" class="dash-summary-empty">No sign-ups yet.</td></tr>
-                    <?php endif; ?>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
+        <?php endforeach; ?>
     </div>
 
     <div class="dash-summary-grid">
 
-        <div class="dash-summary-card">
-            <div class="dash-summary-head">Latest 10 Search Terms</div>
+        <div class="dash-summary-card" data-mkt-rows>
+            <div class="dash-summary-head mkt-head"><span>Latest Sign-Ups</span><?php echo $_mktTypes ?></div>
+            <div class="mkt-ctls mkt-ctls--one"><?php echo $_mktSlider('n', 10, MMD_Marketing_Helper_Insights::MAX_N, array('Latest', 'sign-ups'), 'Number of sign-ups to show') ?></div>
             <div class="dash-summary-body">
-                <table class="dash-summary-table dash-summary-table--compact">
-                    <thead><tr><th>Term</th><th style="text-align:right;width:60px;">Results</th><th style="text-align:right;width:70px;">Popularity</th><th style="width:32px;"></th></tr></thead>
+                <table class="dash-summary-table mkt-fit">
+                    <thead><tr><th style="width:28%;">Learner</th><th>Course</th><th class="num" style="width:92px;">Date</th><th style="width:20px;"></th></tr></thead>
                     <tbody>
-                    <?php foreach ($_admDashRecentSearches as $_s):
-                        $_sUrl = Mage::helper('adminhtml')->getUrl('adminhtml/catalog_search/edit', array('id' => (int)$_s['query_id']));
+                    <?php foreach ($_admDashLatestSignups as $_i => $_c):
+                        $_cUrl = Mage::helper('adminhtml')->getUrl('adminhtml/sales_order/view', array('order_id' => (int)$_c['order_id']));
+                        $_cLearner = $_c['learner'] !== '' ? $_c['learner'] : $_c['customer_email'];
                     ?>
-                        <tr>
-                            <td class="dash-summary-trunc" title="<?php echo htmlspecialchars($_s['query_text']) ?>"><?php echo htmlspecialchars($_s['query_text']) ?></td>
-                            <td style="text-align:right;"><?php echo (int)$_s['num_results'] ?></td>
-                            <td style="text-align:right;"><?php echo (int)$_s['popularity'] ?></td>
-                            <td><a href="<?php echo $_sUrl ?>" title="View search term" class="dash-summary-icon"><?php echo $_extIcon ?></a></td>
+                        <tr data-r data-f="<?php echo $_c['type'] ?>"<?php echo $_mktHide($_i) ?>>
+                            <td class="dash-summary-trunc" title="<?php echo htmlspecialchars($_c['customer_email']) ?>"><?php echo htmlspecialchars($_cLearner) ?></td>
+                            <td class="dash-summary-trunc" title="<?php echo htmlspecialchars($_c['course_name'] . ' (' . $_c['sku'] . ')') ?>"><?php echo htmlspecialchars($_c['course_name']) ?></td>
+                            <td class="num"><?php echo Mage::helper('core')->formatDate($_c['created_at'], 'medium') ?></td>
+                            <td><a href="<?php echo $_cUrl ?>" title="View registration #<?php echo htmlspecialchars($_c['increment_id']) ?>" class="dash-summary-icon"><?php echo $_extIcon ?></a></td>
                         </tr>
-                    <?php endforeach; if (empty($_admDashRecentSearches)): ?>
-                        <tr><td colspan="4" class="dash-summary-empty">No search activity.</td></tr>
-                    <?php endif; ?>
+                    <?php endforeach; ?>
+                        <tr data-empty<?php echo $_admDashLatestSignups ? ' style="display:none"' : '' ?>><td colspan="4" class="dash-summary-empty">No sign-ups yet.</td></tr>
                     </tbody>
                 </table>
             </div>
         </div>
 
-        <div class="dash-summary-card">
-            <div class="dash-summary-head">Top 10 Search Terms</div>
+        <div class="dash-summary-card" data-mkt-rows>
+            <div class="dash-summary-head mkt-head"><span>Latest Search Terms</span><?php echo $_mktFilter(array('' => 'All searches', 'hit' => 'With results', 'zero' => 'No results'), 'Search results') ?></div>
+            <div class="mkt-ctls mkt-ctls--one"><?php echo $_mktSlider('n', 10, MMD_Marketing_Helper_Insights::MAX_N, array('Latest', 'terms'), 'Number of search terms to show') ?></div>
             <div class="dash-summary-body">
-                <table class="dash-summary-table dash-summary-table--compact">
-                    <thead><tr><th>Term</th><th style="text-align:right;width:60px;">Results</th><th style="text-align:right;width:70px;">Popularity</th><th style="width:32px;"></th></tr></thead>
+                <table class="dash-summary-table mkt-fit">
+                    <thead><tr><th>Term</th><th class="num" style="width:62px;">Results</th><th class="num" style="width:84px;">Popularity</th><th style="width:20px;"></th></tr></thead>
                     <tbody>
-                    <?php foreach ($_admDashTopSearches as $_s):
+                    <?php foreach ($_admDashRecentSearches as $_i => $_s):
                         $_sUrl = Mage::helper('adminhtml')->getUrl('adminhtml/catalog_search/edit', array('id' => (int)$_s['query_id']));
                     ?>
-                        <tr>
+                        <tr data-r data-f="<?php echo $_s['type'] ?>"<?php echo $_mktHide($_i) ?>>
                             <td class="dash-summary-trunc" title="<?php echo htmlspecialchars($_s['query_text']) ?>"><?php echo htmlspecialchars($_s['query_text']) ?></td>
-                            <td style="text-align:right;"><?php echo (int)$_s['num_results'] ?></td>
-                            <td style="text-align:right;"><?php echo (int)$_s['popularity'] ?></td>
+                            <td class="num"><?php echo number_format((int)$_s['num_results']) ?></td>
+                            <td class="num"><?php echo number_format((int)$_s['popularity']) ?></td>
                             <td><a href="<?php echo $_sUrl ?>" title="View search term" class="dash-summary-icon"><?php echo $_extIcon ?></a></td>
                         </tr>
-                    <?php endforeach; if (empty($_admDashTopSearches)): ?>
-                        <tr><td colspan="4" class="dash-summary-empty">No search activity.</td></tr>
-                    <?php endif; ?>
+                    <?php endforeach; ?>
+                        <tr data-empty<?php echo $_admDashRecentSearches ? ' style="display:none"' : '' ?>><td colspan="4" class="dash-summary-empty">No search activity.</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -652,3 +551,126 @@ try {
 
     </div>
 </div>
+<?php
+$_mktJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE;
+foreach ($_mktRanked as $_key => $_d) {
+    // Shown on the card while the chosen period starts before the first recorded day.
+    $_mktRanked[$_key]['sinceLabel'] = empty($_d['since']) ? '' : date('j M Y', strtotime($_d['since']));
+}
+?>
+<script>
+/* Marketing Dashboard sliders. Plain loops: Prototype.js replaces Array map / find / reduce. */
+(function () {
+    var RANKED = <?php echo json_encode($_mktRanked, $_mktJson) ?>,
+        GROWTH = <?php echo json_encode($_gPoints, $_mktJson) ?>,          // oldest first
+        RATES  = <?php echo json_encode(isset($_rateData) ? $_rateData : array(), $_mktJson) ?>,  // newest first
+        ICON   = <?php echo json_encode($_extIcon, $_mktJson) ?>;
+
+    function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function fmt(n) { return Number(n).toLocaleString(); }
+    function ctl(card, kind) { return card.querySelector('[data-ctl="' + kind + '"]'); }
+    /* Value of a slider; also writes it next to the slider ("Last 1 month"). */
+    function read(card, kind) {
+        var el = ctl(card, kind); if (!el) return Infinity;
+        var b = el.parentNode.querySelector('b'), tail = b.nextSibling;
+        b.textContent = el.value;
+        if (kind === 'months') tail.nodeValue = el.value === '1' ? ' month' : ' months';
+        el.setAttribute('aria-valuetext', b.parentNode.textContent.trim());
+        return +el.value;
+    }
+    function filter(card) { var el = ctl(card, 'filter'); return el ? el.value : ''; }
+    function each(sel, draw) {
+        var cards = document.querySelectorAll(sel);
+        for (var i = 0; i < cards.length; i++) (function (card) {
+            card.addEventListener('input', function (e) { if (e.target.getAttribute('data-ctl')) draw(card); });
+            draw(card);
+        })(cards[i]);
+    }
+
+    /* Ranked cards: sum the monthly buckets of the period, sort, show the first N. */
+    each('[data-mkt-top]', function (card) {
+        var key = card.getAttribute('data-mkt-top'), d = RANKED[key] || {}, f = filter(card),
+            months = read(card, 'months'), n = read(card, 'n'), allTime = f === 'all', rows = [], i, j;
+        ctl(card, 'months').disabled = allTime;
+        if (allTime) rows = (d.all || []).slice();
+        else for (i = 0; i < (d.items || []).length; i++) {
+            var it = d.items[i], v = 0;
+            if (f && it.type !== f) continue;
+            for (j = 0; j < months; j++) v += it.m[j];
+            if (v > 0) rows.push({ id: it.id, name: it.name, sku: it.sku, results: it.results, v: v });
+        }
+        rows.sort(function (a, b) { return b.v - a.v || (a.name < b.name ? -1 : 1); });
+        rows = rows.slice(0, n);
+
+        var html = '', top = rows.length ? rows[0].v : 1, search = key === 'searches';
+        for (i = 0; i < rows.length; i++) {
+            var r = rows[i], label = r.name + (r.sku ? ' (' + r.sku.trim() + ')' : '');
+            html += '<tr><td class="num mkt-rank">' + (i + 1) + '</td><td title="' + esc(label) + '"><div class="mkt-name">' + esc(r.name) + '</div>'
+                  + '<div class="mkt-bar"><i style="width:' + (r.v / top * 100).toFixed(1) + '%"></i></div></td>'
+                  + (search ? '<td class="num">' + fmt(r.results) + '</td>' : '')
+                  + '<td class="num"><b>' + fmt(r.v) + '</b></td><td><a class="dash-summary-icon" title="' + card.getAttribute('data-link') + '" href="'
+                  + esc(card.getAttribute('data-url').replace('__ID__', r.id)) + '">' + ICON + '</a></td></tr>';
+        }
+        card.querySelector('tbody').innerHTML = html || '<tr><td colspan="' + (search ? 5 : 4) + '" class="dash-summary-empty">Nothing in this period.</td></tr>';
+
+        var from = new Date(); from.setMonth(from.getMonth() - months);
+        var note = allTime ? 'All searches ever counted' : 'Since ' + from.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+        if (!allTime && d.since && new Date(d.since) > from) note = 'Recorded since ' + d.sinceLabel + ', so earlier months are not counted';
+        card.querySelector('[data-note]').textContent = note;
+    });
+
+    /* Lists: rows are in the page already; show the first N that match the filter. */
+    each('[data-mkt-rows]', function (card) {
+        var n = read(card, 'n'), f = filter(card), rows = card.querySelectorAll('tr[data-r]'), shown = 0, i;
+        for (i = 0; i < rows.length; i++) {
+            var ok = shown < n && (!f || rows[i].getAttribute('data-f') === f);
+            rows[i].style.display = ok ? '' : 'none';
+            if (ok) shown++;
+        }
+        var empty = card.querySelector('tr[data-empty]'); if (empty) empty.style.display = shown ? 'none' : '';
+    });
+
+    /* Replace the bars but keep the tooltip element (its listeners sit on the wrapper). */
+    function bars(wrap, html) {
+        var tip = wrap.querySelector('.mmd-mkt-growth-tip'); tip.style.display = 'none';
+        wrap.innerHTML = html; wrap.appendChild(tip);
+    }
+    function foot(card, from, sum, to) {
+        card.querySelector('[data-from]').textContent = from;
+        card.querySelector('[data-sum]').innerHTML = sum;
+        card.querySelector('[data-to]').textContent = to;
+    }
+
+    /* Subscriber growth. Bars start below the smallest month shown, so growth is
+       visible; from zero a running balance would draw every bar at full height. */
+    each('#mkt-growth-card', function (card) {
+        var wrap = document.getElementById('mmd-mkt-growth'); if (!wrap) return;
+        var p = GROWTH.slice(-Math.min(read(card, 'months'), GROWTH.length)), max = 0, min = Infinity, est = false, html = '', i;
+        for (i = 0; i < p.length; i++) { max = Math.max(max, p[i].c); min = Math.min(min, p[i].c); est = est || p[i].e; }
+        var base = Math.max(0, min - Math.max(1, Math.round((max - min) * .35))), span = Math.max(1, max - base);
+        for (i = 0; i < p.length; i++) {
+            html += '<div class="mmd-mkt-growth-col"><div class="mmd-mkt-growth-bar' + (p[i].e ? ' is-est' : '') + '" style="height:' + Math.max(4, (p[i].c - base) / span * 100).toFixed(1) + '%;"'
+                  + ' data-date="' + esc(p[i].d) + '" data-count="' + p[i].c + '" data-est="' + (p[i].e ? 1 : 0) + '"></div><div class="mmd-mkt-growth-xlabel">' + esc(p[i].d) + '</div></div>';
+        }
+        bars(wrap, html);
+        var a = p[0], z = p[p.length - 1], diff = z.c - a.c, note = card.querySelector('[data-est-note]');
+        foot(card, a.d, fmt(a.c) + ' → <b>' + fmt(z.c) + '</b> subscribers (' + (diff < 0 ? '−' : '+') + fmt(Math.abs(diff)) + ')', z.d);
+        if (note) note.style.display = est ? '' : 'none';
+    });
+
+    /* Campaign open / click rate: the newest N campaigns, oldest on the left. */
+    each('[data-mkt-rate]', function (card) {
+        var wrap = card.querySelector('.mmd-mkt-rate-body'); if (!wrap) return;
+        var key = card.getAttribute('data-mkt-rate'), kind = wrap.getAttribute('data-kind'),
+            p = RATES.slice(0, read(card, 'n')).reverse(), max = 0, sum = 0, html = '', i;
+        for (i = 0; i < p.length; i++) { max = Math.max(max, p[i][key]); sum += p[i][key]; }
+        for (i = 0; i < p.length; i++) {
+            var rate = p[i][key].toFixed(1);
+            html += '<div class="mmd-mkt-rate-col" data-rate="' + rate + '" data-kind="' + kind + '" data-name="' + esc(p[i].name) + '" data-date="' + esc(p[i].d) + '">'
+                  + '<span class="mmd-mkt-rate-val">' + rate + '%</span><div class="mmd-mkt-rate-bar" style="height:' + Math.max(3, Math.round(p[i][key] / (max || 1) * 108)) + 'px;"></div></div>';
+        }
+        bars(wrap, html);
+        foot(card, p[0].d, 'avg <b>' + (sum / p.length).toFixed(1) + '%</b> ' + kind, p[p.length - 1].d);
+    });
+})();
+</script>

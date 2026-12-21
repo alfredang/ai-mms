@@ -83,7 +83,7 @@ class MMD_Marketing_Helper_Newsletterstats extends Mage_Core_Helper_Abstract
             $last = (int) ceil($total / 25);
             if ($last > 1) {
                 list($rows) = $reach->listContacts($q + array('page' => $last));
-                if (count($rows) < 10) {
+                if (count($rows) < 20) {
                     list($prev) = $reach->listContacts($q + array('page' => $last - 1));
                     $rows = array_merge($prev, $rows);
                 }
