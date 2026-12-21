@@ -1,0 +1,117 @@
+<?php
+/**
+ * SWDA Personal Form (/swda-personal-form/; user request 2026-12-21): the ai-mms copy of the LMS's personal
+ * form (ai-lms-tms pages/enrol/[runId].tsx, Details step): the learner's details, sponsorship and "Will you
+ * use SkillsFuture Credit (SFC)?". Posts by fetch (skin js/swda-form.js) to
+ * MMD_SwdaForm_Personal_IndexController::postAction, which emails it To the Finance team, Cc the Operations team.
+ */
+$h = Mage::helper('mmd_swdaform');
+$siteKey = Mage::helper('magentocaptcha/turnstile')->getSiteKey();
+$dob = Mage::helper('mmd_fundedpayment/registration')->dobBounds();
+$e = function ($s) { return $this->escapeHtml($s); };
+$field = function ($name, $label, $attrs = '', $required = true, $hint = '') use ($e) {
+    return '<div class="sw-field"><label class="sw-label" for="sw-' . $name . '">' . ($required ? '<em>*</em>' : '') . $e($this->__($label)) . '</label>'
+        . '<input class="sw-input" id="sw-' . $name . '" name="' . $name . '" ' . $attrs . ' />'
+        . ($hint !== '' ? '<p class="sw-hint">' . $e($this->__($hint)) . '</p>' : '')
+        . '<p class="sw-err" data-err="' . $name . '"></p></div>';
+};
+?>
+<?php if ($siteKey): ?>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+<?php endif; ?>
+<div class="swda">
+  <div class="sw-hero">
+    <h1><?php echo $this->__('SWDA Personal Form') ?></h1>
+    <p><?php echo $this->__('Your details for the SkillsFuture (SWDA) enrolment in a WSQ or CASL course, and whether you will use SkillsFuture Credit. Enter your name and date of birth exactly as on your NRIC/FIN card.') ?></p>
+    <p style="margin-top:8px"><?php echo $this->__('Sending learners from a company? Use the') ?> <a href="<?php echo $this->getUrl('mmd_swdaform') ?>"><?php echo $this->__('SWDA Company Form') ?></a>. <?php echo $this->__('IBF course? See the') ?> <a href="<?php echo $this->getUrl('') ?>how-to-register-ibf-course.html"><?php echo $this->__('IBF-STS Funding Guide') ?></a>.</p>
+  </div>
+
+  <div class="sw-done" id="sw-done" style="display:none" role="status">
+    <h2><?php echo $this->__('Thank you. We have received your form.') ?></h2>
+    <p><?php echo $this->__('Your details were sent to our Finance and Operations teams. We will enrol you for the class and email you. If you chose to use SkillsFuture Credit, we email you a proforma invoice to submit your claim on MySkillsFuture.') ?></p>
+  </div>
+
+  <noscript><p class="sw-alert"><?php echo $this->__('Please turn on JavaScript to fill up this form.') ?></p></noscript>
+
+  <form id="sw-form" novalidate>
+    <?php echo $this->getLayout()->createBlock('core/template')->setTemplate('mmd_swdaform/course.phtml')->toHtml() ?>
+
+    <div class="sw-card">
+      <h2><?php echo $this->__('Your Details') ?></h2>
+      <div class="sw-grid">
+        <div class="sw-wide"><?php echo $field('traineeName', 'Trainee Name (as in NRIC/FIN)', 'autocomplete="name" maxlength="200"') ?></div>
+        <?php echo $field('nric', 'NRIC/FIN', 'maxlength="9" autocomplete="off" autocapitalize="characters" placeholder="S1234567A"') ?>
+        <?php echo $field('dateOfBirth', 'Date of Birth', 'type="date" min="' . $dob['min'] . '" max="' . $dob['max'] . '"') ?>
+        <div class="sw-field">
+          <label class="sw-label" for="sw-nationality"><em>*</em><?php echo $this->__('Nationality') ?></label>
+          <select class="sw-input" id="sw-nationality" name="nationality">
+            <option value=""><?php echo $this->__('Select…') ?></option>
+            <?php foreach ($h->nationalities() as $value => $label): ?>
+            <option value="<?php echo $e($value) ?>"><?php echo $e($this->__($label)) ?></option>
+            <?php endforeach; ?>
+          </select>
+          <p class="sw-err" data-err="nationality"></p>
+        </div>
+        <?php echo $field('contactNumber', 'Contact Number', 'type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="91234567"') ?>
+        <div class="sw-wide"><?php echo $field('email', 'Email', 'type="email" autocomplete="email" maxlength="254"', true, 'Use an email you can open now. You sign in to your class with this same email.') ?></div>
+      </div>
+    </div>
+
+    <div class="sw-card">
+      <h2><?php echo $this->__('Sponsorship') ?></h2>
+      <div class="sw-choice">
+        <label class="on"><input type="radio" name="sponsorshipType" value="Individual" checked /> <?php echo $this->__('Self Sponsored') ?></label>
+        <label><input type="radio" name="sponsorshipType" value="Employer" /> <?php echo $this->__('Company Sponsored') ?></label>
+      </div>
+
+      <div id="sw-sfc" style="margin-top:16px">
+        <label class="sw-switch">
+          <span><?php echo $this->__('Will you use SkillsFuture Credit (SFC) to pay part of the fee?') ?></span>
+          <input type="checkbox" id="sw-usesSfc" name="usesSfc" value="1" role="switch" />
+          <i aria-hidden="true"></i>
+        </label>
+        <p class="sw-hint"><strong id="sw-usesSfc-text">No</strong></p>
+        <p class="sw-remark"><?php echo $e($this->__($h->sfcRemark())) ?></p>
+      </div>
+
+      <div id="sw-employer" style="display:none;margin-top:16px">
+        <p class="sw-hint" style="margin:0 0 12px"><?php echo $this->__('Only the company name is needed. Leave the UEN and contact details blank if you do not know them: our team will get them.') ?></p>
+        <div class="sw-grid">
+          <div class="sw-wide"><?php echo $field('employerName', 'Company Name', 'autocomplete="organization" maxlength="200"') ?></div>
+          <?php echo $field('employerUen', 'Company UEN (optional)', 'maxlength="10" autocapitalize="characters" placeholder="201200696W"', false) ?>
+          <?php echo $field('employerContactName', 'Company Contact Person, e.g. HR (optional)', 'maxlength="200"', false) ?>
+          <?php echo $field('employerContactEmail', 'Company Contact Email (optional)', 'type="email" maxlength="254"', false) ?>
+          <?php echo $field('employerContactNumber', 'Company Contact Number (optional)', 'inputmode="tel" maxlength="20"', false) ?>
+        </div>
+      </div>
+    </div>
+
+    <div class="sw-card sw-decl">
+      <h2><?php echo $this->__('Declaration') ?></h2>
+      <div class="sw-field">
+        <label><input type="checkbox" name="consentTerms" value="1" /><span><?php echo $this->__('I consent to the collection and use of my personal data for SkillsFuture Singapore (SSG) course enrolment and training grant applications, and accept the SSG terms for funded training.') ?></span></label>
+        <p class="sw-err" data-err="consentTerms"></p>
+      </div>
+    </div>
+
+    <div class="sw-card">
+      <p class="sw-alert" role="alert"></p>
+      <input type="text" name="hideit" value="" style="display:none !important" tabindex="-1" autocomplete="off" />
+      <?php if ($siteKey): ?>
+      <div class="cf-turnstile" data-sitekey="<?php echo $e($siteKey) ?>" data-appearance="interaction-only"
+           data-callback="swdaTurnstileOk" data-error-callback="swdaTurnstileError" data-expired-callback="swdaTurnstileExpired"></div>
+      <?php endif; ?>
+      <button type="submit" class="sw-submit"><?php echo $this->__('Submit') ?></button>
+      <p class="sw-trust"><?php echo $this->__('Your form goes straight to our Finance and Operations teams. Your details stay private.') ?></p>
+    </div>
+  </form>
+</div>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded', function () {
+    window.SwdaForm({
+        kind: 'personal', formId: 'sw-form', doneId: 'sw-done',
+        postUrl: <?php echo json_encode($this->getUrl('mmd_swdapersonal/index/post')) ?>,
+        turnstile: <?php echo $siteKey ? 'true' : 'false' ?>
+    });
+});
+</script>

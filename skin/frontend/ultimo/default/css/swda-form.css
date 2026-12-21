@@ -1,0 +1,73 @@
+/* MMD_SwdaForm: SWDA Company Form and SWDA Personal Form (/swda-company-form/, /swda-personal-form/).
+   Scoped to .swda; same card look as the PSEA / SFC submission pages, in the WSQ guide's blue. */
+.swda{max-width:820px;margin:0 auto;color:#0f172a;
+  --sw-accent:#2563eb;--sw-accent-dark:#1d4ed8;--sw-rgb:37,99,235;--sw-err:#dc2626;}
+.swda *{box-sizing:border-box;}
+.swda .sw-hero{background:#1e3a8a;color:#fff;border-radius:14px;padding:26px 28px;margin-bottom:20px;box-shadow:0 10px 30px rgba(var(--sw-rgb),.18);}
+.swda .sw-hero h1{color:#fff;margin:0 0 8px;font-size:28px;line-height:1.2;font-weight:700;}
+.swda .sw-hero p{color:#dbeafe;margin:0;font-size:15px;line-height:1.55;}
+.swda .sw-hero a{color:#bfdbfe;text-decoration:underline;}
+.swda .sw-card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:24px 26px;margin-bottom:18px;box-shadow:0 4px 14px rgba(15,23,42,.04);}
+.swda .sw-card h2{font-size:19px;font-weight:700;color:#0f172a;margin:0 0 6px;padding:0;border:0;}
+.swda .sw-card > p.sw-sub{color:#475569;font-size:14px;margin:0 0 16px;line-height:1.5;}
+.swda .sw-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px;}
+.swda .sw-grid .sw-wide{grid-column:1 / -1;}
+.swda label.sw-label{display:block;font-weight:600;color:#0f172a;font-size:13.5px;margin:0 0 6px;}
+.swda label.sw-label em{color:#e11d48;font-style:normal;margin-right:3px;}
+.swda .sw-hint{color:#64748b;font-size:12.5px;margin:5px 0 0;line-height:1.45;}
+.swda .sw-err{color:var(--sw-err);font-size:12.5px;margin:5px 0 0;line-height:1.45;}
+.swda .sw-err:empty{display:none;}
+.swda input.sw-input,.swda select.sw-input{
+  width:100%;padding:10px 13px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:14.5px;color:#0f172a;
+  background:#fff;font-family:inherit;line-height:1.4;height:auto !important;min-height:44px;
+  transition:border-color .15s ease,box-shadow .15s ease;}
+.swda input.sw-input:focus,.swda select.sw-input:focus{outline:0;border-color:var(--sw-accent);box-shadow:0 0 0 4px rgba(var(--sw-rgb),.14);}
+.swda .sw-bad input.sw-input,.swda .sw-bad select.sw-input{border-color:var(--sw-err);}
+.swda .sw-learner{border:1px solid #e2e8f0;border-radius:12px;padding:16px 18px;margin:0 0 14px;background:#f8fafc;}
+.swda .sw-learner-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 12px;}
+.swda .sw-learner-head strong{font-size:15px;}
+.swda button.sw-link{background:none;border:0;color:var(--sw-err);font-weight:600;font-size:13.5px;cursor:pointer;padding:4px 6px;}
+.swda button.sw-add{width:100%;background:#fff;border:1.5px dashed #93c5fd;color:var(--sw-accent-dark);border-radius:12px;padding:13px;font-size:14.5px;font-weight:700;cursor:pointer;}
+.swda button.sw-add:disabled{opacity:.5;cursor:default;}
+.swda .sw-check{background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px 16px;font-size:13.5px;color:#1e3a8a;margin:0 0 14px;line-height:1.5;}
+.swda .sw-check ul{margin:6px 0 0 18px;padding:0;list-style:disc;}
+.swda .sw-check li{margin:0 0 4px;}
+.swda .sw-file{border:2px dashed #93c5fd;border-radius:12px;background:#eff6ff;padding:16px;text-align:center;}
+.swda .sw-file input[type=file]{width:100%;font-size:14px;color:#1e40af;}
+.swda ul.sw-files{list-style:none;margin:10px 0 0;padding:0;border:1px solid #e2e8f0;border-radius:10px;}
+.swda ul.sw-files:empty{display:none;}
+.swda ul.sw-files li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid #e2e8f0;font-size:13.5px;}
+.swda ul.sw-files li:first-child{border-top:0;}
+.swda ul.sw-files li span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.swda .sw-switch{display:flex;align-items:center;justify-content:space-between;gap:14px;border:1px solid #cbd5e1;border-radius:12px;padding:14px 16px;}
+.swda .sw-switch span{font-size:14px;font-weight:600;}
+.swda .sw-switch input{position:absolute;opacity:0;width:1px;height:1px;}
+.swda .sw-switch i{position:relative;flex:0 0 52px;height:30px;border-radius:999px;background:#cbd5e1;transition:background .15s ease;cursor:pointer;}
+.swda .sw-switch i:after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .15s ease;}
+.swda .sw-switch input:checked + i{background:var(--sw-accent);}
+.swda .sw-switch input:checked + i:after{transform:translateX(22px);}
+.swda .sw-switch input:focus-visible + i{box-shadow:0 0 0 4px rgba(var(--sw-rgb),.25);}
+.swda .sw-remark{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:8px;padding:9px 12px;font-size:12.5px;margin:10px 0 0;line-height:1.5;}
+.swda .sw-choice{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.swda .sw-choice label{display:flex;align-items:center;gap:8px;border:1.5px solid #cbd5e1;border-radius:10px;padding:11px 13px;font-size:14px;cursor:pointer;margin:0;}
+.swda .sw-choice label.on{border-color:var(--sw-accent);background:#eff6ff;color:#1e3a8a;}
+.swda .sw-decl label{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;line-height:1.5;margin:0;cursor:pointer;}
+.swda .sw-decl label input{margin-top:3px;flex:0 0 auto;width:16px;height:16px;}
+.swda .sw-decl > div{margin:0 0 12px;}
+.swda .sw-decl .sw-err{margin-left:26px;}
+.swda .sw-alert{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;padding:11px 14px;font-size:14px;margin:0 0 12px;}
+.swda .sw-alert:empty{display:none;}
+.swda .sw-done{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:14px;padding:22px 24px;color:#065f46;}
+.swda .sw-done h2{color:#047857;margin:0 0 6px;font-size:20px;}
+.swda .sw-done p{margin:0;font-size:15px;line-height:1.55;}
+.swda button.sw-submit{display:block;width:100%;background:var(--sw-accent);color:#fff;border:0;border-radius:12px;padding:15px 24px;
+  font-size:16px;font-weight:700;cursor:pointer;box-shadow:0 8px 18px rgba(var(--sw-rgb),.28);transition:background .15s ease;}
+.swda button.sw-submit:hover{background:var(--sw-accent-dark);}
+.swda button.sw-submit:disabled{opacity:.65;cursor:default;}
+.swda .sw-trust{color:#64748b;font-size:12.5px;margin:10px 0 0;text-align:center;}
+@media (max-width:640px){
+  .swda .sw-grid,.swda .sw-choice{grid-template-columns:1fr;}
+  .swda .sw-hero{padding:22px 20px;}
+  .swda .sw-hero h1{font-size:23px;}
+  .swda .sw-card{padding:18px 16px;}
+}

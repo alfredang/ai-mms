@@ -1,0 +1,202 @@
+/*
+ * MMD_SwdaForm: SWDA Company Form and SWDA Personal Form (user request 2026-12-21).
+ * The form posts by fetch and the server answers JSON: { success } or { fieldErrors: { key: message },
+ * error, captcha }. Field keys are the input names in dotted form (learners.0.nric), shown in the
+ * element with the same data-err. Learner blocks are numbered again after every add or remove.
+ * Turnstile: the token is used once, so it is reset after any answer that says captcha.
+ */
+(function () {
+    'use strict';
+
+    function $(sel, root) { return (root || document).querySelector(sel); }
+    function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+    function size(b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+
+    window.SwdaForm = function (cfg) {
+        var form = document.getElementById(cfg.formId);
+        if (!form) { return; }
+        var alertBox = $('.sw-alert', form);
+        var btn = $('.sw-submit', form);
+        var files = [];
+        var pending = false;
+
+        // ---- learners (company form) ----
+        var list = $('#sw-learners', form);
+        var tpl = document.getElementById('sw-learner-tpl');
+        function renumber() {
+            var blocks = $all('.sw-learner', list);
+            blocks.forEach(function (b, i) {
+                $('.sw-learner-num', b).textContent = String(i + 1);
+                $all('[data-f]', b).forEach(function (el) {
+                    var f = el.getAttribute('data-f');
+                    el.name = 'learners[' + i + '][' + f + ']';
+                    el.id = 'l' + i + '-' + f;
+                });
+                $all('[data-lf]', b).forEach(function (el) { el.htmlFor = 'l' + i + '-' + el.getAttribute('data-lf'); });
+                $all('[data-ef]', b).forEach(function (el) { el.setAttribute('data-err', 'learners.' + i + '.' + el.getAttribute('data-ef')); });
+                var rm = $('.sw-remove', b);
+                if (rm) { rm.style.display = blocks.length > 1 ? '' : 'none'; }
+            });
+            var count = $('#sw-learner-count', form);
+            if (count) { count.textContent = String(blocks.length); }
+            var add = $('#sw-add-learner', form);
+            if (add) { add.disabled = blocks.length >= cfg.maxLearners; }
+            if (btn && cfg.kind === 'company') {
+                btn.textContent = 'Submit ' + blocks.length + ' learner' + (blocks.length === 1 ? '' : 's');
+            }
+        }
+        function addLearner() {
+            var holder = document.createElement('div');
+            holder.innerHTML = tpl.innerHTML.trim();
+            list.appendChild(holder.firstChild);
+            renumber();
+        }
+        if (list && tpl) {
+            addLearner();
+            $('#sw-add-learner', form).addEventListener('click', function () {
+                addLearner();
+                var last = $all('.sw-learner', list).pop();
+                var first = last && $('input', last);
+                if (first) { first.focus(); }
+            });
+            list.addEventListener('click', function (e) {
+                var rm = e.target.closest('.sw-remove');
+                if (!rm) { return; }
+                rm.closest('.sw-learner').remove();
+                clearErrors();
+                renumber();
+            });
+        }
+
+        // ---- documents (company form) ----
+        var docInput = $('#sw-docs', form);
+        var docList = $('#sw-doc-list', form);
+        function drawFiles() {
+            docList.innerHTML = '';
+            files.forEach(function (f, i) {
+                var li = document.createElement('li');
+                var span = document.createElement('span');
+                span.textContent = f.name + ' · ' + size(f.size);
+                var rm = document.createElement('button');
+                rm.type = 'button'; rm.className = 'sw-link'; rm.textContent = 'Remove';
+                rm.addEventListener('click', function () { files.splice(i, 1); drawFiles(); });
+                li.appendChild(span); li.appendChild(rm); docList.appendChild(li);
+            });
+            var c = $('#sw-doc-count', form);
+            if (c) { c.textContent = files.length + ' file' + (files.length === 1 ? '' : 's') + ' chosen'; }
+        }
+        if (docInput) {
+            docInput.addEventListener('change', function () {
+                var err = $('[data-err="documents"]', form);
+                err.textContent = '';
+                Array.prototype.slice.call(docInput.files || []).forEach(function (f) {
+                    if (f.size > cfg.maxFileBytes) { err.textContent = f.name + ' is larger than ' + size(cfg.maxFileBytes) + '.'; return; }
+                    if (files.length >= cfg.maxFiles) { err.textContent = 'Upload at most ' + cfg.maxFiles + ' files: put several pages in one PDF.'; return; }
+                    files.push(f);
+                });
+                docInput.value = '';
+                drawFiles();
+            });
+        }
+
+        // ---- sponsorship (personal form) ----
+        function sponsorship() {
+            var on = $('input[name="sponsorshipType"]:checked', form);
+            if (!on) { return; }
+            $all('input[name="sponsorshipType"]', form).forEach(function (r) { r.closest('label').classList.toggle('on', r.checked); });
+            var employer = on.value === 'Employer';
+            var emp = $('#sw-employer', form), sfc = $('#sw-sfc', form);
+            if (emp) { emp.style.display = employer ? '' : 'none'; }
+            if (sfc) { sfc.style.display = employer ? 'none' : ''; }
+        }
+        $all('input[name="sponsorshipType"]', form).forEach(function (r) { r.addEventListener('change', sponsorship); });
+        sponsorship();
+        var sfcBox = $('#sw-usesSfc', form);
+        if (sfcBox) {
+            var sfcText = function () { $('#sw-usesSfc-text', form).textContent = sfcBox.checked ? 'Yes' : 'No'; };
+            sfcBox.addEventListener('change', sfcText); sfcText();
+        }
+
+        // ---- errors ----
+        function clearErrors() {
+            alertBox.textContent = '';
+            $all('[data-err]', form).forEach(function (el) { el.textContent = ''; });
+            $all('.sw-bad', form).forEach(function (el) { el.classList.remove('sw-bad'); });
+        }
+        function showErrors(map, message) {
+            var first = null;
+            Object.keys(map || {}).forEach(function (key) {
+                var el = $('[data-err="' + key + '"]', form);
+                if (!el) { return; }
+                el.textContent = map[key];
+                var field = el.closest('.sw-field');
+                if (field) { field.classList.add('sw-bad'); }
+                if (!first) { first = field || el; }
+            });
+            alertBox.textContent = message || '';
+            var target = first || alertBox;
+            if (target && target.scrollIntoView) { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+        }
+        form.addEventListener('input', function (e) {
+            var field = e.target.closest('.sw-field');
+            if (field && field.classList.contains('sw-bad')) {
+                field.classList.remove('sw-bad');
+                var err = $('[data-err]', field);
+                if (err) { err.textContent = ''; }
+            }
+        });
+
+        // ---- submit ----
+        function token() { var t = $('[name="cf-turnstile-response"]', form); return t ? t.value : ''; }
+        function resetCaptcha() {
+            $all('[name="cf-turnstile-response"]', form).forEach(function (t) { t.value = ''; });
+            if (cfg.turnstile && window.turnstile) { try { window.turnstile.reset(); } catch (e) { /* ignore */ } }
+        }
+        function send() {
+            var body = new FormData(form);
+            files.forEach(function (f) { body.append('documents[]', f, f.name); });
+            btn.disabled = true;
+            var label = btn.textContent;
+            btn.textContent = 'Submitting…';
+            fetch(cfg.postUrl, { method: 'POST', body: body, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(function (r) { return r.json(); })
+                .then(function (j) {
+                    if (j.success) {
+                        var done = document.getElementById(cfg.doneId);
+                        var n = $('.sw-done-learners', done), d = $('.sw-done-docs', done);
+                        if (n) { n.textContent = j.learners + ' learner' + (j.learners === 1 ? '' : 's'); }
+                        if (d) { d.textContent = j.documents + ' document' + (j.documents === 1 ? '' : 's'); }
+                        form.style.display = 'none';
+                        done.style.display = '';
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                        return;
+                    }
+                    if (j.captcha) { resetCaptcha(); }
+                    showErrors(j.fieldErrors, j.error || 'Could not submit the form.');
+                })
+                .catch(function () {
+                    resetCaptcha();
+                    showErrors({}, 'Could not submit the form. Please check your connection and try again.');
+                })
+                .then(function () { btn.disabled = false; btn.textContent = label; });
+        }
+        window.swdaTurnstileOk = function (t) {
+            var input = $('[name="cf-turnstile-response"]', form);
+            if (input) { input.value = t; }
+            if (pending) { pending = false; send(); }
+        };
+        window.swdaTurnstileError = function () {
+            pending = false;
+            showErrors({}, 'The spam check could not run. Please refresh the page and try again.');
+        };
+        window.swdaTurnstileExpired = function () { var i = $('[name="cf-turnstile-response"]', form); if (i) { i.value = ''; } };
+
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            clearErrors();
+            if (!cfg.turnstile || !window.turnstile || token()) { send(); return; }
+            pending = true;
+            try { window.turnstile.execute(); } catch (err) { pending = false; send(); }
+        });
+    };
+})();

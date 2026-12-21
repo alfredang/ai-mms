@@ -1,0 +1,35 @@
+<?php
+/**
+ * The course section shared by the SWDA Company and Personal Forms: an enabled TGS- course (prefilled from
+ * ?course=<code>), its start date and the optional order number. The LMS forms know the class from their
+ * link; these forms ask for it.
+ */
+$courses = Mage::helper('mmd_swdaform')->courses();
+$picked = strtoupper(trim((string) Mage::app()->getRequest()->getParam('course', '')));
+?>
+<div class="sw-card">
+  <h2><?php echo $this->__('Course') ?></h2>
+  <p class="sw-sub"><?php echo $this->__('The WSQ or CASL course and the class you registered for.') ?></p>
+  <div class="sw-grid">
+    <div class="sw-field sw-wide">
+      <label class="sw-label" for="sw-courseCode"><em>*</em><?php echo $this->__('Course') ?></label>
+      <select class="sw-input" id="sw-courseCode" name="courseCode">
+        <option value=""><?php echo $this->__('Choose the course…') ?></option>
+        <?php foreach ($courses as $code => $name): ?>
+        <option value="<?php echo $this->escapeHtml($code) ?>"<?php echo $code === $picked ? ' selected' : '' ?>><?php echo $this->escapeHtml($name . ' (' . $code . ')') ?></option>
+        <?php endforeach; ?>
+      </select>
+      <p class="sw-err" data-err="courseCode"></p>
+    </div>
+    <div class="sw-field">
+      <label class="sw-label" for="sw-startDate"><em>*</em><?php echo $this->__('Course start date') ?></label>
+      <input class="sw-input" type="date" id="sw-startDate" name="startDate" />
+      <p class="sw-err" data-err="startDate"></p>
+    </div>
+    <div class="sw-field">
+      <label class="sw-label" for="sw-orderNumber"><?php echo $this->__('Order number (if you have registered)') ?></label>
+      <input class="sw-input" type="text" id="sw-orderNumber" name="orderNumber" maxlength="30" autocomplete="off" />
+      <p class="sw-err" data-err="orderNumber"></p>
+    </div>
+  </div>
+</div>

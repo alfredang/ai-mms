@@ -16,8 +16,9 @@ class MMD_LeadMail_Helper_Data extends Mage_Core_Helper_Abstract
      * @param string $leadType  e.g. "Trainer Application", "Franchise Enquiry"
      * @param array  $rows      list of array($label, $value) extra fields
      * @param array  $extraTo   additional To: recipients beyond the configured one
+     * @param array  $attachments list of array(bytes, name, mime) attached to the email (SWDA Company Form documents)
      */
-    public function notify($leadType, $name, $email, $telephone, array $rows = array(), $message = '', array $extraTo = array(), $ccOverride = null)
+    public function notify($leadType, $name, $email, $telephone, array $rows = array(), $message = '', array $extraTo = array(), $ccOverride = null, array $attachments = array())
     {
         try {
             $details = '';
@@ -64,6 +65,10 @@ class MMD_LeadMail_Helper_Data extends Mage_Core_Helper_Abstract
                 if ($toAddr !== '') {
                     $tpl->getMail()->addTo($toAddr);
                 }
+            }
+            foreach ($attachments as $a) {
+                $tpl->getMail()->createAttachment($a['bytes'], $a['mime'],
+                    Zend_Mime::DISPOSITION_ATTACHMENT, Zend_Mime::ENCODING_BASE64, $a['name']);
             }
             if ($email) {
                 $tpl->setReplyTo($email);

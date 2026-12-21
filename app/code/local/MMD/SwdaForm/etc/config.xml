@@ -1,0 +1,56 @@
+<?xml version="1.0"?>
+<!--
+  MMD_SwdaForm — the SWDA forms on the storefront (SG only; user request 2026-12-21).
+
+  Two public pages, the ai-mms copies of the ai-lms-tms forms:
+    /swda-company-form/   the SWDA Company Form (ai-lms-tms pages/company-enrol/[token].tsx): company details
+                          with UEN, every learner's particulars, supporting documents, Enhanced SFEC, declarations.
+    /swda-personal-form/  the SWDA Personal Form (ai-lms-tms pages/enrol/[runId].tsx): the learner's details,
+                          sponsorship and "Will you use SkillsFuture Credit?". Route mmd_swdapersonal,
+                          controllers/Personal/IndexController.php.
+  The LMS forms belong to one class or registration; these ask for the course and the start date instead.
+  Each submission is emailed To the Finance team, Cc the Operations team (MMD_LeadMail, staff teams
+  mmd_email/staff_teams/*), with the company's documents attached. No database record, no LMS call.
+  Field checks follow the LMS's (lib/forms/swdaFieldRules.ts, lib/orderIntake/orderIntakeRule.ts
+  validateCompanySubmission, lib/learner/enrolmentDetailRules.ts): keep them in step.
+  Linked from the footer "Training Grant and Subsidy" menu (migration 2040).
+-->
+<config>
+    <modules>
+        <MMD_SwdaForm>
+            <version>1.0.0</version>
+        </MMD_SwdaForm>
+    </modules>
+    <frontend>
+        <routers>
+            <mmd_swdaform>
+                <use>standard</use>
+                <args>
+                    <module>MMD_SwdaForm</module>
+                    <frontName>swda-company-form</frontName>
+                </args>
+            </mmd_swdaform>
+            <mmd_swdapersonal>
+                <use>standard</use>
+                <args>
+                    <module>MMD_SwdaForm_Personal</module>
+                    <frontName>swda-personal-form</frontName>
+                </args>
+            </mmd_swdapersonal>
+        </routers>
+        <layout>
+            <updates>
+                <mmd_swdaform>
+                    <file>swdaform.xml</file>
+                </mmd_swdaform>
+            </updates>
+        </layout>
+    </frontend>
+    <global>
+        <helpers>
+            <mmd_swdaform>
+                <class>MMD_SwdaForm_Helper</class>
+            </mmd_swdaform>
+        </helpers>
+    </global>
+</config>

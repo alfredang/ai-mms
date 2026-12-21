@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!-- MMD_SwdaForm: the SWDA Company Form and SWDA Personal Form pages (SG). -->
+<layout version="0.1.0">
+    <mmd_swdaform_form>
+        <reference name="root">
+            <action method="setTemplate"><template>page/1column.phtml</template></action>
+        </reference>
+        <reference name="head">
+            <action method="addItem"><type>skin_css</type><name>css/swda-form.css</name></action>
+            <action method="addItem"><type>skin_js</type><name>js/swda-form.js</name></action>
+        </reference>
+    </mmd_swdaform_form>
+    <mmd_swdaform_index_index>
+        <update handle="mmd_swdaform_form"/>
+        <reference name="content">
+            <block type="core/template" name="swda.form" template="mmd_swdaform/company.phtml"/>
+        </reference>
+    </mmd_swdaform_index_index>
+    <mmd_swdapersonal_index_index>
+        <update handle="mmd_swdaform_form"/>
+        <reference name="content">
+            <block type="core/template" name="swda.form" template="mmd_swdaform/personal.phtml"/>
+        </reference>
+    </mmd_swdapersonal_index_index>
+</layout>

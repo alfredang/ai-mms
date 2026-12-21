@@ -1,0 +1,208 @@
+<?php
+/**
+ * SWDA Company Form (/swda-company-form/; user request 2026-12-21): the ai-mms copy of the LMS's company form
+ * (ai-lms-tms pages/company-enrol/[token].tsx): company, learners, supporting documents, Enhanced SFEC,
+ * declarations. Posts by fetch (skin js/swda-form.js) to MMD_SwdaForm_IndexController::postAction, which
+ * emails it To the Finance team, Cc the Operations team, with the documents attached.
+ */
+$h = Mage::helper('mmd_swdaform');
+$siteKey = Mage::helper('magentocaptcha/turnstile')->getSiteKey();
+$dob = Mage::helper('mmd_fundedpayment/registration')->dobBounds();
+$e = function ($s) { return $this->escapeHtml($s); };
+$select = function ($options, $choose = true) use ($e) {
+    $html = $choose ? '<option value="">' . $e($this->__('Choose…')) . '</option>' : '';
+    foreach ($options as $o) {
+        $html .= '<option value="' . $e($o) . '">' . $e($o) . '</option>';
+    }
+    return $html;
+};
+?>
+<?php if ($siteKey): ?>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+<?php endif; ?>
+<div class="swda">
+  <div class="sw-hero">
+    <h1><?php echo $this->__('SWDA Company Form') ?></h1>
+    <p><?php echo $this->__('For a company-sponsored (corporate) application of a WSQ or CASL course: the company details with UEN, the learners, and the supporting documents for the SkillsFuture (SWDA) class enrolment. It replaces the WSQ grant application Excel file.') ?></p>
+    <p style="margin-top:8px"><?php echo $this->__('Self-sponsored? Use the') ?> <a href="<?php echo $this->getUrl('mmd_swdapersonal') ?>"><?php echo $this->__('SWDA Personal Form') ?></a>. <?php echo $this->__('IBF course? See the') ?> <a href="<?php echo $this->getUrl('') ?>how-to-register-ibf-course.html"><?php echo $this->__('IBF-STS Funding Guide') ?></a>.</p>
+  </div>
+
+  <div class="sw-done" id="sw-done" style="display:none" role="status">
+    <h2><?php echo $this->__('Thank you. We have received your form.') ?></h2>
+    <p><span class="sw-done-learners"></span> <?php echo $this->__('and') ?> <span class="sw-done-docs"></span> <?php echo $this->__('were sent to our Finance and Operations teams. We will verify the documents and enrol the learners, and email the contact person if we need anything else.') ?></p>
+  </div>
+
+  <noscript><p class="sw-alert"><?php echo $this->__('Please turn on JavaScript to fill up this form.') ?></p></noscript>
+
+  <form id="sw-form" novalidate>
+    <?php echo $this->getLayout()->createBlock('core/template')->setTemplate('mmd_swdaform/course.phtml')->toHtml() ?>
+
+    <div class="sw-card">
+      <h2><?php echo $this->__('1. Company') ?></h2>
+      <div class="sw-grid">
+        <div class="sw-field">
+          <label class="sw-label" for="sw-companyName"><em>*</em><?php echo $this->__('Company name') ?></label>
+          <input class="sw-input" id="sw-companyName" name="companyName" autocomplete="organization" maxlength="200" />
+          <p class="sw-err" data-err="companyName"></p>
+        </div>
+        <div class="sw-field">
+          <label class="sw-label" for="sw-uen"><em>*</em><?php echo $this->__('UEN') ?></label>
+          <input class="sw-input" id="sw-uen" name="uen" maxlength="12" autocapitalize="characters" placeholder="201200696W" />
+          <p class="sw-err" data-err="uen"></p>
+        </div>
+        <div class="sw-field">
+          <label class="sw-label" for="sw-contactName"><em>*</em><?php echo $this->__('Contact person') ?></label>
+          <input class="sw-input" id="sw-contactName" name="contactName" autocomplete="name" maxlength="200" />
+          <p class="sw-err" data-err="contactName"></p>
+        </div>
+        <div class="sw-field">
+          <label class="sw-label" for="sw-contactDesignation"><em>*</em><?php echo $this->__('Designation') ?></label>
+          <select class="sw-input" id="sw-contactDesignation" name="contactDesignation"><?php echo $select($h->designations()) ?></select>
+          <p class="sw-err" data-err="contactDesignation"></p>
+        </div>
+        <div class="sw-field">
+          <label class="sw-label" for="sw-contactPhone"><em>*</em><?php echo $this->__('Contact number') ?></label>
+          <input class="sw-input" id="sw-contactPhone" name="contactPhone" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="61234567" />
+          <p class="sw-err" data-err="contactPhone"></p>
+        </div>
+        <div class="sw-field">
+          <label class="sw-label" for="sw-contactEmail"><em>*</em><?php echo $this->__('Contact email') ?></label>
+          <input class="sw-input" type="email" id="sw-contactEmail" name="contactEmail" autocomplete="email" maxlength="254" />
+          <p class="sw-err" data-err="contactEmail"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="sw-card">
+      <h2><?php echo $this->__('2. Learners') ?> (<span id="sw-learner-count">1</span>)</h2>
+      <p class="sw-sub"><?php echo $this->__('Fill in one block for each learner the company is sending. Use Add another learner below the last learner to add more.') ?></p>
+      <p class="sw-err" data-err="learners"></p>
+      <div id="sw-learners"></div>
+      <button type="button" class="sw-add" id="sw-add-learner">+ <?php echo $this->__('Add another learner') ?></button>
+    </div>
+
+    <div class="sw-card">
+      <h2><?php echo $this->__('3. Supporting documents') ?></h2>
+      <p class="sw-sub"><?php echo $this->__('Upload the documents for all the learners here, in one place. You can choose several files, or one file that covers every learner. PDF, JPG, PNG, Word or Excel, up to 8 MB each and 15 MB in all.') ?></p>
+      <div class="sw-check">
+        <strong><?php echo $this->__('Checklist') ?></strong>
+        <ul>
+          <li><strong><?php echo $this->__('Evidence of employment for every learner') ?></strong> <?php echo $this->__('(required): the latest CPF contribution statement, the latest payslip, or an employment letter from the company, showing the learner is an employee of the company.') ?></li>
+          <li><?php echo $this->__("Name each file with the learner's name where you can, so we can match it to the learner.") ?></li>
+        </ul>
+      </div>
+      <div class="sw-field">
+        <div class="sw-file">
+          <input type="file" id="sw-docs" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" aria-label="<?php echo $e($this->__('Supporting documents')) ?>" />
+        </div>
+        <ul class="sw-files" id="sw-doc-list"></ul>
+        <p class="sw-hint" id="sw-doc-count">0 <?php echo $this->__('files chosen') ?></p>
+        <p class="sw-err" data-err="documents"></p>
+      </div>
+    </div>
+
+    <div class="sw-card">
+      <h2><?php echo $this->__('Enhanced SkillsFuture Enterprise Credit (SFEC)') ?></h2>
+      <p class="sw-sub"><?php echo $this->__('An eligible employer can pay part of the fee left after the SkillsFuture grant with its Enhanced SFEC (not the GST). Switch it on and, once your learners are enrolled, we email you how to claim it. Your invoice then comes at the net fee, less the Enhanced SFEC.') ?></p>
+      <label class="sw-switch">
+        <span><?php echo $this->__('Will the company use its $10,000 Enhanced SFEC for this course?') ?></span>
+        <input type="checkbox" name="plansSfec" value="1" role="switch" />
+        <i aria-hidden="true"></i>
+      </label>
+    </div>
+
+    <div class="sw-card sw-decl">
+      <h2><?php echo $this->__('4. Declaration') ?></h2>
+      <?php foreach (array(
+          'consentTerms' => "We consent to the collection and use of the learners' personal data for SkillsFuture Singapore (SSG) course enrolment and training grant applications, and accept the SSG terms for funded training.",
+          'declarationTrue' => 'We declare that the information given is true and that the learners are employees of the company.',
+          'declarationDocuments' => 'We declare that the supporting documents uploaded above (for example the latest CPF contribution statement) show every learner on this form as an employee of the company.',
+          'consentMarketing' => 'We would like to receive course updates and promotions (optional).',
+      ) as $key => $text): ?>
+      <div class="sw-field">
+        <label><input type="checkbox" name="<?php echo $key ?>" value="1" /><span><?php echo $e($this->__($text)) ?></span></label>
+        <p class="sw-err" data-err="<?php echo $key ?>"></p>
+      </div>
+      <?php endforeach; ?>
+    </div>
+
+    <div class="sw-card">
+      <p class="sw-alert" role="alert"></p>
+      <input type="text" name="hideit" value="" style="display:none !important" tabindex="-1" autocomplete="off" />
+      <?php if ($siteKey): ?>
+      <div class="cf-turnstile" data-sitekey="<?php echo $e($siteKey) ?>" data-appearance="interaction-only"
+           data-callback="swdaTurnstileOk" data-error-callback="swdaTurnstileError" data-expired-callback="swdaTurnstileExpired"></div>
+      <?php endif; ?>
+      <button type="submit" class="sw-submit"><?php echo $this->__('Submit 1 learner') ?></button>
+      <p class="sw-trust"><?php echo $this->__('Your form goes straight to our Finance and Operations teams. The details stay private.') ?></p>
+    </div>
+  </form>
+
+  <template id="sw-learner-tpl">
+    <fieldset class="sw-learner">
+      <div class="sw-learner-head">
+        <strong><?php echo $this->__('Learner') ?> <span class="sw-learner-num">1</span></strong>
+        <button type="button" class="sw-link sw-remove"><?php echo $this->__('Remove') ?></button>
+      </div>
+      <div class="sw-grid">
+        <div class="sw-field">
+          <label class="sw-label" data-lf="fullName"><em>*</em><?php echo $this->__('Full name (as in NRIC/FIN)') ?></label>
+          <input class="sw-input" data-f="fullName" maxlength="200" />
+          <p class="sw-err" data-ef="fullName"></p>
+        </div>
+        <div class="sw-field">
+          <label class="sw-label" data-lf="nric"><em>*</em><?php echo $this->__('NRIC / FIN') ?></label>
+          <input class="sw-input" data-f="nric" maxlength="20" autocapitalize="characters" autocomplete="off" placeholder="S1234567D" />
+          <p class="sw-err" data-ef="nric"></p>
+        </div>
+        <div class="sw-field">
+          <label class="sw-label" data-lf="identityType"><em>*</em><?php echo $this->__('Identity type') ?></label>
+          <select class="sw-input" data-f="identityType"><?php echo $select($h->identityTypes(), false) ?></select>
+          <p class="sw-err" data-ef="identityType"></p>
+        </div>
+        <div class="sw-field">
+          <label class="sw-label" data-lf="idType"><em>*</em><?php echo $this->__('ID type') ?></label>
+          <select class="sw-input" data-f="idType"><?php echo $select($h->idTypes()) ?></select>
+          <p class="sw-err" data-ef="idType"></p>
+        </div>
+        <div class="sw-field">
+          <label class="sw-label" data-lf="dateOfBirth"><em>*</em><?php echo $this->__('Date of birth') ?></label>
+          <input class="sw-input" type="date" data-f="dateOfBirth" min="<?php echo $dob['min'] ?>" max="<?php echo $dob['max'] ?>" />
+          <p class="sw-err" data-ef="dateOfBirth"></p>
+        </div>
+        <div class="sw-field">
+          <label class="sw-label" data-lf="qualification"><em>*</em><?php echo $this->__('Highest qualification') ?></label>
+          <select class="sw-input" data-f="qualification"><?php echo $select($h->qualifications()) ?></select>
+          <p class="sw-err" data-ef="qualification"></p>
+        </div>
+        <div class="sw-field">
+          <label class="sw-label" data-lf="email"><em>*</em><?php echo $this->__('Email') ?></label>
+          <input class="sw-input" type="email" data-f="email" maxlength="254" />
+          <p class="sw-hint"><?php echo $this->__('The learner signs in to the class with this email.') ?></p>
+          <p class="sw-err" data-ef="email"></p>
+        </div>
+        <div class="sw-field">
+          <label class="sw-label" data-lf="mobile"><em>*</em><?php echo $this->__('Mobile number') ?></label>
+          <input class="sw-input" data-f="mobile" inputmode="tel" maxlength="20" placeholder="91234567" />
+          <p class="sw-err" data-ef="mobile"></p>
+        </div>
+        <div class="sw-field">
+          <label class="sw-label" data-lf="fundedBefore"><?php echo $this->__('Received SSG funding before?') ?></label>
+          <select class="sw-input" data-f="fundedBefore"><option>No</option><option>Yes</option></select>
+        </div>
+      </div>
+    </fieldset>
+  </template>
+</div>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded', function () {
+    window.SwdaForm({
+        kind: 'company', formId: 'sw-form', doneId: 'sw-done',
+        postUrl: <?php echo json_encode($this->getUrl('mmd_swdaform/index/post')) ?>,
+        turnstile: <?php echo $siteKey ? 'true' : 'false' ?>,
+        maxLearners: <?php echo (int) MMD_SwdaForm_Helper_Data::MAX_LEARNERS ?>,
+        maxFiles: <?php echo (int) MMD_SwdaForm_Helper_Data::MAX_FILES ?>,
+        maxFileBytes: <?php echo (int) MMD_SwdaForm_Helper_Data::MAX_FILE_BYTES ?>
+    });
+});
+</script>
