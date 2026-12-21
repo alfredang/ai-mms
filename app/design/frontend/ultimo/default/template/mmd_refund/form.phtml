@@ -1,48 +1,756 @@
-<?php $ts=Mage::helper('magentocaptcha/turnstile'); $k=$ts->getSiteKey(); $u=Mage::getUrl('refund/index/post'); ?>
-<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+<?php
+/**
+ * Withdrawal Form, multi-step (Class Withdrawal workflow, user request 2026-12-21). The twin of the
+ * Class Reschedule form (mmd_reschedule/form.phtml): keep the email code steps the same.
+ *
+ * Steps: 1. email → code   2. code   3. the learner's classes that have not started
+ *        4. refund details + submit (the learner is taken off the class at once)
+ * "Fill in manually" is for a class that is not listed: staff withdraw the learner.
+ *
+ * POST endpoints (all JSON): /refund/ajax/{sendotp,verifyotp,getenrollments,submit}
+ */
+
+/** @var Mage_Core_Block_Template $this */
+$baseUrl    = Mage::getBaseUrl();
+$turnstile  = Mage::helper('magentocaptcha/turnstile');
+$tsEnabled  = $turnstile->isConfigured();
+$tsSiteKey  = $tsEnabled ? $turnstile->getSiteKey() : '';
+$tokenField = MMD_MagentoCaptcha_Helper_Turnstile::TOKEN_FIELD;
+// Malaysia: no Singapore course-type badges, SG course codes or SG phone number on this page.
+$isMy       = (Mage::app()->getStore()->getCode() === 'malaysia');
+$isSg       = (Mage::app()->getStore()->getCode() === 'singapore');
+?>
 <style>
-.tcr-w{max-width:760px;margin:34px auto 0;background:#fff;border:1px solid #e6e9ef;border-radius:16px;box-shadow:0 18px 50px rgba(15,23,42,.08);overflow:hidden}
-.tcr-h{background:linear-gradient(135deg,#0f172a,#14304a);color:#fff;padding:26px 30px}.tcr-h h3{color:#fff;margin:0 0 4px;font-size:24px}.tcr-h p{color:#9fb3c8;margin:0;font-size:15px}
-.tcr-b{padding:26px 30px 30px}.tcr-row{display:flex;gap:16px;flex-wrap:wrap}.tcr-f{flex:1 1 220px;margin-bottom:16px}.tcr-f.full{flex-basis:100%}
-.tcr-f label{display:block;font-weight:600;color:#0f172a;font-size:14px;margin-bottom:6px}.tcr-f label .r{color:#f4511e}
-.tcr-f input,.tcr-f textarea{width:100%;box-sizing:border-box;padding:12px 14px;border:1px solid #d6dbe4;border-radius:9px;font-size:15px;background:#fbfcfe}
-.tcr-f input:focus,.tcr-f textarea:focus{outline:none;border-color:#14b8a6;box-shadow:0 0 0 3px rgba(20,184,166,.16);background:#fff}.tcr-f textarea{min-height:110px;resize:vertical}
-.tcr-e{color:#dc2626;font-size:14px;margin:0 0 14px;min-height:1px}
-.tcr-s{display:inline-flex;align-items:center;gap:10px;background:#f4511e;color:#fff;border:0;border-radius:999px;padding:14px 30px;font-size:16px;font-weight:700;cursor:pointer}.tcr-s:hover{background:#d63c0c}
+.wd-wrap{max-width:720px;margin:2rem auto;font-family:sans-serif;color:#1e293b}
+.wd-card{background:#fff;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.1);overflow:hidden}
+.wd-card-head{background:#1a2a4a;color:#fff;padding:1.25rem 1.5rem}
+.wd-card-head h2{margin:0;font-size:1.25rem;font-weight:600}
+.wd-card-head p{margin:.25rem 0 0;font-size:.85rem;color:#94a3b8}
+.wd-body{padding:1.5rem}
+.wd-progress{display:flex;align-items:center;margin-bottom:1.75rem}
+.wd-dot{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.8rem;font-weight:700;flex-shrink:0;background:#e2e8f0;color:#94a3b8;transition:background .2s,color .2s}
+.wd-dot.active{background:#0d9488;color:#fff}
+.wd-dot.done{background:#065f46;color:#fff}
+.wd-line{flex:1;height:2px;background:#e2e8f0;margin:0 6px;transition:background .2s}
+.wd-line.done{background:#0d9488}
+.wd-field{margin-bottom:1rem}
+.wd-field label{display:block;font-size:.85rem;font-weight:600;color:#374151;margin-bottom:.35rem}
+.wd-field input,.wd-field select,.wd-field textarea{width:100%;padding:.6rem .8rem;border:1.5px solid #d1d5db;border-radius:6px;font-size:.95rem;color:#111827;box-sizing:border-box;transition:border-color .2s,box-shadow .2s;background:#fff}
+.wd-field input:focus,.wd-field select:focus,.wd-field textarea:focus{outline:none;border-color:#0d9488;box-shadow:0 0 0 3px rgba(13,148,136,.15)}
+.wd-field input[readonly]{background:#f8fafc;color:#64748b}
+.wd-field textarea{min-height:90px;resize:vertical}
+.wd-hint{font-size:.78rem;color:#64748b;margin-top:.25rem}
+.wd-row{display:flex;gap:1rem}
+.wd-row .wd-field{flex:1}
+.wd-btn{display:inline-block;padding:.65rem 1.5rem;border:none;border-radius:6px;font-size:.95rem;font-weight:600;cursor:pointer;transition:opacity .15s}
+.wd-btn-primary{background:#f4511e;color:#fff}
+.wd-btn-primary:hover{opacity:.9}
+.wd-btn-secondary{background:#e2e8f0;color:#374151}
+.wd-btn-secondary:hover{background:#cbd5e1}
+.wd-btn:disabled{opacity:.5;cursor:not-allowed}
+.wd-btn-sm{padding:.45rem 1rem;font-size:.85rem}
+.wd-error{background:#fef2f2;border:1px solid #fca5a5;color:#dc2626;border-radius:6px;padding:.75rem 1rem;margin-bottom:1rem;font-size:.875rem;display:none}
+.wd-success{background:#f0fdf4;border:1px solid #86efac;color:#166534;border-radius:8px;padding:1.25rem 1.5rem;text-align:center;display:none}
+.wd-success h3{margin:0 0 .5rem;font-size:1.1rem}
+.wd-course-list{list-style:none;margin:0;padding:0}
+.wd-course-list li{border:1.5px solid #e2e8f0;border-radius:8px;margin-bottom:.6rem;transition:border-color .15s}
+.wd-course-list li label{display:flex;align-items:flex-start;gap:.75rem;padding:.75rem 1rem;cursor:pointer;width:100%;box-sizing:border-box}
+.wd-course-list input[type=radio]{margin-top:.2rem;accent-color:#0d9488;flex-shrink:0}
+.wd-course-meta{font-size:.85rem;color:#64748b;margin-top:.2rem}
+.wd-loading{color:#64748b;font-size:.9rem;padding:.5rem 0}
+.wd-divider{text-align:center;color:#94a3b8;font-size:.8rem;margin:1rem 0;display:flex;align-items:center;gap:.5rem}
+.wd-divider::before,.wd-divider::after{content:'';flex:1;height:1px;background:#e2e8f0}
+.wd-badge{display:inline-block;font-size:.7rem;font-weight:700;padding:.15rem .45rem;border-radius:4px;margin-left:.4rem;vertical-align:middle}
+<?php if (!$isMy): ?>
+.wd-badge-tgs{background:#dbeafe;color:#1e40af}
+.wd-badge-nontgs{background:#fef3c7;color:#92400e}
+<?php endif; ?>
+.wd-otp-inputs{display:flex;gap:.5rem;margin:.5rem 0}
+.wd-otp-inputs input{width:46px;height:52px;text-align:center;font-size:1.3rem;font-weight:700;letter-spacing:.05rem;border:1.5px solid #d1d5db;border-radius:6px;padding:0}
+.wd-otp-inputs input:focus{border-color:#0d9488;box-shadow:0 0 0 3px rgba(13,148,136,.15)}
+.wd-resend{font-size:.82rem;color:#0d9488;cursor:pointer;background:none;border:none;padding:0;text-decoration:underline}
+.wd-resend:disabled{color:#94a3b8;text-decoration:none;cursor:default}
+.wd-step{display:none}
+.wd-step.active{display:block}
+@media(max-width:540px){.wd-row{flex-direction:column;gap:0}.wd-otp-inputs input{width:40px;height:46px;font-size:1.1rem}}
 </style>
-<div class="tcr-w" id="refund-enquiry">
-  <div class="tcr-h"><h3><?php echo $this->__('Submit a Withdrawal Form') ?></h3><p><?php echo $this->__('Complete the form below. Your request goes to our Finance and Operations teams.') ?></p></div>
-  <div class="tcr-b"><form action="<?php echo $u ?>" method="post" id="refundForm" name="refundForm">
-    <div class="tcr-e" id="refund-error"></div>
-    <div class="tcr-row"><div class="tcr-f"><label><?php echo $this->__('Name') ?> <span class="r">*</span></label><input type="text" name="name" maxlength="255"/></div>
-      <div class="tcr-f"><label><?php echo $this->__('Email') ?> <span class="r">*</span></label><input type="email" name="email" maxlength="255"/></div></div>
-    <div class="tcr-row"><div class="tcr-f"><label><?php echo $this->__('Phone') ?> <span class="r">*</span></label><input type="text" name="telephone" maxlength="64"/></div>
-      <div class="tcr-f"><label><?php echo $this->__('NRIC') ?> <span class="r">*</span></label><input type="text" name="nric" maxlength="32"/></div></div>
-    <div class="tcr-row"><div class="tcr-f"><label><?php echo $this->__('Course Title') ?> <span class="r">*</span></label><input type="text" name="course" maxlength="255"/></div>
-      <div class="tcr-f"><label><?php echo $this->__('Course Code') ?> <span class="r">*</span></label><input type="text" name="course_code" maxlength="64"/></div></div>
-    <div class="tcr-row"><div class="tcr-f"><label><?php echo $this->__('Order / Invoice No.') ?> <span class="r">*</span></label><input type="text" name="order_ref" maxlength="128"/></div>
-      <div class="tcr-f"><label><?php echo $this->__('Net Amount Paid') ?> <span class="r">*</span></label><input type="text" name="net_amount_paid" maxlength="32" placeholder="<?php echo $this->__('e.g. S$500.00') ?>"/></div></div>
-    <div class="tcr-row"><div class="tcr-f"><label><?php echo $this->__('SkillsFuture Claimed Amount') ?></label><input type="text" name="skillsfuture_claimed" maxlength="32" placeholder="<?php echo $this->__('optional') ?>"/></div>
-      <div class="tcr-f"><label><?php echo $this->__('Amount to Refund') ?> <span class="r">*</span></label><input type="text" name="refund_amount" maxlength="32" placeholder="<?php echo $this->__('e.g. S$500.00') ?>"/></div></div>
-    <div class="tcr-f full"><label><?php echo $this->__('Message') ?></label><textarea name="comment" placeholder="<?php echo $this->__('Reason for withdrawal (optional)') ?>"></textarea></div>
-    <input type="text" name="hideit" value="" tabindex="-1" autocomplete="off" style="display:none !important;"/>
-    <input type="hidden" name="cf-turnstile-response" id="refund-tk" value=""/>
-    <?php if ($k): ?><div class="cf-turnstile" data-sitekey="<?php echo $this->htmlEscape($k) ?>" data-appearance="interaction-only" data-callback="onRfTs" data-error-callback="onRfTsE" data-expired-callback="onRfTsX"></div><?php endif; ?>
-    <button type="submit" id="refund-submit" class="tcr-s"><?php echo $this->__('Submit Request') ?></button>
-  </form></div>
+
+<div class="wd-wrap">
+ <div class="wd-card">
+  <div class="wd-card-head">
+   <h2>Submit a Withdrawal Form</h2>
+   <p>Withdraw from a class. Email verification is required to protect your enrolment records.</p>
+  </div>
+  <div class="wd-body">
+
+   <!-- Progress bar -->
+   <div class="wd-progress" id="wd-progress">
+    <div class="wd-dot active" id="wd-d1">1</div>
+    <div class="wd-line" id="wd-l1"></div>
+    <div class="wd-dot" id="wd-d2">2</div>
+    <div class="wd-line" id="wd-l2"></div>
+    <div class="wd-dot" id="wd-d3">3</div>
+    <div class="wd-line" id="wd-l3"></div>
+    <div class="wd-dot" id="wd-d4">4</div>
+   </div>
+
+   <!-- Error banner (shared across steps) -->
+   <div class="wd-error" id="wd-error"></div>
+
+   <!-- ======================================================= STEP 1: Email -->
+   <div class="wd-step active" id="wd-step-1">
+    <p style="color:#374151;margin:0 0 1.25rem;font-size:.95rem;">
+     Enter the email address you used when enrolling for your course.
+     We&rsquo;ll send a one-time verification code.
+    </p>
+    <div class="wd-field">
+     <label for="wd-email">Email Address <span style="color:#dc2626">*</span></label>
+     <input type="email" id="wd-email" maxlength="255" placeholder="you@example.com" autocomplete="email">
+    </div>
+    <button class="wd-btn wd-btn-primary" id="wd-btn-sendotp" onclick="wdSendOtp()">Send Verification Code</button>
+   </div>
+
+   <!-- ======================================================= STEP 2: OTP -->
+   <div class="wd-step" id="wd-step-2">
+    <p style="color:#374151;margin:0 0 1rem;font-size:.95rem;">
+     We sent a 6-digit code to <strong id="wd-otp-email-display"></strong>.
+     Enter it below &mdash; it expires in 15 minutes.
+    </p>
+    <div class="wd-field">
+     <label>Verification Code <span style="color:#dc2626">*</span></label>
+     <div class="wd-otp-inputs" id="wd-otp-boxes">
+      <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="one-time-code">
+      <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]">
+      <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]">
+      <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]">
+      <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]">
+      <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]">
+     </div>
+    </div>
+    <div style="margin-bottom:1rem">
+     <button class="wd-resend" id="wd-btn-resend" onclick="wdResendOtp()" disabled>Resend code</button>
+     <span id="wd-resend-timer" style="font-size:.8rem;color:#94a3b8;margin-left:.5rem"></span>
+    </div>
+    <button class="wd-btn wd-btn-primary" id="wd-btn-verifyotp" onclick="wdVerifyOtp()">Verify Code</button>
+    <button class="wd-btn wd-btn-secondary" style="margin-left:.5rem" onclick="wdGoStep(1)">Back</button>
+   </div>
+
+   <!-- ======================================================= STEP 3: Course picker -->
+   <div class="wd-step" id="wd-step-3">
+    <p style="color:#374151;margin:0 0 1rem;font-size:.95rem;">Select the class you want to withdraw from.</p>
+    <div id="wd-enrollments-loading" class="wd-loading">Loading your enrolled courses&hellip;</div>
+    <ul class="wd-course-list" id="wd-course-list" style="display:none"></ul>
+    <div id="wd-no-courses" style="display:none;color:#64748b;font-size:.9rem;margin-bottom:.75rem">
+     No upcoming class found for this email.
+    </div>
+    <div class="wd-divider">or</div>
+    <button class="wd-btn wd-btn-secondary wd-btn-sm" onclick="wdShowFallback()">My class is not listed: fill in manually</button>
+    <div id="wd-step3-nav" style="display:none;margin-top:1.25rem">
+     <button class="wd-btn wd-btn-primary" id="wd-btn-tocourse" onclick="wdSelectCourse()" disabled>Next &rarr;</button>
+     <button class="wd-btn wd-btn-secondary" style="margin-left:.5rem" onclick="wdGoStep(1)">Back</button>
+    </div>
+   </div>
+
+   <!-- ======================================================= STEP 4: Details -->
+   <div class="wd-step" id="wd-step-4">
+    <input type="hidden" id="wd-run-id">
+    <input type="hidden" id="wd-is-tgs" value="0">
+    <input type="hidden" id="wd-course-code-h">
+
+    <div class="wd-row">
+     <div class="wd-field" style="flex:2">
+      <label>Course</label>
+      <input type="text" id="wd-course-title-display" readonly tabindex="-1">
+     </div>
+     <div class="wd-field" style="flex:1">
+      <label>Class Date</label>
+      <input type="text" id="wd-start-date-display" readonly tabindex="-1">
+     </div>
+    </div>
+    <div class="wd-row">
+     <div class="wd-field">
+      <label for="wd-order">Order / Invoice No.</label>
+      <input type="text" id="wd-order" maxlength="128">
+     </div>
+     <div class="wd-field">
+      <label for="wd-paid">Net Amount Paid <span style="color:#dc2626">*</span></label>
+      <input type="text" id="wd-paid" maxlength="32" placeholder="0 if you have not paid">
+     </div>
+    </div>
+    <div class="wd-row">
+     <div class="wd-field" id="wd-sfc-field">
+      <label for="wd-sfc">SkillsFuture Claimed Amount</label>
+      <input type="text" id="wd-sfc" maxlength="32" placeholder="optional">
+     </div>
+     <div class="wd-field">
+      <label for="wd-refund">Amount to Refund <span style="color:#dc2626">*</span></label>
+      <input type="text" id="wd-refund" maxlength="32" placeholder="0 if no refund is due">
+     </div>
+    </div>
+    <div class="wd-row">
+     <div class="wd-field">
+      <label for="wd-name">Full Name <span style="color:#dc2626">*</span></label>
+      <input type="text" id="wd-name" maxlength="255" autocomplete="name">
+     </div>
+     <div class="wd-field">
+      <label for="wd-nric">NRIC / Passport No. <span style="color:#dc2626">*</span></label>
+      <input type="text" id="wd-nric" maxlength="32">
+     </div>
+    </div>
+    <div class="wd-field">
+     <label for="wd-phone">Phone Number <span style="color:#dc2626">*</span></label>
+     <input type="tel" id="wd-phone" maxlength="64" autocomplete="tel">
+    </div>
+    <div class="wd-field">
+     <label for="wd-comment">Reason for withdrawal (optional)</label>
+     <textarea id="wd-comment"></textarea>
+    </div>
+    <p class="wd-hint" style="margin:0 0 .5rem">When you submit, you are taken off this class at once. Our Finance team will reply about any refund within 7 working days.</p>
+
+    <input type="text" id="wd-hideit" style="display:none" tabindex="-1" autocomplete="off">
+
+    <div style="margin-top:1.25rem">
+     <button class="wd-btn wd-btn-primary" id="wd-btn-submit" onclick="wdSubmit()">Withdraw from this Class</button>
+     <button class="wd-btn wd-btn-secondary" style="margin-left:.5rem" onclick="wdGoStep(3)">Back</button>
+    </div>
+   </div>
+
+   <!-- ======================================================= MANUAL FALLBACK -->
+   <div class="wd-step" id="wd-step-fallback">
+    <p style="color:#374151;margin:0 0 1rem;font-size:.9rem;">
+     Fill in your course details. Our team will withdraw you from the class and reply by email. Fields marked * are required.
+    </p>
+    <div class="wd-row">
+     <div class="wd-field">
+      <label for="wd-fb-name">Full Name <span style="color:#dc2626">*</span></label>
+      <input type="text" id="wd-fb-name" maxlength="255" autocomplete="name">
+     </div>
+     <div class="wd-field">
+      <label for="wd-fb-nric">NRIC / Passport No. <span style="color:#dc2626">*</span></label>
+      <input type="text" id="wd-fb-nric" maxlength="32">
+     </div>
+    </div>
+    <div class="wd-row">
+     <div class="wd-field">
+      <label for="wd-fb-phone">Phone Number <span style="color:#dc2626">*</span></label>
+      <input type="tel" id="wd-fb-phone" maxlength="64" autocomplete="tel">
+     </div>
+     <div class="wd-field">
+      <label for="wd-fb-startdate">Class Date</label>
+      <input type="text" id="wd-fb-startdate" maxlength="64" placeholder="e.g. 12 May 2027">
+     </div>
+    </div>
+    <div class="wd-row">
+     <div class="wd-field">
+      <label for="wd-fb-course">Course Title <span style="color:#dc2626">*</span></label>
+      <input type="text" id="wd-fb-course" maxlength="255">
+     </div>
+     <div class="wd-field">
+      <label for="wd-fb-code">Course Code <span style="color:#dc2626">*</span></label>
+      <input type="text" id="wd-fb-code" maxlength="64" placeholder="<?= $isMy ? 'e.g. C099' : 'e.g. C099 or TGS-xxxxx' ?>">
+     </div>
+    </div>
+    <div class="wd-row">
+     <div class="wd-field">
+      <label for="wd-fb-order">Order / Invoice No.</label>
+      <input type="text" id="wd-fb-order" maxlength="128">
+     </div>
+     <div class="wd-field">
+      <label for="wd-fb-paid">Net Amount Paid <span style="color:#dc2626">*</span></label>
+      <input type="text" id="wd-fb-paid" maxlength="32" placeholder="0 if you have not paid">
+     </div>
+    </div>
+    <div class="wd-row">
+<?php if ($isSg): ?>
+     <div class="wd-field">
+      <label for="wd-fb-sfc">SkillsFuture Claimed Amount</label>
+      <input type="text" id="wd-fb-sfc" maxlength="32" placeholder="optional">
+     </div>
+<?php endif; ?>
+     <div class="wd-field">
+      <label for="wd-fb-refund">Amount to Refund <span style="color:#dc2626">*</span></label>
+      <input type="text" id="wd-fb-refund" maxlength="32" placeholder="0 if no refund is due">
+     </div>
+    </div>
+    <div class="wd-field">
+     <label for="wd-fb-comment">Reason for withdrawal (optional)</label>
+     <textarea id="wd-fb-comment"></textarea>
+    </div>
+    <input type="text" id="wd-fb-hideit" style="display:none" tabindex="-1" autocomplete="off">
+    <div style="margin-top:1.25rem">
+     <button class="wd-btn wd-btn-primary" id="wd-btn-fb-submit" onclick="wdFallbackSubmit()">Submit Withdrawal Request</button>
+     <button class="wd-btn wd-btn-secondary" style="margin-left:.5rem" onclick="wdBackFromFallback()">Back</button>
+    </div>
+   </div>
+
+   <!-- Shared Turnstile widget — one instance serving both the step-4 and the
+        manual-fallback submit. Must live outside the .wd-step divs so it is
+        never inside a hidden step when execute() is called. -->
+   <?php if ($tsEnabled): ?>
+   <div id="wd-ts-container" style="margin-top:1rem"></div>
+   <?php endif; ?>
+
+   <!-- ======================================================= SUCCESS -->
+   <div class="wd-success" id="wd-success">
+    <h3>&#10003; Request Submitted</h3>
+    <p id="wd-success-msg">Thank you for your submission. We will respond within 7 working days.</p>
+   </div>
+
+  </div><!-- /.wd-body -->
+ </div><!-- /.wd-card -->
 </div>
-<script>(function(){var EN=<?php echo $k?'true':'false'; ?>,ps=false;
-function v(){var e="",f=document.forms["refundForm"];
-if(!f["name"].value)e+="Please enter your name<br/>";
-if(!/^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,})+$/.test(f["email"].value))e+="Please enter a valid email<br/>";
-if(!f["telephone"].value)e+="Please enter your phone<br/>";
-if(!f["nric"].value)e+="Please enter your NRIC<br/>";
-if(!f["course"].value)e+="Please enter the course title<br/>";
-if(!f["course_code"].value)e+="Please enter the course code<br/>";
-if(!f["order_ref"].value)e+="Please enter the order/invoice no<br/>";
-if(!f["net_amount_paid"].value)e+="Please enter the net amount paid<br/>";
-if(!f["refund_amount"].value)e+="Please enter the amount to refund<br/>";
-document.getElementById("refund-error").innerHTML=e;return e==="";}
-function s(){var b=document.getElementById("refund-submit");if(b)b.disabled=true;document.forms["refundForm"].submit();}
-window.onRfTs=function(t){var i=document.getElementById("refund-tk");if(i)i.value=t;if(ps){ps=false;s();}};window.onRfTsE=function(){ps=false;document.getElementById("refund-error").innerHTML="Spam check could not run. Please refresh and try again.";};window.onRfTsX=function(){var i=document.getElementById("refund-tk");if(i)i.value="";};
-document.addEventListener("DOMContentLoaded",function(){var f=document.getElementById("refundForm");if(!f)return;f.addEventListener("submit",function(e){e.preventDefault();if(!v())return;if(!EN||typeof window.turnstile==="undefined"){s();return;}var i=document.getElementById("refund-tk");if(i&&i.value){s();return;}ps=true;try{window.turnstile.execute();}catch(x){ps=false;s();}});});})();</script>
+
+<?php if ($tsEnabled): ?>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=wdTurnstileInit" async defer></script>
+<?php endif; ?>
+
+<script>
+(function () {
+'use strict';
+
+var WD = {
+    email:          '',
+    verifiedEmail:  '',
+    selectedCourse: null,
+    resendTimer:    null,
+    resendCountdown:0,
+    tsEnabled:      <?= $tsEnabled ? 'true' : 'false' ?>,
+    isFallback:     false,
+    ajaxBase:       '<?= $this->escapeHtml(rtrim(Mage::getUrl('refund/ajax'), '/')) ?>/',
+    tsWidgetId:     null,   // set by wdTurnstileInit once the widget renders
+    tsReady:        false,
+    tsWatchdog:     null,
+};
+
+// Max wait for a Turnstile token before we stop blocking the user (ms).
+var WD_TS_TIMEOUT = 12000;
+
+// ---- Utility -------------------------------------------------------
+
+function qs(id) { return document.getElementById(id); }
+
+function showError(msg) {
+    var el = qs('wd-error');
+    el.textContent = msg;
+    el.style.display = msg ? 'block' : 'none';
+    if (msg) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function setLoading(btnId, loading) {
+    var btn = qs(btnId);
+    if (!btn) return;
+    btn.disabled = loading;
+    if (loading) {
+        btn.dataset.origText = btn.textContent;
+        btn.textContent = 'Please wait…';
+    } else if (btn.dataset.origText) {
+        btn.textContent = btn.dataset.origText;
+    }
+}
+
+function post(action, data) {
+    var params = Object.keys(data).map(function(k) {
+        return encodeURIComponent(k) + '=' + encodeURIComponent(data[k]);
+    }).join('&');
+    return fetch(WD.ajaxBase + action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params,
+        credentials: 'same-origin',
+    }).then(function(r) { return r.json(); });
+}
+
+// ---- Progress bar --------------------------------------------------
+
+function wdGoStep(n) {
+    showError('');
+    ['1','2','3','4','fallback'].forEach(function(s) {
+        var el = qs('wd-step-' + s);
+        if (el) el.classList.remove('active');
+    });
+    var target = qs('wd-step-' + n);
+    if (target) target.classList.add('active');
+
+    var showProgress = (n !== 'fallback');
+    qs('wd-progress').style.display = showProgress ? 'flex' : 'none';
+    if (!showProgress) return;
+
+    var stepNum = parseInt(n, 10);
+    for (var i = 1; i <= 4; i++) {
+        var dot  = qs('wd-d' + i);
+        var line = i < 4 ? qs('wd-l' + i) : null;
+        if (i < stepNum)       { dot.className = 'wd-dot done'; }
+        else if (i === stepNum){ dot.className = 'wd-dot active'; }
+        else                   { dot.className = 'wd-dot'; }
+        if (line) line.className = (i < stepNum) ? 'wd-line done' : 'wd-line';
+    }
+}
+window.wdGoStep = wdGoStep;
+
+// ---- Step 1: Send OTP ----------------------------------------------
+
+window.wdSendOtp = function() {
+    var email = qs('wd-email').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showError('Please enter a valid email address.');
+        return;
+    }
+    WD.email = email;
+    setLoading('wd-btn-sendotp', true);
+    post('sendotp', { email: email }).then(function(r) {
+        setLoading('wd-btn-sendotp', false);
+        if (!r.ok) { showError(r.message || 'Could not send code. Please try again.'); return; }
+        qs('wd-otp-email-display').textContent = email;
+        wdGoStep(2);
+        wdStartResendTimer(60);
+        var boxes = qs('wd-otp-boxes').querySelectorAll('input');
+        if (boxes.length) boxes[0].focus();
+    }).catch(function() {
+        setLoading('wd-btn-sendotp', false);
+        showError('Network error. Please try again.');
+    });
+};
+
+window.wdResendOtp = function() {
+    post('sendotp', { email: WD.email }).then(function(r) {
+        if (!r.ok) { showError(r.message || 'Could not resend.'); return; }
+        showError('');
+        wdStartResendTimer(60);
+    }).catch(function() { showError('Network error.'); });
+};
+
+function wdStartResendTimer(secs) {
+    var btn = qs('wd-btn-resend');
+    var timerEl = qs('wd-resend-timer');
+    btn.disabled = true;
+    WD.resendCountdown = secs;
+    clearInterval(WD.resendTimer);
+    WD.resendTimer = setInterval(function() {
+        WD.resendCountdown--;
+        if (WD.resendCountdown <= 0) {
+            clearInterval(WD.resendTimer);
+            btn.disabled = false;
+            timerEl.textContent = '';
+        } else {
+            timerEl.textContent = '(' + WD.resendCountdown + 's)';
+        }
+    }, 1000);
+}
+
+// OTP box auto-advance + paste
+(function() {
+    document.addEventListener('DOMContentLoaded', function() {
+        var boxes = qs('wd-otp-boxes').querySelectorAll('input');
+        boxes.forEach(function(box, i) {
+            box.addEventListener('input', function() {
+                var val = box.value.replace(/\D/g, '');
+                box.value = val.charAt(0);
+                if (val && i < boxes.length - 1) boxes[i + 1].focus();
+            });
+            box.addEventListener('keydown', function(e) {
+                if (e.key === 'Backspace' && !box.value && i > 0) boxes[i - 1].focus();
+                if (e.key === 'ArrowLeft'  && i > 0)              boxes[i - 1].focus();
+                if (e.key === 'ArrowRight' && i < boxes.length-1) boxes[i + 1].focus();
+            });
+            box.addEventListener('paste', function(e) {
+                var text = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '');
+                e.preventDefault();
+                text.split('').slice(0, 6).forEach(function(ch, j) { if (boxes[j]) boxes[j].value = ch; });
+                var last = Math.min(text.length, boxes.length - 1);
+                if (boxes[last]) boxes[last].focus();
+            });
+        });
+    });
+})();
+
+// ---- Step 2: Verify OTP --------------------------------------------
+
+window.wdVerifyOtp = function() {
+    var boxes = qs('wd-otp-boxes').querySelectorAll('input');
+    var code  = Array.from(boxes).map(function(b) { return b.value; }).join('');
+    if (code.length !== 6) { showError('Please enter the full 6-digit code.'); return; }
+    setLoading('wd-btn-verifyotp', true);
+    post('verifyotp', { email: WD.email, code: code }).then(function(r) {
+        setLoading('wd-btn-verifyotp', false);
+        if (!r.ok) { showError(r.message || 'Invalid or expired code.'); return; }
+        WD.verifiedEmail = WD.email;
+        wdGoStep(3);
+        wdLoadEnrollments();
+    }).catch(function() {
+        setLoading('wd-btn-verifyotp', false);
+        showError('Network error. Please try again.');
+    });
+};
+
+// ---- Step 3: Enrollments -------------------------------------------
+
+function wdLoadEnrollments() {
+    qs('wd-enrollments-loading').style.display = 'block';
+    qs('wd-course-list').style.display         = 'none';
+    qs('wd-no-courses').style.display          = 'none';
+    qs('wd-step3-nav').style.display           = 'none';
+
+    post('getenrollments', {}).then(function(r) {
+        qs('wd-enrollments-loading').style.display = 'none';
+        if (!r.ok) { showError(r.message || 'Could not load enrolments.'); return; }
+        var courses = r.courses || [];
+        if (!courses.length) {
+            qs('wd-no-courses').style.display = 'block';
+            return;
+        }
+        var list = qs('wd-course-list');
+        list.innerHTML = '';
+        courses.forEach(function(c, idx) {
+            var li    = document.createElement('li');
+<?php if ($isMy): ?>
+            var badge = '';
+<?php else: ?>
+            var badge = c.is_tgs
+                ? '<span class="wd-badge wd-badge-tgs">WSQ</span>'
+                : '<span class="wd-badge wd-badge-nontgs">Non-WSQ</span>';
+<?php endif; ?>
+            var dateStr = c.course_start_date
+                ? c.course_start_date + (c.course_end_date && c.course_end_date !== c.course_start_date
+                    ? ' – ' + c.course_end_date : '')
+                : 'Date TBC';
+            li.innerHTML =
+                '<label>'
+                + '<input type="radio" name="wd_course" value="' + idx + '">'
+                + '<div><div style="font-weight:600">' + wdEsc(c.course_title) + badge + '</div>'
+                + '<div class="wd-course-meta">' + wdEsc(c.course_sku)
+                + ' &nbsp;&middot;&nbsp; ' + wdEsc(dateStr) + '</div></div>'
+                + '</label>';
+            li.querySelector('input').addEventListener('change', function() {
+                WD.selectedCourse = c;
+                qs('wd-btn-tocourse').disabled = false;
+            });
+            list.appendChild(li);
+        });
+        list.style.display      = 'block';
+        qs('wd-step3-nav').style.display = 'block';
+    }).catch(function() {
+        qs('wd-enrollments-loading').style.display = 'none';
+        showError('Network error loading courses. Please fill in manually.');
+    });
+}
+
+window.wdSelectCourse = function() {
+    if (!WD.selectedCourse) { showError('Please select a course.'); return; }
+    wdGoStep(4);
+    wdFillStep4(WD.selectedCourse);
+};
+
+function wdFillStep4(course) {
+    qs('wd-run-id').value               = course.run_id || '';
+    qs('wd-is-tgs').value               = course.is_tgs ? '1' : '0';
+    qs('wd-course-code-h').value        = course.course_sku || '';
+    qs('wd-course-title-display').value = course.course_title || '';
+    qs('wd-start-date-display').value   = course.course_start_date || '';
+    // What the order says: the learner can correct it.
+    qs('wd-order').value  = course.order_ref || '';
+    qs('wd-paid').value   = course.order_amount || '';
+    qs('wd-refund').value = course.order_amount || '';
+    qs('wd-sfc').value    = '';
+    qs('wd-sfc-field').style.display = course.is_tgs ? 'block' : 'none';
+}
+
+window.wdShowFallback = function() {
+    WD.isFallback = true;
+    wdGoStep('fallback');
+};
+
+window.wdBackFromFallback = function() {
+    WD.isFallback = false;
+    wdGoStep(WD.verifiedEmail ? 3 : 1);
+};
+
+// ---- Step 4: Submit ------------------------------------------------
+
+window.wdSubmit = function() {
+    showError('');
+    var name   = qs('wd-name').value.trim();
+    var nric   = qs('wd-nric').value.trim();
+    var phone  = qs('wd-phone').value.trim();
+    var paid   = qs('wd-paid').value.trim();
+    var refund = qs('wd-refund').value.trim();
+    if (!name || !nric || !phone || !paid || !refund) {
+        showError('Please complete all required fields. Enter 0 if you have not paid or no refund is due.'); return;
+    }
+    var payload = {
+        email:                WD.verifiedEmail,
+        name:                 name,
+        nric:                 nric,
+        telephone:            phone,
+        course:               qs('wd-course-title-display').value.trim(),
+        course_code:          qs('wd-course-code-h').value.trim(),
+        course_start_date:    qs('wd-start-date-display').value.trim(),
+        run_id:               qs('wd-run-id').value,
+        is_tgs:               qs('wd-is-tgs').value,
+        order_ref:            qs('wd-order').value.trim(),
+        net_amount_paid:      paid,
+        skillsfuture_claimed: qs('wd-sfc').value.trim(),
+        refund_amount:        refund,
+        comment:              qs('wd-comment').value.trim(),
+        hideit:               qs('wd-hideit').value,
+    };
+
+    WD.isFallback = false;
+    window._wdFbPendingPayload = null;
+    window._wdPendingPayload = payload;
+    if (wdRequestTsToken('wd-btn-submit')) return;
+    wdDoSubmit(payload, false);
+};
+
+// ---- Turnstile ------------------------------------------------------
+// The API script is loaded with render=explicit, so the widget only exists
+// once we call turnstile.render() ourselves — the onload hook below.
+
+window.wdTurnstileInit = function() {
+    var host = qs('wd-ts-container');
+    if (!host || !window.turnstile || WD.tsReady) return;
+    try {
+        WD.tsWidgetId = window.turnstile.render(host, {
+            sitekey:            '<?= $this->escapeHtml($tsSiteKey) ?>',
+            callback:           window.wdOnTurnstile,
+            'error-callback':   window.wdOnTurnstileError,
+            'expired-callback': window.wdOnTurnstileExpired,
+            appearance:         'interaction-only',
+        });
+        WD.tsReady = (WD.tsWidgetId !== undefined && WD.tsWidgetId !== null);
+    } catch (e) {
+        WD.tsReady = false;
+    }
+};
+
+// The API script is async: if it finished loading before this inline script
+// ran, its onload hook already fired against an undefined callback. Render now.
+if (WD.tsEnabled && window.turnstile) {
+    window.wdTurnstileInit();
+}
+
+function wdClearTsWatchdog() {
+    if (WD.tsWatchdog) { clearTimeout(WD.tsWatchdog); WD.tsWatchdog = null; }
+}
+
+function wdTsFail(msg) {
+    wdClearTsWatchdog();
+    setLoading('wd-btn-submit', false);
+    setLoading('wd-btn-fb-submit', false);
+    showError(msg);
+}
+
+/**
+ * Gate a submit behind Turnstile. Returns true if the caller should stop and
+ * wait for the token callback; false if it should submit immediately.
+ * Never leaves the button spinning: every failure path resets it.
+ */
+function wdRequestTsToken(btnId) {
+    if (!WD.tsEnabled) return false;
+
+    if (!window.turnstile || !WD.tsReady) {
+        wdTsFail('Security check could not load. Please disable any ad blocker or refresh the page.');
+        return true;
+    }
+
+    setLoading(btnId, true);
+    wdClearTsWatchdog();
+    WD.tsWatchdog = setTimeout(function() {
+        wdTsFail('Security check timed out. Please refresh the page and try again.');
+    }, WD_TS_TIMEOUT);
+
+    try {
+        window.turnstile.reset(WD.tsWidgetId);
+        window.turnstile.execute(WD.tsWidgetId);
+    } catch (e) {
+        wdTsFail('Security check failed to start. Please refresh the page and try again.');
+    }
+    return true;
+}
+
+window.wdOnTurnstile = function(token) {
+    wdClearTsWatchdog();
+    var tokenKey = '<?= $this->escapeHtml($tokenField) ?>';
+    if (WD.isFallback && window._wdFbPendingPayload) {
+        window._wdFbPendingPayload[tokenKey] = token;
+        wdDoSubmit(window._wdFbPendingPayload, true);
+    } else if (window._wdPendingPayload) {
+        window._wdPendingPayload[tokenKey] = token;
+        wdDoSubmit(window._wdPendingPayload, false);
+    }
+};
+window.wdOnTurnstileError = function() {
+    wdTsFail('Security check failed. Please refresh the page and try again.');
+};
+window.wdOnTurnstileExpired = function() {
+    wdTsFail('Security check expired. Please try again.');
+};
+
+function wdDoSubmit(payload, isFb) {
+    post('submit', payload).then(function(r) {
+        setLoading(isFb ? 'wd-btn-fb-submit' : 'wd-btn-submit', false);
+        if (!r.ok) { showError(r.message || 'Submission failed. Please try again.'); return; }
+        // Hide all steps; show success
+        ['1','2','3','4','fallback'].forEach(function(s) {
+            var el = qs('wd-step-' + s); if (el) el.classList.remove('active');
+        });
+        qs('wd-progress').style.display = 'none';
+        showError('');
+        qs('wd-success-msg').textContent = r.message || 'Thank you for your submission.';
+        var head = qs('wd-success').querySelector('h3');
+        if (head && r.status === 'success') head.textContent = 'You have been withdrawn from the class';
+        qs('wd-success').style.display = 'block';
+    }).catch(function() {
+        setLoading(isFb ? 'wd-btn-fb-submit' : 'wd-btn-submit', false);
+        showError('Network error. Please try again or call <?= $isMy ? '+603 7931 9658' : '+65 6100 0613' ?>.');
+    });
+}
+
+// ---- Fallback (manual) submit --------------------------------------
+
+window.wdFallbackSubmit = function() {
+    showError('');
+    var name   = qs('wd-fb-name').value.trim();
+    var nric   = qs('wd-fb-nric').value.trim();
+    var phone  = qs('wd-fb-phone').value.trim();
+    var course = qs('wd-fb-course').value.trim();
+    var code   = qs('wd-fb-code').value.trim();
+    var paid   = qs('wd-fb-paid').value.trim();
+    var refund = qs('wd-fb-refund').value.trim();
+    if (!name || !nric || !phone || !course || !code || !paid || !refund) {
+        showError('Please complete all required fields. Enter 0 if you have not paid or no refund is due.'); return;
+    }
+    var payload = {
+        email:                WD.verifiedEmail,
+        name:                 name,
+        nric:                 nric,
+        telephone:            phone,
+        course:               course,
+        course_code:          code,
+        course_start_date:    qs('wd-fb-startdate').value.trim(),
+        run_id:               '',
+        is_tgs:               /^TGS-/i.test(code) ? '1' : '0',
+        order_ref:            qs('wd-fb-order').value.trim(),
+        net_amount_paid:      paid,
+        skillsfuture_claimed: qs('wd-fb-sfc') ? qs('wd-fb-sfc').value.trim() : '',
+        refund_amount:        refund,
+        comment:              qs('wd-fb-comment').value.trim(),
+        hideit:               qs('wd-fb-hideit').value,
+    };
+
+    WD.isFallback = true;
+    window._wdPendingPayload = null;
+    window._wdFbPendingPayload = payload;
+    if (wdRequestTsToken('wd-btn-fb-submit')) return;
+    wdDoSubmit(payload, true);
+};
+
+// ---- HTML escape ---------------------------------------------------
+
+function wdEsc(s) {
+    return String(s || '')
+        .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+        .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+})();
+</script>

@@ -72,22 +72,23 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         $ranking      = $this->_rankingSubflowGuide();
         $certificate  = $this->_certificateGuide();
         $reschedule   = $this->_rescheduleGuide();   // staff only (user request 2026-12-20)
+        $withdrawal   = $this->_withdrawalGuide();   // staff only (user request 2026-12-21)
 
         // The category keeps its id 'admin' (shared ?category= links); its label is Registration
         // (user request 2026-12-20).
         $admin    = array('id' => 'admin', 'label' => 'Registration', 'icon' => '🗂️',
             'description' => 'What happens after a learner registers on the website.');
         $training = array('id' => 'training', 'label' => 'Training', 'icon' => '📚',
-            'description' => 'Classes: trainer assignment and ranking, class reschedule, pre-class emails, delivery and attendance, class evaluation, certificates.');
+            'description' => 'Classes: trainer assignment and ranking, class reschedule and withdrawal, pre-class emails, delivery and attendance, class evaluation, certificates.');
 
         return array(
             'admin' => array(
                 $admin + array('guides' => $adminGuides),
-                $training + array('guides' => array($assignment, $subflow, $ranking, $reschedule, $preClass, $delivery, $evaluation, $certificate)),
+                $training + array('guides' => array($assignment, $subflow, $ranking, $reschedule, $withdrawal, $preClass, $delivery, $evaluation, $certificate)),
             ),
             'training_provider' => array(
                 $admin + array('guides' => $adminGuides),
-                $training + array('guides' => array($assignment, $subflow, $ranking, $reschedule, $preClass, $delivery, $evaluation, $certificate)),
+                $training + array('guides' => array($assignment, $subflow, $ranking, $reschedule, $withdrawal, $preClass, $delivery, $evaluation, $certificate)),
             ),
             'trainer' => array(
                 $training + array('guides' => array($preClass, $delivery, $evaluation, $certificate)),
@@ -127,6 +128,99 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 'nodes' => $nodes,
             ),
         );
+    }
+
+    /**
+     * Training → Withdrawal (user request 2026-12-21): a learner withdraws from a class on the
+     * Withdrawal Form. A WSQ (TGS-) class: the LMS takes the learner off the class and keeps the
+     * record; a non-WSQ (C code) class: done and recorded here. A class nobody is left in is cancelled
+     * and its calendar events removed (Google emails nobody). Every withdrawal alerts the Finance team,
+     * Cc the Operations team, with the refund amount and the class details; no money moves here.
+     * Code: Refund/Model/Service.php, Refund/controllers/AjaxController.php,
+     * RoleManager/Model/Cron/GoogleCalendarSync.php (removeGuest, removeClassEvents);
+     * ai-lms-tms pages/api/external/withdrawal-request.ts. MY and GH sell non-WSQ courses only.
+     */
+    protected function _withdrawalGuide()
+    {
+        $isSg  = Mage::helper('mmd_workflowguides/status')->isSg();
+        $teams = Mage::helper('mmd_email/teams');
+        $fin   = $teams->emails('finance');
+        $ops   = $teams->emails('operations');
+        $list  = function (array $emails) { return $emails ? implode(', ', $emails) : 'nobody yet (Company Setting → Teams)'; };
+
+        $nodes = array(
+            array('kind' => 'start', 'who' => 'Learner', 'title' => 'The learner asks to withdraw', 'lines' => array(
+                'Website: Withdrawal Form. The learner proves their email with a one-time code and picks the class',
+                'Only classes that have not started. The form shows the order number and amount; the learner gives the amount paid and the amount to refund',
+            )),
+            array('kind' => 'process', 'who' => 'This system', 'title' => 'Record the request', 'lines' => array_values(array_filter(array(
+                'Class Management → Withdrawal & Refund Requests: learner, course, class, order, amount paid, refund amount',
+                'With what the order says: this learner\'s share, the amount paid on record and the payment option',
+                $isSg ? 'A WSQ withdrawal\'s record is kept in the LMS (Reschedule & Cancel → Website requests); the row here is what was sent' : '',
+                'Status New until it is carried out; then Success, Pending (waiting for the LMS) or Failed',
+            )))),
+        );
+        if ($isSg) {
+            $nodes[] = array('kind' => 'decision', 'who' => 'This system', 'title' => 'WSQ class (TGS- code)?', 'next' => 'No', 'side' => array(
+                'label' => 'Yes',
+                'title' => 'The LMS (ai-lms-tms) takes the learner off the class',
+                'lines' => array(
+                    'Sent to the LMS at once: the learner leaves the class (so its Admin Calendar) and its Google Calendar events',
+                    'Class with no learner left: the LMS cancels it and removes its events from the LMS Admin Calendar and Google Calendar; Google emails nobody',
+                    'The TPGateway enrolment is not cancelled by the form: staff cancel it in the LMS once the withdrawal is agreed',
+                    'A learner marked present, or a class that has started, is not changed: the request is Failed and staff decide',
+                    'The LMS does not answer: the request is Pending and sent again every hour (24 times at most)',
+                    'Then the same alert, confirmation email and status Success as below',
+                ),
+            ));
+        }
+        $nodes[] = array('kind' => 'process', 'who' => 'This system', 'title' => 'Take the learner off the class', 'lines' => array(
+            'Non-WSQ (C code) class: the learner is removed from the class list, so from the Admin Calendar',
+            'Within a minute the learner is off the class\'s Google Calendar events; Google emails nobody',
+            'The order itself is not changed: Finance cancels or refunds it',
+        ));
+        $nodes[] = array('kind' => 'decision', 'who' => 'This system', 'title' => 'Class still has learners?', 'next' => 'Yes', 'side' => array(
+            'label' => 'No',
+            'title' => 'Cancel the class',
+            'lines' => array(
+                'The class is removed: it leaves the Admin Calendar and All Classes, and its open trainer invitation ends',
+                'Within a minute the Google Calendar event of every class day is deleted; Google emails nobody',
+                'The course\'s date stays on the website: a new order for it forms a new class',
+                'A class that had a trainer: the trainer is named in What Happened, for staff to tell them',
+            ),
+        ));
+        $nodes[] = array('kind' => 'process', 'who' => 'Staff', 'title' => '✉ Withdrawal alert to Finance and Operations', 'lines' => array(
+            'Sent for every withdrawal: refund needed or not, the amount to refund, the amount paid, the order and its payment option',
+            'The class details (course, code, class, dates), the status and what was done',
+            'To the Finance team: ' . $list($fin),
+            'Cc the Operations team: ' . $list($ops),
+            'Finance checks the payment and makes the refund; nothing is refunded by the system',
+        ));
+        $nodes[] = array('kind' => 'decision', 'who' => 'This system', 'title' => 'Learner off the class?', 'escalate' => $this->_emailEsc(
+            'The withdrawal was not completed',
+            'The alert says Received or Failed. Open Class Management → Withdrawal & Refund Requests and read What Happened. Fix the cause and click Withdraw Now, or remove the learner from the class page and Close the request.',
+            $fin, $ops
+        ));
+        $nodes[] = array('kind' => 'process', 'who' => 'Learner', 'title' => '✉ Withdrawal confirmation to the learner', 'lines' => array(
+            'Course title, course code, class date and the refund requested',
+            'Finance replies about any refund within 7 working days',
+        ));
+        $nodes[] = array('kind' => 'end', 'who' => 'This system', 'title' => 'Status: Success', 'lines' => array(
+            'The request shows Success in Withdrawal & Refund Requests, with what was done',
+        ));
+
+        $guide = $this->_guide('class-withdrawal', 'Withdrawal',
+            'A learner withdraws from a class: the learner is taken off the class, an emptied class is cancelled, and Finance and Operations are told the refund amount and the class details.',
+            'Automatic flow',
+            'Learner asks on the website → request recorded → '
+            . ($isSg ? 'WSQ (TGS-) class? Yes: the LMS takes the learner off the class and keeps the record. No: ' : '')
+            . 'taken off the class here → class has no learner left: cancelled, removed from the Admin Calendar and Google Calendar (no Google email) → alert To Finance, Cc Operations, with the refund amount and class details → confirmation to the learner → status Success.',
+            'Every withdrawal emails the Finance team, Cc the Operations team. The escalation is that same email when the withdrawal was not completed. The teams are set in Company Setting → Teams.',
+            $nodes,
+            'Class Withdrawal Agentic Flow'
+        );
+        $guide['flow']['updated'] = '21 Dec 2026';
+        return $guide;
     }
 
     /**

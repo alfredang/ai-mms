@@ -4,7 +4,7 @@
         <MMD_Refund>
             <active>true</active>
             <codePool>local</codePool>
-            <depends><Mage_Adminhtml/><MMD_MagentoCaptcha/></depends>
+            <depends><Mage_Adminhtml/><MMD_MagentoCaptcha/><MMD_Reschedule/></depends>
         </MMD_Refund>
     </modules>
 </config>

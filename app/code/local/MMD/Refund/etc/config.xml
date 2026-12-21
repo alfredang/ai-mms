@@ -1,10 +1,13 @@
 <?xml version="1.0"?>
 <!--
-  MMD_Refund — Corporate Application lead magnet. The corporate-application.html
-  landing page posts to refund/index/post; the controller enforces the same
-  invisible spam shield as Contact Us (honeypot + Cloudflare Turnstile), stores
-  the application in mmd_refund_lead, and emails the corporate mailbox. Admin grid:
-  Marketing -> Corporate Application Leads (adminhtml/corporatelead).
+  MMD_Refund: the Class Withdrawal workflow (user request 2026-12-21; Agentic Workflows → Training →
+  Withdrawal). The Withdrawal Form on /class-withdrawal.html (email code, class picker, refund details)
+  posts to refund/ajax/*; the Refund Request form on /refund-request.html (a refund while the learner
+  stays in the class, no class change) posts to refund/index/post; each request is recorded in mmd_refund_lead and carried out by
+  MMD_Refund_Model_Service: a non-WSQ class here, a WSQ class by the LMS (ai-lms-tms POST
+  /api/external/withdrawal-request, which also keeps the record of WSQ withdrawals). Every request
+  alerts the Finance team, Cc the Operations team, with the refund amount and the class details.
+  Admin grid: Class Management → Withdrawal Requests (adminhtml/refundlead).
 -->
 <config>
     <modules><MMD_Refund><version>1.0.0</version></MMD_Refund></modules>
@@ -39,6 +42,20 @@
             <mmd_refund before="Mage_Adminhtml">MMD_Refund_Adminhtml</mmd_refund>
         </modules></args></adminhtml></routers>
     </admin>
+    <crontab>
+        <jobs>
+            <!-- Google Calendar work of the withdrawals just done (never done in the learner's request). -->
+            <mmd_refund_calendar>
+                <schedule><cron_expr>* * * * *</cron_expr></schedule>
+                <run><model>mmd_refund/service::cleanupCalendar</model></run>
+            </mmd_refund_calendar>
+            <!-- WSQ requests the LMS has not answered yet: sent again every hour, at most 24 times. -->
+            <mmd_refund_lms_retry>
+                <schedule><cron_expr>37 * * * *</cron_expr></schedule>
+                <run><model>mmd_refund/service::retryLms</model></run>
+            </mmd_refund_lms_retry>
+        </jobs>
+    </crontab>
     <default>
         <mmd_refund><lead><recipient_email>sales@tertiarycourses.com.sg</recipient_email></lead></mmd_refund>
     </default>

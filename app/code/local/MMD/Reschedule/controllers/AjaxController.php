@@ -23,11 +23,15 @@ class MMD_Reschedule_AjaxController extends Mage_Core_Controller_Front_Action
     const OTP_RATE_LIMIT   = 3;    // max sends per email per rate window
     const OTP_RATE_WINDOW  = 600;  // 10 min
 
+    /** What the Withdrawal Form's controller (MMD_Refund_AjaxController) changes: the code email and the session key. */
+    protected $_otpTemplate = 'Class Reschedule Verification Code (OTP)';
+    protected $_sessionKey  = 'reschedule_verified_email';
+
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
 
-    private function _json($code, array $data)
+    protected function _json($code, array $data)
     {
         $this->getResponse()
             ->setHttpResponseCode($code)
@@ -35,32 +39,32 @@ class MMD_Reschedule_AjaxController extends Mage_Core_Controller_Front_Action
             ->setBody(json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
     }
 
-    private function _post($key, $default = '')
+    protected function _post($key, $default = '')
     {
         return trim((string) $this->getRequest()->getPost($key, $default));
     }
 
-    private function _session()
+    protected function _session()
     {
         return Mage::getSingleton('core/session');
     }
 
-    private function _verifiedEmail()
+    protected function _verifiedEmail()
     {
-        return (string) $this->_session()->getData('reschedule_verified_email');
+        return (string) $this->_session()->getData($this->_sessionKey);
     }
 
-    private function _resource()
+    protected function _resource()
     {
         return Mage::getSingleton('core/resource');
     }
 
-    private function _write()
+    protected function _write()
     {
         return $this->_resource()->getConnection('core_write');
     }
 
-    private function _read()
+    protected function _read()
     {
         return $this->_resource()->getConnection('core_read');
     }
@@ -98,7 +102,7 @@ class MMD_Reschedule_AjaxController extends Mage_Core_Controller_Front_Action
         ));
 
         try {
-            $tplId = Mage::getModel('core/email_template')->loadByCode('Class Reschedule Verification Code (OTP)')->getId()
+            $tplId = Mage::getModel('core/email_template')->loadByCode($this->_otpTemplate)->getId()
                 ?: Mage::getModel('core/email_template')->loadByCode('MMD Reschedule OTP')->getId();   // name before migration 1998
             if (!$tplId) {
                 Mage::throwException('OTP email template not found.');
@@ -152,7 +156,7 @@ class MMD_Reschedule_AjaxController extends Mage_Core_Controller_Front_Action
         Mage::app()->getCache()->remove($failId);
 
         $this->_write()->update($tbl, array('used' => 1), array('otp_id = ?' => (int) $row['otp_id']));
-        $this->_session()->setData('reschedule_verified_email', $email);
+        $this->_session()->setData($this->_sessionKey, $email);
 
         return $this->_json(200, array('ok' => true));
     }
@@ -279,7 +283,7 @@ class MMD_Reschedule_AjaxController extends Mage_Core_Controller_Front_Action
         }
 
         // Clear verified session so the same OTP can't be reused for another submission
-        $this->_session()->unsetData('reschedule_verified_email');
+        $this->_session()->unsetData($this->_sessionKey);
 
         return $this->_json(200, array(
             'ok'      => true,

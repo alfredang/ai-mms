@@ -1,10 +1,11 @@
 <?php
-/* How to Reschedule Your Class / How to Withdraw from the Course, for the Course Info
-   accordion of every course on every site (user requests 2026-12-20). Rendered by
+/* How to Reschedule Your Class / How to Withdraw from the Course / How to Request a Refund, for the
+   Course Info accordion of every course on every site (user requests 2026-12-20, refund item 2026-12-21). Rendered by
    course_info_funding.phtml (SG funded courses, with has_sfc from the course's badge)
    and by prerequisite.phtml (non-WSQ courses on SG, every course on MY / GH).
-   The steps follow each site's own class-reschedule.html, refund-request.html and
-   cancellation-policy.html pages; keep them in step when those pages change.
+   The steps follow each site's own class-reschedule.html, class-withdrawal.html (SG Withdrawal Form),
+   refund-request.html (SG: Refund Request form, refund without withdrawing; MY / GH: their one
+   Refund Request form) and cancellation-policy.html pages; keep them in step when those pages change.
    No penalty for withdrawing on any site (user decision 2026-12-20: MY / GH match SG; their
    cancellation-policy.html pages were changed with it). MY / GH differ only in their form.
    No funding wording unless has_sfc is set (non-WSQ courses carry none). */
@@ -32,7 +33,7 @@ $_page = function ($path) { return $this->escapeHtml(Mage::getUrl('', array('_di
 <p>There is no penalty for withdrawing. Please read our <a href="<?php echo $_page('cancellation-policy.html'); ?>">Cancellation, Rescheduling &amp; Refund Policy</a> first.</p>
 <ol>
 <?php if ($_isSg): ?>
-<li>Fill up the <a href="<?php echo $_page('refund-request.html'); ?>">Withdrawal Form</a> with the course, your order or invoice number, the nett amount you paid and the amount to refund.</li>
+<li>Fill up the <a href="<?php echo $_page('class-withdrawal.html'); ?>">Withdrawal Form</a> with the course, your order or invoice number, the nett amount you paid and the amount to refund.</li>
 <?php else: ?>
 <li>Fill up the <a href="<?php echo $_page('refund-request.html'); ?>">Refund Request</a> form with your name, email, phone number, the course code, title and date, and your reason.</li>
 <?php endif; ?>
@@ -46,3 +47,14 @@ $_page = function ($path) { return $this->escapeHtml(Mage::getUrl('', array('_di
 <?php endif; ?>
 </ol>
 <p><strong>Replacing a trainee:</strong> a company can replace a registered trainee with at least 3 days' notice before the course starts. Group training booked with an external venue or catering cannot be cancelled or withdrawn; the full course fee is payable.</p>
+
+<h2>How to Request a Refund</h2>
+<?php if ($_isSg): ?>
+<p>Staying in the class but need money back, for example after paying twice? Request a refund without withdrawing. To withdraw from the class, use the Withdrawal Form above instead.</p>
+<ol>
+<li>Fill up the <a href="<?php echo $_page('refund-request.html'); ?>">Refund Request</a> form with the course, your order or invoice number, the nett amount you paid, the amount to refund and the reason.</li>
+<li>Our Finance and Operations teams reply within <strong>7 working days</strong>. If you do not hear from us, call <a href="tel:+6561000613">+65 6100 0613</a>.</li>
+</ol>
+<?php else: ?>
+<p>Need money back for this course? Fill up the <a href="<?php echo $_page('refund-request.html'); ?>">Refund Request</a> form with your name, email, phone number, the course code, title and date, and your reason. We reply within <strong>7 working days</strong>.</p>
+<?php endif; ?>

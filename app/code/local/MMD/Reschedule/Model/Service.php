@@ -27,6 +27,9 @@ class MMD_Reschedule_Model_Service
     const EXTRA_TO         = 'angss@tertiaryinfotech.com';
     const LOG_FILE         = 'reschedule.log';
 
+    /** The request rows this service works on (MMD_Refund_Model_Service, the Withdrawal workflow, has its own). */
+    protected $_leadModel = 'mmd_reschedule/lead';
+
     /* ------------------------------------------------------------------ what the form offers */
 
     /** The learner's non-WSQ classes that have not started, each with the dates they can move to. */
@@ -154,7 +157,7 @@ class MMD_Reschedule_Model_Service
      * @return string the row's status: success, pending (the LMS did not answer: sent again every hour),
      *                failed (staff are emailed) or new (left for staff)
      */
-    public function process(MMD_Reschedule_Model_Lead $lead)
+    public function process(Mage_Core_Model_Abstract $lead)
     {
         if ($lead->getStatus() === 'success') {
             return 'success';
@@ -313,8 +316,8 @@ class MMD_Reschedule_Model_Service
             'The LMS did not answer (' . ($answer['error'] ?: 'HTTP ' . $answer['status']) . ')' . ($gaveUp ? '' : ': sent again every hour'));
     }
 
-    /** One call to the LMS's reschedule endpoint. */
-    protected function _lms($method, array $data, $timeout)
+    /** One call to the LMS: the reschedule endpoint, or the one given. */
+    protected function _lms($method, array $data, $timeout, $endpoint = self::LMS_ENDPOINT)
     {
         $out  = array('off' => false, 'status' => 0, 'json' => null, 'raw' => '', 'error' => '');
         $conn = Mage::getSingleton('courses/lmsOrderPush')->lmsConnection();
@@ -322,7 +325,7 @@ class MMD_Reschedule_Model_Service
             $out['off'] = true;
             return $out;
         }
-        $url = $conn['url'] . self::LMS_ENDPOINT . ($method === 'GET' ? '?' . http_build_query($data) : '');
+        $url = $conn['url'] . $endpoint . ($method === 'GET' ? '?' . http_build_query($data) : '');
         $ch  = curl_init($url);
         $opt = array(
             CURLOPT_HTTPHEADER     => array('x-api-key: ' . $conn['key'], 'Content-Type: application/json', 'Accept: application/json'),
@@ -348,7 +351,7 @@ class MMD_Reschedule_Model_Service
         return $out;
     }
 
-    protected function _record(MMD_Reschedule_Model_Lead $lead, $status, $note)
+    protected function _record(Mage_Core_Model_Abstract $lead, $status, $note)
     {
         $lead->setStatus($status)->setResultNote(mb_substr((string) $note, 0, 500));
         if ($status === 'success') {
@@ -361,7 +364,7 @@ class MMD_Reschedule_Model_Service
     /* ------------------------------------------------------------------ emails */
 
     /** The learner's confirmation, Cc the Finance and Operations teams. */
-    public function sendConfirmation(MMD_Reschedule_Model_Lead $lead)
+    public function sendConfirmation(Mage_Core_Model_Abstract $lead)
     {
         try {
             $id = Mage::getModel('core/email_template')->loadByCode(self::CONFIRM_TEMPLATE)->getId();
@@ -399,7 +402,7 @@ class MMD_Reschedule_Model_Service
     }
 
     /** Tell staff about a request the system did not complete: To the Finance team, Cc the Operations team. */
-    public function notifyStaff(MMD_Reschedule_Model_Lead $lead)
+    public function notifyStaff(Mage_Core_Model_Abstract $lead)
     {
         $teams  = Mage::helper('mmd_email/teams');
         $labels = array('new' => 'Received: to be rescheduled by staff', 'pending' => 'Waiting for the LMS', 'failed' => 'Failed');
@@ -419,10 +422,10 @@ class MMD_Reschedule_Model_Service
 
     /* ------------------------------------------------------------------ jobs */
 
-    /** Every minute: the Google Calendar work of the reschedules just done. One try per request. */
+    /** Every minute: the Google Calendar work of the requests just done. One try per request. */
     public function cleanupCalendar()
     {
-        $leads = Mage::getModel('mmd_reschedule/lead')->getCollection()
+        $leads = Mage::getModel($this->_leadModel)->getCollection()
             ->addFieldToFilter('gcal_cleanup', array('notnull' => true))
             ->setPageSize(20);
         $gcal = Mage::getSingleton('mmd_rolemanager/cron_googleCalendarSync');
@@ -437,13 +440,13 @@ class MMD_Reschedule_Model_Service
             }
             $done++;
         }
-        return $done ? $done . ' reschedule(s): Google Calendar updated' : 'nothing to do';
+        return $done ? $done . ' request(s): Google Calendar updated' : 'nothing to do';
     }
 
     /** Every hour: WSQ requests the LMS has not answered yet (status pending), the last 7 days. */
     public function retryLms()
     {
-        $leads = Mage::getModel('mmd_reschedule/lead')->getCollection()
+        $leads = Mage::getModel($this->_leadModel)->getCollection()
             ->addFieldToFilter('status', 'pending')
             ->addFieldToFilter('is_wsq', 1)
             ->addFieldToFilter('created_at', array('gt' => gmdate('Y-m-d H:i:s', time() - 7 * 86400)))
