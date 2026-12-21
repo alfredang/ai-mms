@@ -15,7 +15,7 @@ class MMD_WorkflowGuides_Adminhtml_WorkflowguidesController extends Mage_Adminht
 
     /**
      * Agentic Workflows → <workflow> → Execution: the runs of one workflow, newest first, each with its
-     * steps (JSON). ?status=success|waiting|error, ?before=<id> for older ones, ?sync=1 to bring the
+     * steps (JSON). ?status=success|waiting|error, ?q=<text>, ?before=<id> for older ones, ?sync=1 to bring the
      * waiting runs up to date first. Admin and Training Provider only: the runs name learners.
      */
     public function executionsAction()
@@ -29,7 +29,8 @@ class MMD_WorkflowGuides_Adminhtml_WorkflowguidesController extends Mage_Adminht
                 $model->refresh($guide);
             }
             $out = array('ok' => true, 'unit' => $plans[$guide]['unit'], 'keep_days' => MMD_WorkflowGuides_Model_Execution::KEEP_DAYS)
-                + $model->page($guide, (string) $this->getRequest()->getParam('status'), (int) $this->getRequest()->getParam('before'));
+                + $model->page($guide, (string) $this->getRequest()->getParam('status'), (int) $this->getRequest()->getParam('before'), 50,
+                    trim(mb_substr((string) $this->getRequest()->getParam('q'), 0, 100)));
         }
         $this->getResponse()->setHeader('Content-Type', 'application/json', true)->setBody(json_encode($out));
     }

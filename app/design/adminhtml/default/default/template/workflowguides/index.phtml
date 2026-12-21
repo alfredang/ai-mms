@@ -9,7 +9,7 @@
  *                   Application chart (one column of steps, decision diamonds, and on the right
  *                   the numbered escalation points E1..En), with its email alerts (escalation
  *                   points, recipients) in a closed section below the chart. Two tabs only (user
- *                   request 2026-12-22): Workflow and Execution, the log of its runs (n8n style;
+ *                   request 2026-12-22): Workflow and Execution, the log of its runs (laid out like the LMS;
  *                   MMD_WorkflowGuides_Model_Execution). No API or database wording on this page.
  */
 $roleCode = Mage::helper('mmd_rolemanager')->getActiveRoleCode();
@@ -161,17 +161,17 @@ $_wfgCategoryIcon = function ($emoji) {
                 <button type="button" role="tab" class="wfg-tab<?php echo $_wfgTab === 'executions' ? ' is-on' : '' ?>" data-tab="executions" aria-selected="<?php echo $_wfgTab === 'executions' ? 'true' : 'false' ?>"><?php echo $this->__('Execution') ?></button>
                 <?php endif; ?>
             </div>
-            <span class="wfg-flow-ctrls"<?php echo $_wfgTab === 'flow' ? '' : ' hidden' ?>>
-                <button type="button" class="mm-btn mm-btn-primary mm-btn-sm" id="wfg-flow-play"><?php echo $this->__('Pause') ?></button>
-                <button type="button" class="mm-btn mm-btn-ghost mm-btn-sm" id="wfg-flow-restart"><?php echo $this->__('Restart') ?></button>
-            </span>
             <span class="wfg-toolbar-right">
+                <span class="wfg-flow-ctrls"<?php echo $_wfgTab === 'flow' ? '' : ' hidden' ?>>
+                    <button type="button" class="mm-btn mm-btn-primary" id="wfg-flow-play"><?php echo $this->__('Pause') ?></button>
+                    <button type="button" class="mm-btn mm-btn-ghost" id="wfg-flow-restart"><?php echo $this->__('Restart') ?></button>
+                </span>
                 <span class="wfg-status wfg-status-<?php echo $_wfgStatus['state'] ?>" role="status" title="<?php echo $this->escapeHtml($_wfgStatus['detail']) ?>">
                     <span class="wfg-status-label"><?php echo $this->__('Status') ?></span>
                     <span class="wfg-status-chip"><span class="wfg-status-dot" aria-hidden="true"></span><?php echo $this->escapeHtml($_wfgStatus['label']) ?></span>
                 </span>
                 <span class="wfg-share">
-                    <button type="button" class="mm-btn mm-btn-ghost mm-btn-sm" id="wfg-share-toggle" aria-haspopup="true" aria-expanded="false"><?php echo $this->__('Share') ?></button>
+                    <button type="button" class="mm-btn mm-btn-ghost" id="wfg-share-toggle" aria-haspopup="true" aria-expanded="false">&#128279;&nbsp; <?php echo $this->__('Share') ?></button>
                     <span class="wfg-share-menu" id="wfg-share-menu" hidden>
                         <button type="button" class="wfg-share-item" id="wfg-share-copy" data-link="<?php echo $this->escapeHtml($_wfgShare) ?>" data-done="<?php echo $this->escapeHtml($this->__('Link copied')) ?>"><?php echo $this->__('Copy link') ?></button>
                         <a class="wfg-share-item" href="mailto:?subject=<?php echo rawurlencode($_wfgShareTx) ?>&amp;body=<?php echo rawurlencode($_wfgShareTx . "\n" . $_wfgShare) ?>"><?php echo $this->__('Email') ?></a>
@@ -380,20 +380,26 @@ $_wfgCategoryIcon = function ($emoji) {
         <link rel="stylesheet" href="<?php echo $this->getSkinUrl('workflow-executions.css') ?>?v=<?php echo (int) @filemtime($_wfgSkin . 'workflow-executions.css') ?>" />
         <div class="wfg-pane" data-pane="executions"<?php echo $_wfgTab === 'executions' ? '' : ' hidden' ?>>
             <div class="wfx" id="wfx" data-url="<?php echo $this->escapeHtml(Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/executions', array('guide' => $activeGuide['id']))) ?>">
-                <div class="wfx-list-col">
-                    <div class="wfx-bar">
-                        <select class="mm-select-sm" id="wfx-filter" aria-label="<?php echo $this->__('Status') ?>">
-                            <option value=""><?php echo $this->__('All') ?></option>
-                            <option value="success"><?php echo $this->__('Completed') ?></option>
-                            <option value="waiting"><?php echo $this->__('Processing') ?></option>
-                            <option value="error"><?php echo $this->__('Failed') ?></option>
-                        </select>
-                        <button type="button" class="mm-btn mm-btn-ghost mm-btn-sm" id="wfx-refresh"><?php echo $this->__('Refresh') ?></button>
-                    </div>
-                    <div class="wfx-list" id="wfx-list" aria-live="polite"></div>
-                    <button type="button" class="mm-btn mm-btn-ghost mm-btn-sm" id="wfx-more" hidden><?php echo $this->__('Show older') ?></button>
+                <div class="wfx-bar">
+                    <?php foreach (array('' => $this->__('All'), 'success' => $this->__('Completed'), 'waiting' => $this->__('Processing'), 'error' => $this->__('Failed')) as $_s => $_l): ?>
+                    <button type="button" class="wfx-filter<?php echo $_s === '' ? ' is-on' : '' ?>" data-status="<?php echo $_s ?>" aria-pressed="<?php echo $_s === '' ? 'true' : 'false' ?>"><?php echo $_l ?> (<i>0</i>)</button>
+                    <?php endforeach; ?>
+                    <input type="search" class="input-text" id="wfx-search" placeholder="<?php echo $this->__('Search name or class') ?>" aria-label="<?php echo $this->__('Search the executions') ?>" />
+                    <button type="button" class="mm-btn mm-btn-ghost" id="wfx-refresh"><?php echo $this->__('Refresh') ?></button>
                 </div>
-                <div class="wfx-run" id="wfx-run"></div>
+                <div class="wfx-card">
+                    <table class="wfx-table">
+                        <thead><tr>
+                            <th><?php echo $this->__('Status') ?></th><th><?php echo $this->__('Execution') ?></th><th><?php echo $this->__('Start Time') ?></th><th><?php echo $this->__('End Time') ?></th><th><?php echo $this->__('Duration') ?></th><th><?php echo $this->__('Steps') ?></th>
+                        </tr></thead>
+                        <tbody id="wfx-rows"></tbody>
+                    </table>
+                    <p class="wfx-empty" id="wfx-empty" role="status"><?php echo $this->__('Loading the executions…') ?></p>
+                </div>
+                <div class="wfx-foot">
+                    <span id="wfx-count"></span>
+                    <button type="button" class="mm-btn mm-btn-ghost mm-btn-sm" id="wfx-more" hidden><?php echo $this->__('Show more') ?></button>
+                </div>
             </div>
         </div>
         <script src="<?php echo $this->getSkinUrl('js/workflow-executions.js') ?>?v=<?php echo (int) @filemtime($_wfgSkin . 'js/workflow-executions.js') ?>"></script>

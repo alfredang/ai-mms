@@ -5591,28 +5591,33 @@ body.adminhtml-workflowguides-index .wfg-share-note {
     font-size: 11px;
     color: var(--t4, #94a3b8);
 }
+/* Boxed pills like the LMS .tabs (user request 2026-12-22). */
 body.adminhtml-workflowguides-index .wfg-tabs {
-    display: flex;
+    display: inline-flex;
     gap: 4px;
-    margin: 0 0 14px;
-    border-bottom: 1px solid var(--b1, #1f2937);
+    padding: 4px;
+    border: 1px solid var(--b1, #1f2937);
+    border-radius: 9px;
+    background: var(--d3, #161e2c);
 }
 body.adminhtml-workflowguides-index .wfg-tabs .wfg-tab {
     min-height: 0 !important;
-    padding: 8px 12px !important;
+    padding: 7px 13px !important;
     border: 0 !important;
-    border-bottom: 2px solid transparent !important;
-    border-radius: 0 !important;
+    border-radius: 6px !important;
     background: transparent !important;
     background-image: none !important;
     box-shadow: none !important;
-    font: 600 13px/1.3 'Inter', sans-serif !important;
-    color: var(--t4, #94a3b8) !important;
+    font: 500 13px/1.3 'Inter', sans-serif !important;
+    color: var(--t2, #e2e8f0) !important;
     cursor: pointer;
 }
+body.adminhtml-workflowguides-index .wfg-tabs .wfg-tab:hover {
+    background: var(--d5, #243044) !important;
+}
 body.adminhtml-workflowguides-index .wfg-tabs .wfg-tab.is-on {
-    color: var(--blue, #60a5fa) !important;
-    border-bottom-color: var(--blue, #60a5fa) !important;
+    background: var(--brand, #2563eb) !important;
+    color: #fff !important;
 }
 body.adminhtml-workflowguides-index .wfg-mail-table {
     width: 100%;
@@ -5710,12 +5715,14 @@ body.adminhtml-workflowguides-index .wfg-updated {
     color: var(--blue, #60a5fa);
     background: color-mix(in srgb, var(--blue, #60a5fa) 14%, transparent);
 }
-body.adminhtml-workflowguides-index .wfg-toolbar .wfg-tabs {
-    margin: 0;
-}
 body.adminhtml-workflowguides-index .wfg-flow-ctrls {
     display: inline-flex;
     gap: 8px;
+}
+body.adminhtml-workflowguides-index #wfg-flow-play {
+    border-color: var(--brand, #2563eb) !important;
+    background: var(--brand, #2563eb) !important;
+    color: #fff !important;
 }
 body.adminhtml-workflowguides-index .wfg-flow-ctrls[hidden] {
     display: none;

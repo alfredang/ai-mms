@@ -218,19 +218,31 @@ class MMD_WorkflowGuides_Model_Execution
     }
 
     /** One page of a workflow's runs for the Execution tab, newest first. */
-    public function page($workflow, $status = '', $before = 0, $size = 30)
+    public function page($workflow, $status = '', $before = 0, $size = 50, $search = '')
     {
+        $table  = $this->_t(self::TABLE);
+        $counts = array('' => 0, 'success' => 0, 'waiting' => 0, 'error' => 0);
+        foreach ($this->_db()->fetchPairs("SELECT status, COUNT(*) FROM `$table` WHERE workflow = ? GROUP BY status", array($workflow)) as $state => $n) {
+            $counts[$state] = (int) $n;
+            $counts['']    += (int) $n;
+        }
         $where = 'workflow = ?';
         $bind  = array($workflow);
+        if ($search !== '') {
+            $like   = '%' . addcslashes($search, '%_\\') . '%';
+            $where .= ' AND (subject LIKE ? OR trigger_label LIKE ?)';
+            array_push($bind, $like, $like);
+        }
         if (in_array($status, array('success', 'waiting', 'error'), true)) {
             $where .= ' AND status = ?';
             $bind[] = $status;
         }
+        $total = (int) $this->_db()->fetchOne("SELECT COUNT(*) FROM `$table` WHERE $where", $bind);
         if ($before > 0) {
             $where .= ' AND execution_id < ?';
             $bind[] = (int) $before;
         }
-        $rows = $this->_db()->fetchAll('SELECT * FROM `' . $this->_t(self::TABLE) . "` WHERE $where ORDER BY execution_id DESC LIMIT " . ((int) $size + 1), $bind);
+        $rows = $this->_db()->fetchAll("SELECT * FROM `$table` WHERE $where ORDER BY execution_id DESC LIMIT " . ((int) $size + 1), $bind);
         $more = count($rows) > $size;
         $date = Mage::getModel('core/date');
         $when = function ($utc, $format = 'j M Y, H:i:s') use ($date) { return $utc ? $date->date($format, substr($utc, 0, 19)) : ''; };
@@ -246,7 +258,7 @@ class MMD_WorkflowGuides_Model_Execution
                 'start' => $when($x['started_at']), 'end' => $when($x['finished_at']),
                 'duration' => self::_duration($end - self::_seconds($x['started_at'])), 'steps' => $steps);
         }
-        return array('runs' => $runs, 'more' => $more);
+        return array('runs' => $runs, 'more' => $more, 'counts' => $counts, 'total' => $total);
     }
 
     /* ------------------------------------------------------------------ the job */
