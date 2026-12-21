@@ -112,6 +112,9 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                         'mmd_rolemanager_class_learner_mail_sweep' => $this->__('Class learner emails check (hourly 07:30 to 21:30)'),
                     ),
                     Mage::getModel('mmd_rolemanager/classLearnerMail')->isEnabled() ? '' : $this->__('Class learner emails are switched off on this site (mmd/class_learner_mail/enabled).'));
+            case 'reach-subscriber':
+                return $this->_scheduled(array('mmd_marketing_reach_syncorders' => $this->__('New registrations to Hostinger Reach (hourly)')),
+                    Mage::helper('mmd_marketing/reach')->isEnabled() ? '' : $this->__('Hostinger Reach is off on this site (mmd_marketing/reach/mode, or its key and profile are not set): no email is added to the list.'));
             case 'class-evaluation-subflow':
                 return $this->_scheduled(array('mmd_feedbackform_digest' => $this->__('Class Evaluation email and reviews (daily 18:30 and 22:30)')), '');
             case 'swda-personal-form':

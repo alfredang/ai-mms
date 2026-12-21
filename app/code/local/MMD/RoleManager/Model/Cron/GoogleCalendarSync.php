@@ -80,7 +80,8 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
     const SCOPE    = 'https://www.googleapis.com/auth/calendar';
     const API      = 'https://www.googleapis.com/calendar/v3';
     const MEET_API   = 'https://meet.googleapis.com';
-    const MEET_SCOPE = 'https://www.googleapis.com/auth/meetings.space.settings';
+    /** Both must be delegated: settings = open the room, host management, recording; created = list and add co-hosts. */
+    const MEET_SCOPE = 'https://www.googleapis.com/auth/meetings.space.settings https://www.googleapis.com/auth/meetings.space.created';
     const OLD_LABEL  = 'Class ID (Course Run ID):'; // description written before 2026-12-21: rewritten in the LMS format
     const PENDING  = 'pending'; // course_runs.gcal_guests_hash: marked by a storefront request, see drain()
 

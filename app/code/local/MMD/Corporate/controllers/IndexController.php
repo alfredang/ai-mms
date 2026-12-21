@@ -49,7 +49,7 @@ class MMD_Corporate_IndexController extends Mage_Core_Controller_Front_Action
      * Classroom Rental enquiry — corporate/index/classroom (form mmd_corporate/classroom-form.phtml on
      * /classroom-rental.html; replaced a Google Form, user rule 2026-12-20). Same spam shield. Saved in
      * mmd_corporate_lead with source 'classroom-rental' and draft_status 'skipped' (the AI reply drafts are
-     * written for training enquiries, not room bookings); not sent to MailerLite.
+     * written for training enquiries, not room bookings). Added to the Reach list as src-classroom; not sent to MailerLite.
      */
     public function classroomAction()
     {
@@ -95,6 +95,7 @@ class MMD_Corporate_IndexController extends Mage_Core_Controller_Front_Action
                 array('Booking Date', $date),
                 array('Preferred Contact', $contact),
             ), $comment);
+            Mage::helper('mmd_marketing/reach')->mirrorLead($email, $name, 'classroom');
             $session->addSuccess($this->__('Thank you. We will check the classroom availability and contact you within 2 working days.'));
         } catch (Mage_Core_Exception $e) { $session->addError($e->getMessage()); }
         catch (Exception $e) { Mage::logException($e); $session->addError($this->__('Unable to submit your request. Please try again later.')); }

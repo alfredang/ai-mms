@@ -23,7 +23,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
      * Returns the workflow categories for a given role code, or an empty array if the role has none.
      *
      * Shape: array of
-     *   'id'    => category slug ('admin' | 'training' | 'wsq'), the ?category= value
+     *   'id'    => category slug ('admin' | 'training' | 'wsq' | 'marketing'), the ?category= value
      *   'label' => category label
      *   'description' => one line shown on the category card
      *   'icon'  => emoji, mapped to an SVG by the template
@@ -92,6 +92,11 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 'description' => 'The SWDA Personal Form and SWDA Company Form: sent to the LMS, which enrols the learners, assigns the trainer and sends the invoice for the net fee.',
                 'guides' => array($this->_swdaPersonalGuide(), $this->_swdaCompanyGuide()));
         }
+
+        // Marketing (user request 2026-12-21), every site: each site feeds its own Hostinger Reach list.
+        $staff[] = array('id' => 'marketing', 'label' => 'Marketing', 'icon' => '📣',
+            'description' => 'Every website registration and enquiry joins this site\'s newsletter list on Hostinger Reach.',
+            'guides' => array($this->_reachSubscriberGuide()));
 
         return array(
             'admin' => $staff,
@@ -563,6 +568,66 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
     }
 
     /**
+     * Marketing → Reach Subscriber (every site; user request 2026-12-21): the email of each website
+     * registration and enquiry goes to this site's list on Hostinger Reach. SG, MY and GH share one Reach
+     * profile; the site tag (mmd_marketing/reach/lead_tag_uuid) keeps their lists apart.
+     * Code: Marketing/Helper/Reach.php (mirrorLead, junkReason), Marketing/Model/Cron/Reach.php (syncOrders),
+     * Marketing/Helper/Mailerlite.php (subscribeLead), Courses/controllers/Api/SubscriberController.php; on the
+     * LMS side lib/marketing/reachLeadSync.ts.
+     */
+    protected function _reachSubscriberGuide()
+    {
+        $isSg  = Mage::helper('mmd_workflowguides/status')->isSg();
+        $names = array('SG' => 'Singapore', 'MY' => 'Malaysia', 'GH' => 'Ghana');
+        $cc    = Mage::helper('mmd_mobileapi')->countryCode();
+        $site  = isset($names[$cc]) ? $names[$cc] : $cc;
+        $start = array(
+            'Registration: any order on this website, WSQ or non-WSQ; the email of the person who registered',
+            'Enquiry form: Contact Us, Corporate Training, Customised Training, Franchise, Job Application, Classroom Rental, Course Development, Workplace Learning, SCTP',
+            'Enquiry email: read by n8n, which passes the sender on (POST /courses/api_subscriber)',
+        );
+        if ($isSg) {
+            $start[] = 'WSQ leads in the LMS: Direct Applications, SWDA forms and new learner accounts (same address)';
+        }
+        $guide = $this->_guide('reach-subscriber', 'Reach Subscriber',
+            'Every website registration and enquiry: the email joins the ' . $site . ' subscriber list on Hostinger Reach, which gets the newsletter.',
+            'Automatic flow',
+            'Registration or enquiry → allowed on the list? (government and role mailboxes are skipped) → sent to Hostinger Reach → unsubscribed before? Yes: stays unsubscribed; No: on the ' . $site . ' list.',
+            'This workflow sends no email. Each result is written to var/log/reach.log.',
+            array(
+                array('kind' => 'start', 'who' => 'Learner or visitor', 'title' => 'A registration or an enquiry arrives', 'lines' => $start),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'May the address join the list?', 'next' => 'Yes', 'side' => array(
+                    'label' => 'No',
+                    'title' => 'Skipped',
+                    'lines' => array(
+                        'Government addresses (gov.sg)',
+                        'Role and no-reply mailboxes: admin, info, enquiry, noreply and the like',
+                    ),
+                )),
+                array('kind' => 'process', 'who' => 'This system', 'title' => 'Send the email to Hostinger Reach', 'lines' => array(
+                    'An enquiry form: the moment it is submitted, with the name',
+                    'A registration: every hour at 40 minutes past, so checkout never waits for Reach; a failed run is sent again the next hour',
+                    'Tagged with the site (' . $site . ') and where it came from, such as src-order or src-lead',
+                    'A form Reach did not accept is logged and not sent again; the enquiry itself is still saved and emailed to staff',
+                )),
+                array('kind' => 'decision', 'who' => 'Hostinger Reach', 'title' => 'Unsubscribed before?', 'next' => 'No', 'side' => array(
+                    'label' => 'Yes',
+                    'title' => 'Stays unsubscribed',
+                    'lines' => array(
+                        'Reach never overwrites a contact it already has',
+                    ),
+                )),
+                array('kind' => 'end', 'who' => 'Hostinger Reach', 'title' => 'On the ' . $site . ' subscriber list', 'lines' => array(
+                    'Gets the ' . $site . ' newsletters only: the site tag keeps the Singapore, Malaysia and Ghana lists apart',
+                    'Every newsletter has an unsubscribe link',
+                )),
+            )
+        );
+        $guide['flow']['updated'] = '21 Dec 2026';
+        return $guide;
+    }
+
+    /**
      * Admin → Website Course Registration Agentic Flow (user request 2026-12-18): a short flow that
      * hands each order to its subflow. Singapore: WSQ (TGS-) course? Yes → WSQ Registration Subflow,
      * No → Non-WSQ Registration Subflow. Malaysia and Ghana sell non-WSQ courses only, so every
@@ -745,7 +810,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 )),
                 array('kind' => 'process', 'who' => 'Google', 'title' => 'Trainer added and made Meet co-host', 'lines' => array(
                     'The trainer is a guest on every day\'s event',
-                    'Meet co-host needs the Google Meet permission (meetings.space.settings) delegated to the service account; until then the log says "co-host not set" and the trainer is a guest only',
+                    'Meet co-host needs the Google Meet permission (meetings.space.settings and meetings.space.created) delegated to the service account; until then the log says "co-host not set" and the trainer is a guest only',
                     'A learner added or a trainer who accepts is added to the events within a minute; new dates are written when a trainer accepts, the Agent API edits the class, or staff click Sync to Google Calendar on the class page',
                     'A learner removed from the class and a trainer who is replaced are taken off the events; a guest staff added by hand stays',
                 )),

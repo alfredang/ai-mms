@@ -68,6 +68,8 @@ class MMD_Sctp_IndexController extends Mage_Core_Controller_Front_Action
             $lead->save();
 
             $this->_notify($lead);
+            // Every enquiry goes to this site's Hostinger Reach list (Agentic Workflows -> Reach Subscriber).
+            Mage::helper('mmd_marketing/reach')->mirrorLead($email, $name, 'sctp');
 
             $session->addSuccess($this->__('Thank you for your submission. We will respond in 7 working days. If you do not receive any response from us, please call our office hotline +65 6100 0613 for further assistance.'));
         } catch (Mage_Core_Exception $e) {

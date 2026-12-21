@@ -319,6 +319,25 @@ if [ -n "${MMS_EXTERNAL_API_KEY:-}" ]; then
         || echo "entrypoint: WARNING — MMS_EXTERNAL_API_KEY sync failed (non-fatal)"
 fi
 
+# Hostinger Reach (newsletter list) keys from env → core_config_data, read there by
+# MMD_Marketing_Helper_Reach and POST /courses/api_subscriber (the web server and cron both use
+# the DB value). REACH_SUBSCRIBER_API_KEY is the key ai-lms-tms and n8n send: never change it
+# here without changing it there. No-op when unset, so a site keeps the key it already has.
+for _pair in "HOSTINGER_API_TOKEN:api_token" "REACH_SUBSCRIBER_API_KEY:subscriber_api_key"; do
+    _var="${_pair%%:*}"
+    [ -n "$(printenv "$_var")" ] || continue
+    REACH_VAR="$_var" REACH_KEY="${_pair##*:}" php -r "
+        require '/var/www/html/app/Mage.php';
+        Mage::app('admin');
+        Mage::getModel('core/config')->saveConfig(
+            'mmd_marketing/reach/' . getenv('REACH_KEY'), trim(getenv(getenv('REACH_VAR'))), 'default', 0
+        );
+        echo 'ok';
+    " 2>/dev/null | grep -q ok \
+        && echo "entrypoint: $_var written to core_config_data" \
+        || echo "entrypoint: WARNING — $_var sync failed (non-fatal)"
+done
+
 # Country instances: write MMS_BASE_URL into core_config_data so Magento
 # generates correct links for the current URL (IP during setup, domain after
 # DNS). Runs every boot so changing MMS_BASE_URL in Coolify + redeploy is

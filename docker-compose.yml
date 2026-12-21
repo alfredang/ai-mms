@@ -65,6 +65,9 @@ services:
       # review forms. Production mirrors these in Coolify's env panel.
       - TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY}
       - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY}
+      # Hostinger Reach (newsletter list): the entrypoint writes these to core_config_data.
+      - HOSTINGER_API_TOKEN=${HOSTINGER_API_TOKEN:-}
+      - REACH_SUBSCRIBER_API_KEY=${REACH_SUBSCRIBER_API_KEY:-}
     depends_on:
       db_mysql:
         condition: service_healthy
