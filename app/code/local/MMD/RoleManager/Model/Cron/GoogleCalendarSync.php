@@ -321,7 +321,18 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
                     $details = true; // the link goes on every day's event
                     $fresh   = $write->fetchRow("SELECT * FROM `$runs` WHERE run_id = ?", array((int) $r['run_id']));
                 }
-                $line = $this->_syncGuests($fresh, $dryRun, $details);
+                for ($try = 0; ; $try++) {
+                    try {
+                        $line = $this->_syncGuests($fresh, $dryRun, $details);
+                        break;
+                    } catch (Exception $e) {
+                        // 412: the event changed after it was read, as when Google finishes a new Meet room. Read it again.
+                        if ($try >= 2 || strpos($e->getMessage(), ' HTTP 412:') === false) {
+                            throw $e;
+                        }
+                        sleep(1);
+                    }
+                }
                 if ($line === false) {
                     $out[] = $r['class_id'] . ': its event was deleted on Google Calendar, making it again';
                     if ($dryRun) {
