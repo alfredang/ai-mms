@@ -284,6 +284,23 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
         return $company ? self::MODE_FUNDED_COMPANY : self::MODE_FUNDED_SELF;
     }
 
+    /**
+     * The most SkillsFuture Credit the self-sponsored learner can claim on this cart, which is also
+     * what the amount box starts with: the nett fee with GST of the self-sponsored funded (TGS-)
+     * courses (fee after subsidy and discount, plus the GST Singapore charges on the full fee).
+     */
+    public function sfcClaimMax($quote)
+    {
+        $total = 0.0;
+        foreach ($quote->getAllVisibleItems() as $item) {
+            if (stripos((string) $item->getSku(), 'TGS-') !== 0 || $this->isCompanySponsored($item)) {
+                continue;
+            }
+            $total += (float) $item->getRowTotal() - (float) $item->getDiscountAmount() + (float) $item->getTaxAmount();
+        }
+        return round(max(0.0, $total), 2);
+    }
+
     public function needsLearner($mode)
     {
         return $mode === self::MODE_FUNDED_SELF || $mode === self::MODE_FUNDED_MIXED;
@@ -333,16 +350,19 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
      * an 8-digit Singapore mobile ($telephone, the billing Telephone) and says whether they will use
      * SkillsFuture Credit (user request 2026-12-20): with every detail valid the LMS enrols the
      * learner on TPGateway at once, without the SWDA Personal Form; Yes to SkillsFuture Credit still
-     * sends that form, whose claim step gives the proforma invoice for the claim.
+     * sends that form, whose claim step gives the proforma invoice for the claim. A Yes also gives
+     * the SkillsFuture Credit amount to claim (user request 2026-12-20): more than 0 and no more
+     * than $sfcMax, the nett fee with GST (sfcClaimMax()).
      *
      * @return array{data: array, errors: string[]}  data = quote column => value (null clears it)
      */
-    public function validate($mode, array $in, $telephone = null)
+    public function validate($mode, array $in, $telephone = null, $sfcMax = null)
     {
         $errors = [];
         $data = [
             'mmd_learner_nric' => null, 'mmd_learner_dob' => null, 'mmd_learner_nationality' => null,
-            'mmd_learner_education' => null, 'mmd_learner_uses_sfc' => null, 'mmd_company_uen' => null,
+            'mmd_learner_education' => null, 'mmd_learner_uses_sfc' => null, 'mmd_learner_sfc_amount' => null,
+            'mmd_company_uen' => null,
         ];
         $clean = function ($key) use ($in) {
             return isset($in[$key]) && is_scalar($in[$key]) ? trim((string) $in[$key]) : '';
@@ -383,6 +403,17 @@ class MMD_FundedPayment_Helper_Registration extends Mage_Core_Helper_Abstract
                 $errors[] = $this->__('Say whether you will use SkillsFuture Credit.');
             }
             $data['mmd_learner_uses_sfc'] = $usesSfc === '1' ? 1 : 0;
+            if ($usesSfc === '1') {
+                $amount = str_replace([',', '$', ' '], '', $clean('sfc_amount'));
+                $max = $sfcMax === null ? 0.0 : round((float) $sfcMax, 2);
+                if (!preg_match('/^\d{1,7}(\.\d{1,2})?$/', $amount) || (float) $amount <= 0) {
+                    $errors[] = $this->__('Enter the SkillsFuture Credit amount you will claim.');
+                } elseif ($max > 0 && round((float) $amount, 2) > $max) {
+                    $errors[] = $this->__('The SkillsFuture Credit amount cannot be more than the nett fee with GST, $%s.', number_format($max, 2));
+                } else {
+                    $data['mmd_learner_sfc_amount'] = round((float) $amount, 2);
+                }
+            }
             $data['mmd_learner_nric'] = $nric;
             $data['mmd_learner_dob'] = $dob;
             $data['mmd_learner_nationality'] = $nationality;

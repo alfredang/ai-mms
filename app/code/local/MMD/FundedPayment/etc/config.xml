@@ -70,6 +70,7 @@
                 <mmd_learner_nationality><to_order>*</to_order></mmd_learner_nationality>
                 <mmd_learner_education><to_order>*</to_order></mmd_learner_education>
                 <mmd_learner_uses_sfc><to_order>*</to_order></mmd_learner_uses_sfc>
+                <mmd_learner_sfc_amount><to_order>*</to_order></mmd_learner_sfc_amount>
                 <mmd_company_uen><to_order>*</to_order></mmd_company_uen>
             </sales_convert_quote>
         </fieldsets>

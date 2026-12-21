@@ -516,15 +516,15 @@ class MMD_Courses_Model_TmsRegistrationFeed
      * The order's sponsoring company and self-sponsored learner, as the LMS forms name them:
      * company {name, uen, contactName, contactEmail, contactPhone} from the registration-only
      * payment fields, else SG checkout step 2 (billing company, mmd_company_uen, the person who
-     * filled it in); learner {nric, dateOfBirth, nationality, educationLevel, usesSfc}. Null when absent.
+     * filled it in); learner {nric, dateOfBirth, nationality, educationLevel, usesSfc, sfcAmount}. Null when absent.
      */
     private function orderParties($read,$resource,array $row,array $billing)
     {
-        static $hasColumns=null,$hasSfc=null;
+        static $hasColumns=null,$hasSfc=null,$hasSfcAmount=null;
         $orders=$resource->getTableName('sales/order');
-        if ($hasColumns===null) {$cols=$read->describeTable($orders);$hasColumns=array_key_exists('mmd_learner_nric',$cols);$hasSfc=array_key_exists('mmd_learner_uses_sfc',$cols);}
+        if ($hasColumns===null) {$cols=$read->describeTable($orders);$hasColumns=array_key_exists('mmd_learner_nric',$cols);$hasSfc=array_key_exists('mmd_learner_uses_sfc',$cols);$hasSfcAmount=array_key_exists('mmd_learner_sfc_amount',$cols);}
         $tpg=$hasColumns?$read->fetchRow($read->select()->from($orders,array_merge(array('mmd_learner_nric','mmd_learner_dob',
-            'mmd_learner_nationality','mmd_learner_education','mmd_company_uen'),$hasSfc?array('mmd_learner_uses_sfc'):array()))->where('entity_id = ?',(int)$row['order_id'])):array();
+            'mmd_learner_nationality','mmd_learner_education','mmd_company_uen'),$hasSfc?array('mmd_learner_uses_sfc'):array(),$hasSfcAmount?array('mmd_learner_sfc_amount'):array()))->where('entity_id = ?',(int)$row['order_id'])):array();
         $tpg=$tpg?:array();
         $raw=(string)$read->fetchOne($read->select()->from($resource->getTableName('sales_flat_order_payment'),array('additional_information'))
             ->where('parent_id = ?',(int)$row['order_id'])->limit(1));
@@ -552,6 +552,8 @@ class MMD_Courses_Model_TmsRegistrationFeed
         // "Will you use SkillsFuture Credit?" at step 2 (2026-12-20): No lets the LMS enrol at once; Yes
         // sends the SWDA Personal Form for the claim step. Left out for orders placed before the question.
         if ($learner && isset($tpg['mmd_learner_uses_sfc']) && $tpg['mmd_learner_uses_sfc']!==null) $learner['usesSfc']=(bool)(int)$tpg['mmd_learner_uses_sfc'];
+        // Yes: the SkillsFuture Credit amount the learner said they will claim (2026-12-20), in SGD.
+        if ($learner && !empty($learner['usesSfc']) && (float)($tpg['mmd_learner_sfc_amount']??0)>0) $learner['sfcAmount']=round((float)$tpg['mmd_learner_sfc_amount'],2);
         return array($company?:null,$learner);
     }
 

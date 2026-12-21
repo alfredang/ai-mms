@@ -106,7 +106,8 @@ class MMD_FundedPayment_Model_Observer
         $data = [];
         if ($mode !== null) {
             $billing = $request->getPost('billing', []);
-            $result = $reg->validate($mode, $posted, is_array($billing) && isset($billing['telephone']) ? $billing['telephone'] : null);
+            $result = $reg->validate($mode, $posted, is_array($billing) && isset($billing['telephone']) ? $billing['telephone'] : null,
+                $reg->needsLearner($mode) ? $reg->sfcClaimMax($quote) : null);
             $errors = $result['errors'];
             $data = $result['data'];
         }

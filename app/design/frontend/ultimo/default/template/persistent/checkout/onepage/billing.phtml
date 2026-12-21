@@ -39,6 +39,11 @@ if ($_regFunded):
     $_edu = (string) $_quote->getMmdLearnerEducation();
     $_sfc = (string) $_quote->getMmdLearnerUsesSfc() === '1' ? '1' : '0';
     $_dobBounds = $_reg->dobBounds();
+    /* Yes to SkillsFuture Credit (user request 2026-12-20): the amount to claim, filled in with the
+       nett fee with GST of the self-sponsored course(s); the learner may lower it. */
+    $_sfcMax = $_regLearner ? $_reg->sfcClaimMax($_quote) : 0;
+    $_sfcAmount = (float) $_quote->getMmdLearnerSfcAmount();
+    if ($_sfcAmount <= 0 || ($_sfcMax > 0 && $_sfcAmount > $_sfcMax)) $_sfcAmount = $_sfcMax;
 ?>
                 <?php if ($_regCompany): ?>
                 <?php if ($_regLearner): ?><li class="wide"><h4 class="mmd-reg-heading"><?php echo $this->__('Sponsoring company') ?></h4></li><?php endif; ?>
@@ -103,6 +108,13 @@ if ($_regFunded):
                     <div class="input-box">
                         <label style="margin-right:18px;font-weight:normal;"><input type="radio" class="radio" name="mmd_reg[uses_sfc]" value="0"<?php if ($_sfc === '0'): ?> checked="checked"<?php endif; ?> /> <?php echo $this->__('No') ?></label>
                         <label style="font-weight:normal;"><input type="radio" class="radio" name="mmd_reg[uses_sfc]" value="1"<?php if ($_sfc === '1'): ?> checked="checked"<?php endif; ?> /> <?php echo $this->__('Yes') ?></label>
+                    </div>
+                    <div id="mmd-reg-sfc-amount-box" style="clear:both;margin:10px 0 0;<?php if ($_sfc !== '1'): ?>display:none;<?php endif; ?>">
+                        <label for="mmd_reg:sfc_amount" class="required"><em>*</em><?php echo $this->__('SkillsFuture Credit amount to claim (S$)') ?></label>
+                        <div class="input-box" style="max-width:320px;">
+                            <input type="text" inputmode="decimal" id="mmd_reg:sfc_amount" name="mmd_reg[sfc_amount]" value="<?php echo $_sfcAmount > 0 ? number_format($_sfcAmount, 2, '.', '') : '' ?>" maxlength="10" class="input-text required-entry validate-sfc-amount" autocomplete="off"<?php if ($_sfc !== '1'): ?> disabled="disabled"<?php endif; ?> />
+                        </div>
+                        <?php if ($_sfcMax > 0): ?><p style="margin:4px 0 0;font-size:13px;"><?php echo $this->__('Filled in with your nett fee with GST, $%s. Change it if you will claim less.', number_format($_sfcMax, 2)) ?></p><?php endif; ?>
                     </div>
                     <p class="mmd-reg-note" style="clear:both;display:block;margin:6px 0 0;font-size:13px;"><?php echo $this->__('No: you are enrolled with SWDA straight after you register. Yes: we email you a short form with your proforma invoice for the SkillsFuture Credit claim. Make sure you have enough SkillsFuture Credit balance; this course is not eligible for the $4,000 SkillsFuture Credit (Mid-Career) top-up.') ?></p>
                 </li>
@@ -411,6 +423,28 @@ $_learnerHtml = ob_get_clean();
                 return age !== null && age >= <?php echo MMD_FundedPayment_Helper_Registration::MIN_AGE ?> && age <= <?php echo MMD_FundedPayment_Helper_Registration::MAX_AGE ?>;
             }]
         ]);
+        /* SkillsFuture Credit amount: asked only on a Yes (a disabled box is neither checked nor sent). */
+        var sfcMax = <?php echo json_encode((float) $_sfcMax) ?>;
+        Validation.add('validate-sfc-amount', <?php echo Mage::helper('core')->jsonEncode($_sfcMax > 0 ? $this->__('Enter an amount above 0, up to your nett fee with GST, $%s.', number_format($_sfcMax, 2)) : $this->__('Enter the SkillsFuture Credit amount you will claim.')) ?>, function (v) {
+            if (Validation.get('IsEmpty').test(v)) return true;
+            v = v.replace(/[,$\s]/g, '');
+            if (!/^\d{1,7}(\.\d{1,2})?$/.test(v) || +v <= 0) return false;
+            return !(sfcMax > 0) || Math.round(+v * 100) <= Math.round(sfcMax * 100);
+        });
+        var sfcBox = $('mmd-reg-sfc-amount-box'), sfcInput = $('mmd_reg:sfc_amount');
+        var sfcRadios = document.getElementsByName('mmd_reg[uses_sfc]');
+        if (sfcBox && sfcInput) {
+            var sfcShow = function () {
+                var yes = false, i;
+                for (i = 0; i < sfcRadios.length; i++) if (sfcRadios[i].checked && sfcRadios[i].value === '1') yes = true;
+                sfcBox.style.display = yes ? '' : 'none';
+                sfcInput.disabled = !yes;
+                if (yes && sfcInput.value === '' && sfcMax > 0) sfcInput.value = sfcMax.toFixed(2);
+                if (!yes) Validation.reset(sfcInput);
+            };
+            for (var sfcI = 0; sfcI < sfcRadios.length; sfcI++) Event.observe(sfcRadios[sfcI], 'click', sfcShow);
+            sfcShow();
+        }
         var nat = $('mmd_reg:nationality');
         if (nat) nat.observe('change', function () { if ($F('mmd_reg:nric')) Validation.validate($('mmd_reg:nric')); });
     })();

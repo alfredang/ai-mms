@@ -236,6 +236,14 @@ class MMD_Email_Helper_Registration extends Mage_Core_Helper_Abstract
                 $html .= $row('Enhanced SFEC', $sfec ? 'Yes, the company will claim the SkillsFuture Enterprise Credit (SFEC)' : 'No');
             }
         }
+        // Self-sponsored funded learner (SG checkout step 2, user request 2026-12-20): the SkillsFuture Credit
+        // answer, with the amount to claim on a Yes. No row for an order placed before the question.
+        $usesSfc = $order->getData('mmd_learner_uses_sfc');
+        if ($usesSfc !== null && $usesSfc !== '') {
+            $sfcAmount = (float) $order->getData('mmd_learner_sfc_amount');
+            $html .= $row('SkillsFuture Credit (SFC)', !(int) $usesSfc ? 'No'
+                : ($sfcAmount > 0 ? 'Yes, ' . $order->formatPriceTxt($sfcAmount) . ' to claim' : 'Yes'));
+        }
         $note = trim((string) $order->getCustomerNote());
         if ($note !== '') $html .= $row('Your message', nl2br($e($note)));
         $html .= '</table></div></td></tr></table>';
