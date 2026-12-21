@@ -5342,23 +5342,78 @@ body.adminhtml-workflowguides-index .wfg-guide-path {
     color: var(--t4, #94a3b8);
     margin: 0 0 22px;
 }
-/* Workflow Guides sidebar-nav category label — non-clickable group header
-   inside the "Workflow Guides" .tools-group-items dropdown (e.g. "Lesson
-   Delivery", "Certificates"), same treatment as a tools-sub-item but inert. */
-.wfg-nav-category-label {
-    /* Same size as the workflow links under it (.tools-sub-item, 13px): user request 2026-12-21. */
-    font: 700 13px/1.4 'Inter', sans-serif;
-    color: var(--t5, #64748b);
-    text-transform: uppercase;
+/* Agentic Workflows sidebar categories, as in the ai-lms-tms sidebar (user request
+   2026-12-22): the name opens the category page, the chevron folds it, each workflow
+   has an icon. Folding itself is the .tools-group.open rule. The name is the same
+   size as the workflow links under it (.tools-sub-item, 13px). */
+.wfg-nav-cat-head {
+    display: flex;
+    align-items: center;
+    margin: 1px 8px;
+    padding-right: 4px;
+    border-radius: 10px;
+}
+.wfg-nav-cat-head:hover {
+    background: var(--d4, #1c2638);
+}
+body .sidebar-nav .wfg-nav-cat-head a.wfg-nav-cat-link {
+    flex: 1;
+    min-width: 0;
+    padding: 9px 4px 9px 27px;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    line-height: 1.3 !important;
     letter-spacing: 0.6px;
-    padding: 10px 16px 4px 32px;
-}
-a.wfg-nav-category-label {
-    display: block;
+    text-transform: uppercase;
     text-decoration: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--t4, #94a3b8) !important;
 }
-a.wfg-nav-category-label:hover {
-    color: var(--t2, #e2e8f0);
+body .sidebar-nav .wfg-nav-cat-head a.wfg-nav-cat-link:hover,
+body .sidebar-nav .wfg-nav-cat-head a.wfg-nav-cat-link.active {
+    color: var(--blue, #60a5fa) !important;
+}
+.sidebar-nav button.wfg-nav-cat-toggle {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 28px;
+    width: 28px !important;
+    min-width: 0 !important;
+    height: 28px !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 6px !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--t4, #94a3b8) !important;
+    cursor: pointer;
+}
+.sidebar-nav button.wfg-nav-cat-toggle:focus-visible {
+    outline: 2px solid var(--blue, #60a5fa) !important;
+    outline-offset: -2px;
+}
+.wfg-nav-cat-toggle .tools-caret {
+    margin: 0;
+}
+.wfg-nav-cat.open > .wfg-nav-cat-head .tools-caret {
+    transform: rotate(0deg);
+    opacity: 0.8;
+}
+body:not(.sidebar-collapsed) .sidebar-nav .wfg-nav-cat > .tools-group-items .tools-sub-item {
+    gap: 8px !important;
+    padding-left: 27px !important;
+}
+.wfg-nav-icon {
+    flex: 0 0 18px;
+    font-size: 14px;
+    font-style: normal;
+    line-height: 1;
+    text-align: center;
 }
 
 /* §22b — SOP landing (category cards), category view (SOP tiles) and the

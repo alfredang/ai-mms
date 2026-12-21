@@ -33,6 +33,36 @@
     function _wfgActiveGuide($categories, $requested) {
         return Mage::helper('mmd_workflowguides')->resolveGuideId((string) $requested);
     }
+    // The categories under Agentic Workflows, as in the ai-lms-tms sidebar (user request 2026-12-22):
+    // the name opens the category page, the chevron folds the category, each workflow has its icon.
+    // The category of the page being viewed starts open, the others closed.
+    function _wfgNavCategories($block, $categories, $active) {
+        $helper  = Mage::helper('mmd_workflowguides');
+        $openCat = (string) Mage::app()->getRequest()->getParam('category');
+        $html = '';
+        foreach ($categories as $cat) {
+            $isOpen = ($openCat === $cat['id']);
+            $links  = '';
+            foreach ($cat['guides'] as $guide) {
+                $isActive = ($active === $guide['id']);
+                $isOpen   = $isOpen || $isActive;
+                $links .= '<a href="' . Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('guide' => $guide['id'])) . '"'
+                    . ' class="tools-sub-item' . ($isActive ? ' active' : '') . '"'
+                    . ' title="' . $block->escapeHtml(!empty($guide['page_title']) ? $guide['page_title'] : $guide['title']) . '">'
+                    . '<i class="wfg-nav-icon" aria-hidden="true">' . $helper->guideIcon($guide['id']) . '</i>'
+                    . '<span>' . $block->escapeHtml($guide['title']) . '</span></a>';
+            }
+            $label = $block->escapeHtml($cat['label']);
+            $html .= '<div class="tools-group tools-subgroup wfg-nav-cat' . ($isOpen ? ' open' : '') . '">'
+                . '<div class="wfg-nav-cat-head">'
+                . '<a class="wfg-nav-cat-link" href="' . Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('category' => $cat['id'])) . '">' . $label . '</a>'
+                . '<button type="button" class="wfg-nav-cat-toggle" aria-expanded="' . ($isOpen ? 'true' : 'false') . '" aria-label="' . $label . '" onclick="toggleWfgCategory(this)">'
+                . '<svg class="tools-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>'
+                . '</button></div>'
+                . '<div class="tools-group-items">' . $links . '</div></div>';
+        }
+        return $html;
+    }
     // Active role — used below to gate super-admin-only DB queries and
     // expensive config-tabs enumeration to the one role that sees them.
     $activeRole = Mage::helper('mmd_rolemanager')->getActiveRoleCode();
@@ -259,19 +289,14 @@
         $wfgActiveTp = _wfgActiveGuide($wfgCategoriesTp, ($_ctrl === 'workflowguides') ? (string) $_req->getParam('guide') : '');
     ?>
     <?php if (!empty($wfgCategoriesTp)): ?>
-    <div class="tools-group<?php echo _so(array('workflowguides')) ?>">
+    <div class="tools-group<?php echo ($_ctrl === 'workflowguides') ? ' open' : '' ?>">
         <div class="tools-group-toggle<?php echo ($_ctrl === 'workflowguides') ? ' active' : '' ?>" onclick="toggleToolGroup(this)">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/></svg>
             <span>Agentic Workflows</span>
             <svg class="tools-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
         </div>
         <div class="tools-group-items">
-            <?php foreach ($wfgCategoriesTp as $wfgCat): ?>
-                <a class="wfg-nav-category-label" href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('category' => $wfgCat['id'])) ?>"><?php echo $this->escapeHtml($wfgCat['label']) ?></a>
-                <?php foreach ($wfgCat['guides'] as $wfgGuide): ?>
-                    <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('guide' => $wfgGuide['id'])) ?>" class="tools-sub-item<?php echo ($wfgActiveTp === $wfgGuide['id']) ? ' active' : '' ?>" title="<?php echo $this->escapeHtml(!empty($wfgGuide['page_title']) ? $wfgGuide['page_title'] : $wfgGuide['title']) ?>"><span><?php echo $this->escapeHtml($wfgGuide['title']) ?></span></a>
-                <?php endforeach; ?>
-            <?php endforeach; ?>
+            <?php echo _wfgNavCategories($this, $wfgCategoriesTp, $wfgActiveTp) ?>
         </div>
     </div>
     <?php endif; ?>
@@ -309,19 +334,14 @@
         $wfgActiveAdmin = _wfgActiveGuide($wfgCategoriesAdmin, ($_ctrl === 'workflowguides') ? (string) $_req->getParam('guide') : '');
     ?>
     <?php if (!empty($wfgCategoriesAdmin)): ?>
-    <div class="tools-group<?php echo _so(array('workflowguides')) ?>">
+    <div class="tools-group<?php echo ($_ctrl === 'workflowguides') ? ' open' : '' ?>">
         <div class="tools-group-toggle<?php echo ($_ctrl === 'workflowguides') ? ' active' : '' ?>" onclick="toggleToolGroup(this)">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/></svg>
             <span>Agentic Workflows</span>
             <svg class="tools-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
         </div>
         <div class="tools-group-items">
-            <?php foreach ($wfgCategoriesAdmin as $wfgCat): ?>
-                <a class="wfg-nav-category-label" href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('category' => $wfgCat['id'])) ?>"><?php echo $this->escapeHtml($wfgCat['label']) ?></a>
-                <?php foreach ($wfgCat['guides'] as $wfgGuide): ?>
-                    <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('guide' => $wfgGuide['id'])) ?>" class="tools-sub-item<?php echo ($wfgActiveAdmin === $wfgGuide['id']) ? ' active' : '' ?>" title="<?php echo $this->escapeHtml(!empty($wfgGuide['page_title']) ? $wfgGuide['page_title'] : $wfgGuide['title']) ?>"><span><?php echo $this->escapeHtml($wfgGuide['title']) ?></span></a>
-                <?php endforeach; ?>
-            <?php endforeach; ?>
+            <?php echo _wfgNavCategories($this, $wfgCategoriesAdmin, $wfgActiveAdmin) ?>
         </div>
     </div>
     <?php endif; ?>
@@ -525,19 +545,14 @@
         $wfgActiveTrainer = _wfgActiveGuide($wfgCategoriesTrainer, ($_ctrl === 'workflowguides') ? (string) $_req->getParam('guide') : '');
     ?>
     <?php if (!empty($wfgCategoriesTrainer)): ?>
-    <div class="tools-group<?php echo _so(array('workflowguides')) ?>">
+    <div class="tools-group<?php echo ($_ctrl === 'workflowguides') ? ' open' : '' ?>">
         <div class="tools-group-toggle<?php echo ($_ctrl === 'workflowguides') ? ' active' : '' ?>" onclick="toggleToolGroup(this)">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/></svg>
             <span>Agentic Workflows</span>
             <svg class="tools-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
         </div>
         <div class="tools-group-items">
-            <?php foreach ($wfgCategoriesTrainer as $wfgCat): ?>
-                <a class="wfg-nav-category-label" href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('category' => $wfgCat['id'])) ?>"><?php echo $this->escapeHtml($wfgCat['label']) ?></a>
-                <?php foreach ($wfgCat['guides'] as $wfgGuide): ?>
-                    <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('guide' => $wfgGuide['id'])) ?>" class="tools-sub-item<?php echo ($wfgActiveTrainer === $wfgGuide['id']) ? ' active' : '' ?>" title="<?php echo $this->escapeHtml(!empty($wfgGuide['page_title']) ? $wfgGuide['page_title'] : $wfgGuide['title']) ?>"><span><?php echo $this->escapeHtml($wfgGuide['title']) ?></span></a>
-                <?php endforeach; ?>
-            <?php endforeach; ?>
+            <?php echo _wfgNavCategories($this, $wfgCategoriesTrainer, $wfgActiveTrainer) ?>
         </div>
     </div>
     <?php endif; ?>
@@ -923,19 +938,14 @@
         $wfgActiveDev = _wfgActiveGuide($wfgCategoriesDev, ($_ctrl === 'workflowguides') ? (string) $_req->getParam('guide') : '');
     ?>
     <?php if (!empty($wfgCategoriesDev)): ?>
-    <div class="tools-group<?php echo _so(array('workflowguides')) ?>">
+    <div class="tools-group<?php echo ($_ctrl === 'workflowguides') ? ' open' : '' ?>">
         <div class="tools-group-toggle<?php echo ($_ctrl === 'workflowguides') ? ' active' : '' ?>" onclick="toggleToolGroup(this)">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/></svg>
             <span>Agentic Workflows</span>
             <svg class="tools-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
         </div>
         <div class="tools-group-items">
-            <?php foreach ($wfgCategoriesDev as $wfgCat): ?>
-                <a class="wfg-nav-category-label" href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('category' => $wfgCat['id'])) ?>"><?php echo $this->escapeHtml($wfgCat['label']) ?></a>
-                <?php foreach ($wfgCat['guides'] as $wfgGuide): ?>
-                    <a href="<?php echo Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/index', array('guide' => $wfgGuide['id'])) ?>" class="tools-sub-item<?php echo ($wfgActiveDev === $wfgGuide['id']) ? ' active' : '' ?>" title="<?php echo $this->escapeHtml(!empty($wfgGuide['page_title']) ? $wfgGuide['page_title'] : $wfgGuide['title']) ?>"><span><?php echo $this->escapeHtml($wfgGuide['title']) ?></span></a>
-                <?php endforeach; ?>
-            <?php endforeach; ?>
+            <?php echo _wfgNavCategories($this, $wfgCategoriesDev, $wfgActiveDev) ?>
         </div>
     </div>
     <?php endif; ?>
@@ -1028,6 +1038,10 @@ function toggleToolGroup(btn) {
     }
     group.classList.toggle('open');
 }
+function toggleWfgCategory(btn) {
+    var open = btn.closest('.wfg-nav-cat').classList.toggle('open');
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
 function setTrainerActiveNav(which) {
     // The TOOLS groups exist in both the Trainer and Learner sidebars with
     // trainer-nav- / learner-nav- id prefixes; toggle whichever exist (only
@@ -1059,7 +1073,7 @@ function setTrainerActiveNav(which) {
     } catch (e) {}
 
     function clearAll() {
-        var els = document.querySelectorAll('.lms-nav-item.active, .tools-group-toggle.active, .tools-sub-item.active');
+        var els = document.querySelectorAll('.lms-nav-item.active, .tools-group-toggle.active, .tools-sub-item.active, .wfg-nav-cat-link.active');
         for (var i = 0; i < els.length; i++) els[i].classList.remove('active');
     }
 
@@ -1068,7 +1082,7 @@ function setTrainerActiveNav(which) {
     // pathname+query against the current pathname+query.
     function applyActiveSubItemFromUrl() {
         var here = (window.location.pathname || '') + (window.location.search || '');
-        var subs = document.querySelectorAll('a.tools-sub-item[href]');
+        var subs = document.querySelectorAll('a.tools-sub-item[href], a.wfg-nav-cat-link[href]');
         var best = null, bestLen = 0;
         for (var i = 0; i < subs.length; i++) {
             var h;
@@ -1082,7 +1096,19 @@ function setTrainerActiveNav(which) {
                 bestLen = target.length;
             }
         }
-        if (best) { best.classList.add('active'); }
+        if (!best) return;
+        // The same link sits in several role sidebars (only one is visible): mark each copy, and
+        // open its Agentic Workflows category, which a page swap leaves as it was.
+        for (var j = 0; j < subs.length; j++) {
+            if (subs[j].href !== best.href) continue;
+            subs[j].classList.add('active');
+            var cat = subs[j].closest('.wfg-nav-cat');
+            if (cat) {
+                cat.classList.add('open');
+                cat.parentElement.closest('.tools-group').classList.add('open');
+                cat.querySelector('.wfg-nav-cat-toggle').setAttribute('aria-expanded', 'true');
+            }
+        }
     }
 
     // Top-level items: mark the item whose link is the page being viewed, in

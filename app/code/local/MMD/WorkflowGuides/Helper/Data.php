@@ -126,6 +126,33 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         return isset($aliases[$id]) ? $aliases[$id] : $id;
     }
 
+    /**
+     * The sidebar icon of a workflow, the same as the ai-lms-tms sidebar shows for its twin
+     * (lib/sop/sopSidebarItems.ts). A new workflow adds its line here.
+     */
+    public function guideIcon($id)
+    {
+        $icons = array(
+            'registration'               => '🛒',
+            'wsq-registration'           => '🏛️',
+            'nonwsq-registration'        => '📋',
+            'trainer-invitation'         => '📨',
+            'trainer-assignment-subflow' => '🔁',
+            'trainer-ranking-subflow'    => '⭐',
+            'class-reschedule'           => '🔀',
+            'class-withdrawal'           => '↩️',
+            'pre-class-info'             => '📅',
+            'lesson-delivery'            => '📚',
+            'class-evaluation-subflow'   => '📝',
+            'certificate'                => '🎓',
+            'swda-personal-form'         => '👤',
+            'swda-company-form'          => '🏢',
+            'invoice-request'            => '🧾',
+            'reach-subscriber'           => '📣',
+        );
+        return isset($icons[$id]) ? $icons[$id] : '📄';
+    }
+
     /** A workflow's page data with the shared defaults. */
     protected function _guide($id, $title, $summary, $heading, $flowSummary, $alertsNote, array $nodes, $pageTitle = '')
     {
