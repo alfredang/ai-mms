@@ -122,6 +122,10 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                 return Mage::helper('mmd_swdaform/lms')->enabled() && Mage::getSingleton('courses/lmsOrderPush')->lmsConnection()
                     ? $this->_make('active', 'ok', $this->__('Runs the moment the form is submitted on the website. It has no scheduled job.'), null)
                     : $this->_make('inactive', 'off', $this->__('The hand-off to the LMS is off on this site (mmd_swdaform/lms/enabled, or the LMS address and key are not set): each form is emailed to the Finance and Operations teams.'), null);
+            case 'invoice-request':
+                return Mage::helper('mmd_quickbooks')->isReady()
+                    ? $this->_make('active', 'manual', $this->__('WSQ requests go to the LMS when the order is placed or the SWDA form is submitted. Staff create the non-WSQ invoice from the order page. It has no scheduled job.'), null)
+                    : $this->_make('inactive', 'off', $this->__('QuickBooks is not set up on this site, so a non-WSQ invoice cannot be made from the order (Company Setting → Integrations → QuickBooks). WSQ requests still go to the LMS.'), null);
             case 'class-reschedule':
                 return $this->_make('active', 'ok', Mage::getStoreConfig('mmd_reschedule/automation/non_wsq_mode') === 'manual'
                     ? $this->__('WSQ requests go to the LMS the moment the learner submits; non-WSQ requests wait for staff (Reschedule Now). Jobs: Google Calendar clean-up (every minute); LMS retry (hourly).')
@@ -309,6 +313,23 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                         'when' => $this->__('Sent by the LMS during its enrolment, not by this website'),
                         'to' => $this->__('Set in the LMS'), 'cc' => $this->__('Set in the LMS'), 'note' => '',
                         'configure' => $this->__('LMS → Training Provider → Templates → Order Enrolment Emails')),
+                );
+
+            case 'invoice-request':
+                return array(
+                    array('name' => $this->__('Reply to an emailed invoice request'), 'kind' => 'email', 'lane' => '',
+                        'when' => $this->__('When an email asking for an invoice arrives: the SWDA Personal Form link, the SWDA Company Form link, and what to send for a non-WSQ invoice'),
+                        'to' => $this->__('The sender'), 'cc' => $this->__('Set in n8n'), 'note' => '',
+                        'configure' => $this->__('n8n → Email Automation v8 → Auto Reply (Invoice Request)')),
+                    array('name' => $this->__('Proforma invoice, invoice for the net fee, company invoice'), 'kind' => 'email', 'lane' => 'WSQ',
+                        'when' => $this->__('Sent by the LMS after it takes the order or the SWDA form, not by this website'),
+                        'to' => $this->__('Set in the LMS'), 'cc' => $this->__('Set in the LMS'), 'note' => '',
+                        'configure' => $this->__('LMS → Training Provider → Templates → Order Enrolment Emails')),
+                    array('name' => $this->__('Non-WSQ invoice'), 'kind' => 'email', 'lane' => 'Non-WSQ',
+                        'when' => $this->__('After staff create it from the order page'),
+                        'to' => $this->__('The learner or the company'), 'cc' => $this->__('Chosen by staff'),
+                        'note' => $this->__('Sent by staff: the website does not email it'),
+                        'configure' => $this->__('Not a template: the QuickBooks PDF')),
                 );
 
             case 'nonwsq-registration':

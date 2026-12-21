@@ -5346,11 +5346,12 @@ body.adminhtml-workflowguides-index .wfg-guide-path {
    inside the "Workflow Guides" .tools-group-items dropdown (e.g. "Lesson
    Delivery", "Certificates"), same treatment as a tools-sub-item but inert. */
 .wfg-nav-category-label {
-    font: 700 10px/1.4 'Inter', sans-serif;
+    /* Same size as the workflow links under it (.tools-sub-item, 13px): user request 2026-12-21. */
+    font: 700 13px/1.4 'Inter', sans-serif;
     color: var(--t5, #64748b);
     text-transform: uppercase;
-    letter-spacing: 1px;
-    padding: 8px 16px 4px 32px;
+    letter-spacing: 0.6px;
+    padding: 10px 16px 4px 32px;
 }
 a.wfg-nav-category-label {
     display: block;

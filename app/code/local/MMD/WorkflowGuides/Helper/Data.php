@@ -23,7 +23,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
      * Returns the workflow categories for a given role code, or an empty array if the role has none.
      *
      * Shape: array of
-     *   'id'    => category slug ('admin' | 'training' | 'wsq' | 'marketing'), the ?category= value
+     *   'id'    => category slug ('admin' | 'training' | 'wsq' | 'finance' | 'marketing'), the ?category= value
      *   'label' => category label
      *   'description' => one line shown on the category card
      *   'icon'  => emoji, mapped to an SVG by the template
@@ -36,7 +36,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
      *                  (Email Alerts tab), 'recipients_form' (email lists editable there, keys of
      *                  MMD_WorkflowGuides_Helper_Status::recipientFields()) and 'nodes': one column,
      *                  each node ['kind' => start|timer|process|subflow|decision|end, 'who' => chip,
-     *                  'title', 'lines', optional 'opens' => the id of the workflow it links to]. A decision may carry 'escalate' (its "No" branch: an
+     *                  'title', 'lines', optional 'opens' => the id of the workflow it links to, or a list id => link text]. A decision may carry 'escalate' (its "No" branch: an
      *                  escalation point, see _emailEsc / _screenEsc), 'auto' (what runs by itself
      *                  first: 'title', 'lines', 'then'), or 'side' (a normal branch: 'label',
      *                  'title', 'lines', optional 'escalate' and 'opens'); 'next' is the label of the line
@@ -91,6 +91,11 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             $staff[] = array('id' => 'wsq', 'label' => 'WSQ Processes', 'icon' => '📝',
                 'description' => 'The SWDA Personal Form and SWDA Company Form: sent to the LMS, which enrols the learners, assigns the trainer and sends the invoice for the net fee.',
                 'guides' => array($this->_swdaPersonalGuide(), $this->_swdaCompanyGuide()));
+            // Finance (user request 2026-12-21): the Invoice Request flow. Singapore only: the WSQ side is
+            // the LMS's and the non-WSQ side is QuickBooks, which MY and GH do not use.
+            $staff[] = array('id' => 'finance', 'label' => 'Finance', 'icon' => '💰',
+                'description' => 'An invoice request: personal or company, WSQ or non-WSQ. WSQ is handed to the LMS; a non-WSQ invoice is made here.',
+                'guides' => array($this->_invoiceRequestGuide()));
         }
 
         // Marketing (user request 2026-12-21), every site: each site feeds its own Hostinger Reach list.
@@ -292,6 +297,85 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 )),
             ),
             'SWDA Company Form Submission Agentic Flow'
+        );
+        $guide['flow']['updated'] = '21 Dec 2026';
+        return $guide;
+    }
+
+    /**
+     * Finance → Invoice Request (Singapore only; user request 2026-12-21): someone asks for an invoice, by
+     * email or by choosing an invoice at checkout. Personal or company, then WSQ or non-WSQ: a WSQ (TGS-)
+     * request triggers the LMS (the website order, or the SWDA Personal / Company Form), which enrols and
+     * invoices; a non-WSQ (C code) invoice is made here from the order.
+     * Code: Courses/Model/LmsOrderPush.php, SwdaForm/Helper/Lms.php, QuickBooks/Model/Invoice.php and
+     * Model/Observer.php (the order page button). The email reply is not in this repo: n8n "Email
+     * Automation v8", node "Auto Reply (Invoice Request)"; change this chart when that reply changes.
+     */
+    protected function _invoiceRequestGuide()
+    {
+        $qb    = Mage::helper('mmd_quickbooks');
+        $ready = $qb->isReady();
+        $guide = $this->_guide('invoice-request', 'Invoice Request',
+            'Someone asks for an invoice: personal or company, WSQ or non-WSQ. A WSQ request goes to the LMS, which enrols the learners and sends the invoice; a non-WSQ invoice is made here from the order.',
+            'Invoice request flow',
+            'Invoice requested (email or website order) → personal or company? → WSQ (TGS-) course? Yes: handed to the LMS (website order, SWDA Personal Form or SWDA Company Form), which enrols and invoices. No: staff create the QuickBooks invoice from the order here → sent to the learner or company.',
+            'The escalation is a message on the order page. The WSQ invoices and their alerts are sent by the LMS.',
+            array(
+                array('kind' => 'start', 'who' => 'Learner', 'title' => 'An invoice is requested', 'lines' => array(
+                    'By email: the request is recognised and answered at once with the three choices: WSQ personal, WSQ company, non-WSQ',
+                    'On the website: the order is placed with an invoice as its payment option (Invoice for Nett Fee, Invoice for Full Payment, Company Invoicing)',
+                )),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'Personal or company?', 'next' => 'Personal', 'side' => array(
+                    'label' => 'Company',
+                    'title' => 'The company is billed',
+                    'lines' => array(
+                        'Website order: the course\'s Sponsorship says Employer-Sponsored; Self-Sponsored is personal',
+                        'Email: the company picks the company choice in the reply',
+                        'Then the same WSQ check as a personal request',
+                    ),
+                )),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'WSQ course (TGS- code)?', 'next' => 'No', 'side' => array(
+                    'label' => 'Yes',
+                    'title' => 'Handed to the LMS (ai-lms-tms)',
+                    'lines' => array(
+                        'Website order: sent to the LMS the moment it is placed; no form is needed to start',
+                        'Email, personal: the reply links the SWDA Personal Form (with SkillsFuture Credit, the proforma invoice is ready to download once it is submitted)',
+                        'Email, company: the reply links the SWDA Company Form (learners and supporting documents)',
+                        'Submitting the form triggers the LMS: enrolment on TPGateway, class and trainer, then the invoice for the net fee',
+                        'No WSQ invoice is made on this website; IBF and CASL courses have TGS- codes too',
+                    ),
+                    'opens' => array(
+                        'swda-personal-form' => 'Open SWDA Personal Form',
+                        'swda-company-form'  => 'Open SWDA Company Form',
+                        'wsq-registration'   => 'Open WSQ Registration',
+                    ),
+                )),
+                array('kind' => 'process', 'who' => 'Staff', 'title' => 'Find the non-WSQ order', 'lines' => array(
+                    'Sales → Registrations: the invoice is always made from an order',
+                    'Email: the reply asks for the order number and the name and address to bill; staff are copied on the reply',
+                )),
+                array('kind' => 'process', 'who' => 'Staff', 'title' => 'Create QuickBooks Invoice', 'lines' => $ready
+                    ? array(
+                        'The button on the order page. Staff press it: no invoice is made by itself',
+                        'Company: billed to the company name on the order. Personal: billed to the learner',
+                        'One line per course at the full fee less any discount, with GST; the order number is in the Purchase Order # field',
+                        'One invoice per order: pressing again never makes a second one',
+                    )
+                    : array(
+                        'Off on this site: QuickBooks is not set up (Company Setting → Integrations → QuickBooks)',
+                    )),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'Invoice created?', 'escalate' => $this->_screenEsc(
+                    'QuickBooks did not make the invoice',
+                    'Read the reason on the order page: usually the course is not a QuickBooks product yet. Add it in QuickBooks, or set a default product in Company Setting → Integrations → QuickBooks, then press the button again. An order that also has a WSQ course has no button: make its non-WSQ invoice in QuickBooks by hand.',
+                    'Shown on the order page to the staff member who pressed the button'
+                )),
+                array('kind' => 'end', 'who' => 'Staff', 'title' => 'Invoice sent to the learner or company', 'lines' => array(
+                    'The order page then shows QuickBooks Invoice with its number: click it to download the PDF',
+                    'Staff send the PDF, or send the invoice from QuickBooks; this website does not email it',
+                    'The invoice number is written in the order history',
+                )),
+            ),
+            'Invoice Request Agentic Flow'
         );
         $guide['flow']['updated'] = '21 Dec 2026';
         return $guide;

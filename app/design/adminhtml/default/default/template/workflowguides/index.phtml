@@ -53,6 +53,8 @@ $_wfgCategoryIcon = function ($emoji) {
         "\xF0\x9F\x93\xA3" => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-6v14L3 13z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>',
         // 🏅 Certificates (award medal)
         "\xF0\x9F\x8F\x85" => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>',
+        // 💰 Finance (dollar sign)
+        "\xF0\x9F\x92\xB0" => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
     );
     return isset($map[$emoji]) ? $map[$emoji] : htmlspecialchars((string) $emoji, ENT_QUOTES, 'UTF-8');
 };
@@ -111,13 +113,18 @@ $_wfgCategoryIcon = function ($emoji) {
             return $h . '</ul>';
         };
         $kindIcon = array('timer' => '⏱ ', 'end' => '✓ ', 'start' => '▶ ', 'subflow' => '⧉ ');
-        // A node or side box with 'opens' links to the workflow it hands over to (a subflow).
+        // A node or side box with 'opens' links to the workflow it hands over to (a subflow),
+        // or to several of them (id => link text).
         $_wfgOpens = function (array $item) use ($_wfgUrl) {
             if (empty($item['opens'])) {
                 return '';
             }
             $label = (isset($item['kind']) && $item['kind'] === 'end') ? $this->__('Open it') : $this->__('Open the subflow');
-            return '<a class="wfg-sub-open" href="' . $_wfgUrl(array('guide' => $item['opens'])) . '">' . $this->escapeHtml($label) . ' &rarr;</a>';
+            $links = array();
+            foreach (is_array($item['opens']) ? $item['opens'] : array($item['opens'] => $label) as $id => $text) {
+                $links[] = '<a class="wfg-sub-open" href="' . $_wfgUrl(array('guide' => $id)) . '">' . $this->escapeHtml($text) . ' &rarr;</a>';
+            }
+            return implode('<br>', $links);
         };
         // Two triggers side by side feeding one subflow card (Trainer Assignment, as ai-lms-tms):
         // steps 0..n-1 are the triggers, step n the subflow card, then 'nodes' from n+1.
