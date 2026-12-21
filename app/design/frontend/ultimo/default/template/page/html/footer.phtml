@@ -133,6 +133,17 @@
 					$b['primary'], 1);
 			}
 		} catch (Exception $e) {}
+		$b['secondary'] =
+			$theme->getFormattedBlocks($this, 'block_footer_row2_column', $theme->getCfg('footer/links_column_auto_width'));
+		/* The app heading + badges sit below the social media icons (Information column of
+		   row 2, user request 2026-12-21): moved out of the Contact Us column of row 1. A site
+		   whose row 2 has no social icons keeps them in the Contact Us column. */
+		if (is_string($b['primary']) && is_string($b['secondary'])
+			&& preg_match('#<h6 class="block-title heading mmd-app-heading"[^>]*>.*?</h6>\s*<div class="app-store-badge".*?</div>#s', $b['primary'], $mmdAppMatch)
+			&& preg_match('#<div class="social-links[^"]*">.*?</div>#s', $b['secondary'])) {
+			$b['secondary'] = preg_replace('#<div class="social-links[^"]*">.*?</div>#s', '$0' . str_replace(array('\\', '$'), array('\\\\', '\\$'), $mmdAppMatch[0]), $b['secondary'], 1);
+			$b['primary'] = str_replace($mmdAppMatch[0], '', $b['primary']);
+		}
 		if ($tmp = $this->getChildHtml('block_footer_primary_bottom_left'))
 		{
 			$b['primary_bottom']['left'] = $tmp;
@@ -192,11 +203,6 @@
     <?php endif; ?>
 
 
-    
-    <?php
-    	$b['secondary'] =
-			$theme->getFormattedBlocks($this, 'block_footer_row2_column', $theme->getCfg('footer/links_column_auto_width'));
-	?>
     
     <?php if (!empty($b['secondary'])): ?>
 
