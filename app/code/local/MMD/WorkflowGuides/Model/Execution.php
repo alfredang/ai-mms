@@ -21,8 +21,9 @@ class MMD_WorkflowGuides_Model_Execution
     const TABLE     = 'mmd_workflow_execution';
     const LOG_FILE  = 'workflow-execution.log';
     const KEEP_DAYS = 90;
-    /** Workflows the LMS carries out: their page lists the LMS's own executions (user request 2026-12-22). */
-    const LMS_GUIDES = array('registration', 'wsq-registration');
+    /** Workflows the LMS carries out => its workflow: their page lists the LMS's own executions (user request 2026-12-22). */
+    const LMS_GUIDES = array('registration' => 'storefront-order', 'wsq-registration' => 'storefront-order',
+        'swda-personal-form' => 'swda-personal-form', 'swda-company-form' => 'swda-company-form');
     /** Minutes the every-minute worker has to write the Google Calendar events before the step is Failed. */
     const CALENDAR_MINUTES = 20;
 
@@ -222,7 +223,7 @@ class MMD_WorkflowGuides_Model_Execution
     /** One page of a workflow's runs for the Execution tab, newest first. $before = the id of the last run shown. */
     public function page($workflow, $status = '', $before = '', $size = 50, $search = '')
     {
-        $lms = in_array($workflow, self::LMS_GUIDES, true) ? Mage::getModel('courses/lmsOrderPush')->executions() : null;
+        $lms = isset(self::LMS_GUIDES[$workflow]) ? Mage::getModel('courses/lmsOrderPush')->executions(self::LMS_GUIDES[$workflow]) : null;
         if (is_array($lms)) return $this->_pageWithLms($workflow, $lms, $status, $before, $size, $search);
         $table  = $this->_t(self::TABLE);
         $counts = array('' => 0, 'success' => 0, 'waiting' => 0, 'error' => 0);
@@ -272,22 +273,24 @@ class MMD_WorkflowGuides_Model_Execution
     {
         $status = array('completed' => 'success', 'failed' => 'error', 'stopped' => 'stopped');
         $state  = array('completed' => 'ok', 'failed' => 'error', 'processing' => 'wait', 'skipped' => 'skip', 'stopped' => 'stop');
+        $lms    = function ($text) { return preg_replace('/\b(LMS-)?TMS\b/', 'LMS', $text); };   // its name in this admin
         $steps  = array();
         foreach ((array) ($x['steps'] ?? array()) as $s) {
-            $steps[] = array('title' => self::_plain($s['name'] ?? ''), 'state' => $state[$s['status'] ?? ''] ?? 'none',
-                'message' => self::_clean($s['detail'] ?? ''), 'at' => $this->_when(self::_fromIso($s['at'] ?? '')));
+            $steps[] = array('title' => $lms(self::_plain($s['name'] ?? '')), 'state' => $state[$s['status'] ?? ''] ?? 'none',
+                'message' => $lms(self::_clean($s['detail'] ?? '')), 'at' => $this->_when(self::_fromIso($s['at'] ?? '')));
         }
         $s = isset($x['durationMs']) ? $x['durationMs'] / 1000 : null;
         return array('id' => 'lms-' . ($x['id'] ?? ''), 'status' => $status[$x['status'] ?? ''] ?? 'waiting',
             'subject' => self::_plain($x['title'] ?? ''), 'about' => self::_clean($x['subtitle'] ?? ''),
-            'trigger' => self::_plain($x['trigger'] ?? ''), 'attempts' => 1,
+            'trigger' => $lms(self::_plain($x['trigger'] ?? '')), 'attempts' => 1,
             'start' => $this->_when(self::_fromIso($x['startedAt'] ?? '')), 'end' => $this->_when(self::_fromIso($x['finishedAt'] ?? '')),
             'duration' => $s === null ? '' : self::_duration($s < 1 ? $s : floor($s)), 'steps' => $steps);
     }
 
     /**
      * The LMS's executions together with what only this website knows: an order the LMS does not hold, a
-     * cancellation it did not take, and the non-WSQ courses of Web Registration. An order is listed once.
+     * cancellation it did not take, a form it did not take, and the non-WSQ courses of Web Registration.
+     * An order or a form is listed once: an order's title is its number, a form's subtitle starts with it.
      */
     protected function _pageWithLms($workflow, array $lms, $status, $before, $size, $search)
     {
@@ -295,12 +298,13 @@ class MMD_WorkflowGuides_Model_Execution
         $held = array();
         foreach ($lms as $x) {
             $held[preg_replace('/^Order /', '', (string) ($x['title'] ?? ''))] = true;
+            $held[explode(' · ', (string) ($x['subtitle'] ?? ''))[0]] = true;
             $all[] = array('at' => self::_fromIso($x['startedAt'] ?? '')) + $this->_lmsRun($x);
         }
         foreach ($this->_waiting($workflow, '1 = 1') as $x) {
             $ref  = explode(':', (string) $x['ref_key']) + array('', '', '');
             $only = ($ref[2] === 'cancelled' && $x['status'] === 'error') || isset(((array) json_decode($x['steps'], true))['nonwsq']);
-            if (isset($held[$ref[1]]) && !$only) continue;
+            if ($ref[1] !== '' && isset($held[$ref[1]]) && !$only) continue;
             $all[] = array('at' => $x['started_at']) + $this->_localRun($x);
         }
         usort($all, function ($a, $b) { return strcmp($b['at'], $a['at']); });

@@ -43,8 +43,8 @@ class MMD_Courses_Model_LmsOrderPush
     const ALERT_TO_PATH = 'mmd/lms_order_trigger/alert_to';
     const ALERT_CC_PATH = 'mmd/lms_order_trigger/alert_cc';
     const ENDPOINT      = '/api/external/mms-order';
-    /** The LMS's Execution tab of Website Course Registration (read only). */
-    const EXECUTIONS    = '/api/admin/workflow-executions?workflow=storefront-order';
+    /** The LMS's Execution tab of one of its workflows (read only). */
+    const EXECUTIONS    = '/api/admin/workflow-executions?workflow=';
     const LOG_FILE      = 'lms-order-push.log';
     /** The LMS moves every open order on in the same call, so its answer can be slow. */
     const TIMEOUT_SECS  = 40;
@@ -263,17 +263,17 @@ class MMD_Courses_Model_LmsOrderPush
     }
 
     /**
-     * The website orders as the LMS's own Execution tab lists them (newest 200, with their steps), for the
-     * Execution tab here. null = this site does not use the LMS (Singapore only), false = no answer.
+     * The executions of one LMS workflow as its own Execution tab lists them (newest 200, with their steps),
+     * for the Execution tab here. null = this site does not use the LMS (Singapore only), false = no answer.
      */
-    public function executions()
+    public function executions($workflow)
     {
         $conn = strtoupper((string) getenv('MMS_COUNTRY_CODE')) === 'SG' ? $this->_connection() : null;
         if (!$conn) return null;
-        $res = $this->_request('GET', $conn['url'] . self::EXECUTIONS, $conn['key'], null, 10);
+        $res = $this->_request('GET', $conn['url'] . self::EXECUTIONS . rawurlencode($workflow), $conn['key'], null, 10);
         $ok  = $res['error'] === '' && $res['status'] === 200 && isset($res['json']['executions'])
             && is_array($res['json']['executions']) && empty($res['json']['unread']);
-        if (!$ok) $this->_log('Execution list not read from the LMS: ' . ($res['error'] !== '' ? $res['error'] : 'HTTP ' . $res['status']));
+        if (!$ok) $this->_log('Execution list ' . $workflow . ' not read from the LMS: ' . ($res['error'] !== '' ? $res['error'] : 'HTTP ' . $res['status']));
         return $ok ? $res['json']['executions'] : false;
     }
 
