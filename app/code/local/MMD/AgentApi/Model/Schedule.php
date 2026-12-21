@@ -744,6 +744,7 @@ class MMD_AgentApi_Model_Schedule extends MMD_AgentApi_Model_Abstract
         // Same as the admin class page's run-scoped Remove: drop the roster row for THIS class only.
         $resource->getConnection('core_write')->delete($resource->getTableName('course_run_enrolments'),
             array('run_id = ?' => $p['run_id'], 'LOWER(TRIM(learner_email)) = ?' => $p['email']));
+        Mage::getSingleton('mmd_rolemanager/cron_googleCalendarSync')->removeGuest($p['run_id'], $p['email']); // never throws, no email
         return array('target' => $p['class_id'], 'reindexed' => array(),
             'after' => array('removed_learner' => $p['email']),
             'extra' => array('learners_enrolled' => $this->_enrolmentCount($p['run_id'])));

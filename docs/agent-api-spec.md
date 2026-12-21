@@ -376,8 +376,8 @@ Add / Remove Learner. Same C-prefix guard as the other class ops. Any other site
 - `add_learner` finds the learner's account by email or creates it (**no email is sent** to the learner; the
   learner dashboard account follows automatically, as for every new customer), then adds the roster row.
   Already on the class -> `409 conflict`. New email without `learner_name` -> `400`.
-- `remove_learner` removes the roster row for THIS class only; the account, bookings and other classes are
-  untouched. Not on the class -> `404 not_found`.
+- `remove_learner` removes the roster row for THIS class only and takes the learner off its Google Calendar
+  event (no email); the account, bookings and other classes are untouched. Not on the class -> `404 not_found`.
 - **Both are refused** with `422 class_closed` once the class's final attendance is confirmed or certificates are
   issued (Malaysia certificate rule: after-class changes are logged and reconfirmed; certificates are never resent).
 - Commit returns `learners_enrolled` (the class's roster size afterwards).
@@ -409,8 +409,9 @@ dates/times, `mode`, `virtual_link`, `google_calendar_event`, `learners_enrolled
 `400 validation_error` (neither param / bad date), `401`, `403` (include_learners with the trainer key),
 `404`. `Cache-Control: no-store`.
 
-`google_calendar_event: true` means the class already has a Google event; the calendar sync only
-creates events, so a trainer assigned afterwards is **not** added to that invite - tell ops.
+`google_calendar_event: true` means the class already has a Google event; a class still
+Pending has one too, with no Meet link. When a trainer is confirmed they are added to the event (Google sends
+no email) and the Meet link is made and saved as `virtual_link`.
 
 ---
 

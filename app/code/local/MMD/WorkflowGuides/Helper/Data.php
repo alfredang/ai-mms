@@ -579,8 +579,9 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         );
         $nonWsqLines = array(
             'The class is created and the learner added',
+            'The class is on the Admin Calendar as Pending, with a Google event for every class day (Google emails nobody)',
             'Trainer Assignment Subflow: a trainer is invited within a minute or two (Automated Invitations on)',
-            'Once a trainer accepts (or staff assign one): the class is Confirmed on the Admin Calendar, with a Google event for every class day and one Meet link',
+            'Once a trainer accepts (or staff assign one): the class is Confirmed, one Google Meet link is made and saved to the class, and the trainer is its co-host',
             'Then Pre Class Info',
         );
         if ($isSg) {
@@ -678,10 +679,10 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
 
     /**
      * Admin → Non-WSQ Registration Subflow (every site; as ai-lms-tms, user request 2026-12-18):
-     * class created and learner added → Trainer Assignment Subflow → once a trainer accepts, the class
-     * is Confirmed → one Google Calendar event per class day (not recurring), one Meet link for all of
-     * them whatever the class type, saved as the class's Virtual Class Link → trainer as guest and
-     * Meet co-host → Pre Class Info. Code: RoleManager/Model/Cron/ClassFormation.php,
+     * class created and learner added → one Google Calendar event per class day (not recurring), while
+     * Pending (user request 2026-12-21) → Trainer Assignment Subflow → once a trainer accepts, the
+     * class is Confirmed → one Meet link for all the days whatever the class type, saved as the class's
+     * Virtual Class Link → trainer as guest and Meet co-host → Pre Class Info. Code: RoleManager/Model/Cron/ClassFormation.php,
      * CourseRunEnrolmentService.php, TrainerInvitationTrigger.php, Cron/GoogleCalendarSync.php,
      * WorkflowGuides/Model/FlowAlert.php.
      */
@@ -698,9 +699,9 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         $classFormationOff = $cfOn !== null && $cfOn !== '' && !(int) $cfOn;
         $days  = max(1, min(365, (int) (Mage::getStoreConfig('mmd/trainer_invitation/window_days') ?: 30)));
         $guide = $this->_guide('nonwsq-registration', 'Non-WSQ Registration',
-            'A non-WSQ (C code) order: the class is created and the learner added, a trainer invited, and once the trainer accepts, the class goes on the Admin Calendar and Google Calendar with one Meet link.',
+            'A non-WSQ (C code) order: the class is created on the Admin Calendar and Google Calendar and the learner added, a trainer is invited, and once the trainer accepts, the class is Confirmed and gets its Google Meet link.',
             'Automatic flow',
-            'Non-WSQ order → class created at checkout (the every-minute job picks up any order missed) → learner added → Trainer Assignment Subflow → trainer confirmed? → class Confirmed on the Admin Calendar → a Google event for every class day with one Meet link (saved to the class page) → trainer a guest (and Meet co-host) → Pre Class Info.',
+            'Non-WSQ order → class created at checkout (the every-minute job picks up any order missed) → learner added → a Google event for every class day (class still Pending, Google emails nobody) → Trainer Assignment Subflow → trainer confirmed? → class Confirmed on the Admin Calendar → one Google Meet link, saved to the class page → trainer a guest and Meet co-host → Pre Class Info.',
             'Each escalation is an email to the lists below. The "workflow stopped" alert is checked every hour and sent once a day for the same cause, from the live site only.',
             array(
                 array('kind' => 'start', 'who' => 'Learner', 'title' => 'A non-WSQ (C code) course is ordered', 'lines' => array(
@@ -708,12 +709,17 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 )),
                 array('kind' => 'process', 'who' => 'This system', 'title' => 'Create the class', 'lines' => array_values(array_filter(array(
                     'At checkout the order joins its class; every minute the Class Formation job picks up any order missed (orders in Processing or Complete)',
-                    'The same course, dates and times join one class; a new class gets its Class ID (e.g. C000042) and shows as Pending',
+                    'The same course, dates and times join one class; a new class gets its Class ID (e.g. C000042) and shows on the Admin Calendar as Pending',
                     $classFormationOff ? 'Switched OFF on this site (mmd/class_formation/enabled = 0): orders do not form classes' : '',
                 )))),
-                array('kind' => 'decision', 'who' => 'This system', 'title' => 'Job running?', 'escalate' => $stopped),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'Class Formation job running?', 'escalate' => $stopped),
                 array('kind' => 'process', 'who' => 'This system', 'title' => 'Add the learner to the class', 'lines' => array(
                     'The learner\'s name and email go on the class roster; the same learner is never added twice',
+                )),
+                array('kind' => 'process', 'who' => 'Google', 'title' => 'Google Calendar events (class still Pending)', 'lines' => array(
+                    'Within a minute of the registration, before any trainer accepts: one event for every class day, not a recurring series (a 3-day class has 3 events)',
+                    'Same layout as the LMS\'s WSQ events on the same calendar ("Day 1 - [VIRTUAL] Course title", colour, course code, class ID, LMS link); no Meet link yet',
+                    'Every registered learner is added as a guest; Google sends nobody an email',
                 )),
                 array('kind' => 'subflow', 'who' => 'Trainer', 'title' => 'Trainer Assignment Subflow', 'opens' => 'trainer-assignment-subflow', 'lines' => array(
                     'Started within a minute or two by the learner joining a class with no trainer (event trigger), when Automated Invitations is on',
@@ -723,7 +729,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                     'label' => 'No',
                     'title' => 'The class stays Pending',
                     'lines' => array(
-                        'No Google Calendar event yet',
+                        'Its Google Calendar events stay without a Meet link',
                         'Every Monday 10:00 the schedule trigger runs the subflow again for a class starting in the next ' . $days . ' days still without a trainer',
                         'A class nobody is registered for is Cancelled on its start date',
                     ),
@@ -732,16 +738,16 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                     'A learner and a trainer (one who accepted, or one staff assigned): the class shows as Confirmed with its class info (course, dates and times, venue, trainer, learners)',
                     'Also on the trainer\'s Trainer Calendar',
                 )),
-                array('kind' => 'process', 'who' => 'Google', 'title' => 'Google Calendar events and Meet link', 'lines' => array(
-                    'One event for every class day, not a recurring series: a 3-day class has 3 events',
-                    'One link for every day, whatever the class type (classroom too): the class\'s own Virtual Class Link, else the course\'s Meet link, else a new Google Meet link, saved to the class page as its Virtual Class Link',
-                    'Every registered learner is added as a guest; Google sends nobody an email',
+                array('kind' => 'process', 'who' => 'Google', 'title' => 'Google Meet link created', 'lines' => array(
+                    'One link for every day, whatever the class type (classroom too): the class\'s own Virtual Class Link, else the course\'s Meet link, else a new Google Meet link',
+                    'Saved to the class page as its Virtual Class Link and put on every day\'s event',
+                    'A Virtual or Hybrid class\'s Meet records automatically, as in the LMS (needs the same Google Meet permission as the co-host)',
                 )),
                 array('kind' => 'process', 'who' => 'Google', 'title' => 'Trainer added and made Meet co-host', 'lines' => array(
                     'The trainer is a guest on every day\'s event',
                     'Meet co-host needs the Google Meet permission (meetings.space.settings) delegated to the service account; until then the log says "co-host not set" and the trainer is a guest only',
                     'A learner added or a trainer who accepts is added to the events within a minute; new dates are written when a trainer accepts, the Agent API edits the class, or staff click Sync to Google Calendar on the class page',
-                    'Nobody is taken off the guest list automatically (a removed learner or a replaced trainer stays invited)',
+                    'A learner removed from the class and a trainer who is replaced are taken off the events; a guest staff added by hand stays',
                 )),
                 array('kind' => 'end', 'who' => 'Learner', 'title' => 'Next: Pre Class Info Subflow', 'opens' => 'pre-class-info', 'lines' => array(
                     'Final Class Confirmation 7 days before and Welcome to LMS 3 days before (daily 10:00); a class confirmed later gets them within a minute',
@@ -749,6 +755,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             ),
             'Non-WSQ Registration Subflow'
         );
+        $guide['flow']['updated'] = '21 Dec 2026';
         $guide['flow']['recipients_form'] = array('alert_to', 'alert_cc');
         return $guide;
     }

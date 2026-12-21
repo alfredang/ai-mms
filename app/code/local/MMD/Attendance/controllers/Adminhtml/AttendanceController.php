@@ -530,6 +530,7 @@ class MMD_Attendance_Adminhtml_AttendanceController extends Mage_Adminhtml_Contr
                 $resource->getTableName('course_run_enrolments'),
                 array('run_id = ?' => $runId, 'LOWER(learner_email) = ?' => strtolower($email))
             );
+            Mage::getSingleton('mmd_rolemanager/cron_googleCalendarSync')->removeGuest($runId, $email); // never throws, no email
 
             $this->_json(array('success' => true, 'message' => 'Learner removed.'));
         } catch (Exception $e) {

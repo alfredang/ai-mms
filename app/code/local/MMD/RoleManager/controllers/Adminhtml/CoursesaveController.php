@@ -1776,6 +1776,7 @@ class MMD_RoleManager_Adminhtml_CoursesaveController extends Mage_Adminhtml_Cont
                     $resource->getTableName('course_run_enrolments'),
                     array('run_id=?' => $runId, 'learner_email=?' => $email)
                 );
+                Mage::getSingleton('mmd_rolemanager/cron_googleCalendarSync')->removeGuest($runId, $email); // never throws, no email
                 $result['success'] = true;
             } else {
                 // Product-scoped remove (legacy path, no run_id supplied).

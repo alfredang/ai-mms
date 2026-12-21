@@ -298,9 +298,8 @@ the team says yes. Check `details` → "This class" for the time you sent ("Clas
 - **Online class link → `virtual_link`.** When the user gives a Zoom / Meet / Teams link for a
   virtual class, pass it as `virtual_link` (a full `http(s)://` URL, else `400 validation_error`).
   It belongs to that ONE class and shows on the trainer's and learners' "Virtual Class Link"
-  card. Don't put a class's link anywhere course-level. If a virtual class has no link, the
-  backend's Google Calendar sync (every 15 min) creates the calendar event with a Google Meet
-  link and saves it to the class automatically.
+  card. Don't put a class's link anywhere course-level. If the class has no link, the
+  backend makes a Google Meet link and saves it to the class once a trainer is confirmed.
 - A newly added class starts with an **empty roster**. Learner enrolments are materialised from
   actual orders by a backend job (~1 min after a booking), not by this call.
 
@@ -375,8 +374,9 @@ GET /courses/api_trainer_classes?course_sku=C817&date=2026-10-23&trainer_email=a
   `trainer.in_course_trainer_pool` is `false` (they aren't on that course's approved trainer list),
   then run `assign_trainer` (preview → confirm → commit) and re-run the lookup to confirm
   `assigned_to_trainer: true`.
-- `google_calendar_event: true` → the class already has a Google Calendar event. Trainers are
-  not invited to class calendar events (no Google invite email); tell them the class shows in
+- `google_calendar_event: true` → the class already has a Google Calendar event. A class still
+  waiting for a trainer has one too (with no Meet link). A confirmed trainer is added as a guest
+  and Google sends no email; tell them the class shows in
   their MMS trainer calendar and My Assigned Classes, and they get the 7-day confirmation and
   3-day Welcome emails.
 
@@ -388,8 +388,9 @@ every class ending today or later.
 ### op: add_learner / op: remove_learner — Malaysia site only
 
 Google Calendar side effect (non-WSQ classes): `add_learner` adds the learner as a guest of the class's Google
-Calendar event straight away (the event and a Meet link are created if the class had none), `update_class` rewrites the
-event's title, time, venue and link from the class, and `remove_class` deletes the event. Google never emails the
+Calendar event straight away (the event is created if the class had none; the Meet link is made once a trainer is confirmed), `update_class` rewrites the
+event's title, time, venue and link from the class, `remove_learner` takes the learner off the
+event, and `remove_class` deletes it. Google never emails the
 learner. If Google is unreachable the op still succeeds; an admin can press **Sync to Google Calendar** on the class page.
 
 Put a learner on a class, or take them off. On any other site you get `404 not_available`.
@@ -407,7 +408,7 @@ Put a learner on a class, or take them off. On any other site you get `404 not_a
 - **No email goes to the learner** either way — the team informs learners (calendar invite).
 - Adding creates the learner's account if needed, so they can sign in at `/lmslogin` with their email
   (OTP) and see the class in My Classes. Removing only takes them off **this** class; their account,
-  bookings and other classes are untouched.
+  bookings and other classes are untouched. They also come off the class's Google Calendar event (no email).
 - See who is on a class: `GET /courses/api_trainer_classes?course_sku=…&date=…&include_learners=1`.
 
 **Edge cases**
