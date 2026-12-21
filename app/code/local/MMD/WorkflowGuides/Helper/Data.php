@@ -165,9 +165,9 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 'label' => 'Yes',
                 'title' => 'The LMS (ai-lms-tms) takes the learner off the class',
                 'lines' => array(
-                    'Sent to the LMS at once: the learner leaves the class (so its Admin Calendar) and its Google Calendar events',
+                    'Sent to the LMS at once: the LMS Withdrawal Subflow cancels the learner\'s TPGateway enrolment, then takes them off the class (so its Admin Calendar) and its Google Calendar events',
                     'Class with no learner left: the LMS cancels it and removes its events from the LMS Admin Calendar and Google Calendar; Google emails nobody',
-                    'The TPGateway enrolment is not cancelled by the form: staff cancel it in the LMS once the withdrawal is agreed',
+                    'TPGateway refuses the cancel: the withdrawal goes on and What Happened says so; staff cancel it in the LMS',
                     'A learner marked present, or a class that has started, is not changed: the request is Failed and staff decide',
                     'The LMS does not answer: the request is Pending and sent again every hour (24 times at most)',
                     'Then the same alert, confirmation email and status Success as below',
@@ -186,7 +186,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 'The class is removed: it leaves the Admin Calendar and All Classes, and its open trainer invitation ends',
                 'Within a minute the Google Calendar event of every class day is deleted; Google emails nobody',
                 'The course\'s date stays on the website: a new order for it forms a new class',
-                'A class that had a trainer: the trainer is named in What Happened, for staff to tell them',
+                'A class that had a trainer: within a minute the trainer is emailed that the class is cancelled, Cc the Operations team: ' . $list($ops),
             ),
         ));
         $nodes[] = array('kind' => 'process', 'who' => 'Staff', 'title' => '✉ Withdrawal alert to Finance and Operations', 'lines' => array(
@@ -300,7 +300,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 'The old class is removed: it leaves the Admin Calendar and All Classes, and its open trainer invitation ends',
                 'Within a minute the Google Calendar event of every class day is deleted; Google emails nobody',
                 'The course\'s date stays on the website: a new order for it forms a new class',
-                'A class that had a trainer: the trainer is named in What Happened, for staff to tell them',
+                'A class that had a trainer: within a minute the trainer is emailed that the class is cancelled, Cc the Operations team: ' . $list($ops),
             ),
         ));
         $nodes[] = array('kind' => 'process', 'who' => 'Learner', 'title' => '✉ Reschedule confirmation to the learner', 'lines' => array(

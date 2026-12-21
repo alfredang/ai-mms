@@ -156,7 +156,11 @@ class MMD_Refund_Model_Service extends MMD_Reschedule_Model_Service
         return $status;
     }
 
-    /** Non-WSQ: the learner's roster row is removed here; a class with nobody left is removed. */
+    /**
+     * Non-WSQ: the learner's roster row is removed here (off the Admin Calendar); a class with nobody
+     * left is cancelled, and the every-minute job removes its Google Calendar events and emails its
+     * trainer (user rule 2026-12-21).
+     */
     protected function _withdrawNonWsq(Mage_Core_Model_Abstract $lead)
     {
         $res   = Mage::getSingleton('core/resource');
@@ -182,11 +186,12 @@ class MMD_Refund_Model_Service extends MMD_Reschedule_Model_Service
         $cleanup = array('guest' => array('run_id' => (int) $run['run_id'], 'email' => $email));
         $left    = (int) $write->fetchOne("SELECT COUNT(*) FROM `$enrol` WHERE run_id = ?", array((int) $run['run_id']));
         if ($left === 0) {
+            $notice = $this->_trainerNotice($run);   // read before the class row goes
             if ($this->_cancelClass($run)) {
-                $trainer = Mage::helper('mmd_rolemanager/trainer')->resolveRunTrainer($run);
                 $note   .= ' Class ' . $run['class_id'] . ' had no learner left and was cancelled'
-                    . ($trainer && !empty($trainer['name']) ? ' (its trainer was ' . $trainer['name'] . ': please tell them)' : '') . '.';
-                $cleanup = array('events' => array('run_id' => (int) $run['run_id'], 'event_id' => (string) $run['gcal_event_id']));
+                    . $this->_trainerNoticeNote($notice) . '.';
+                $cleanup = array('events' => array('run_id' => (int) $run['run_id'], 'event_id' => (string) $run['gcal_event_id']),
+                    'trainer' => $notice);
             } else {
                 $note .= ' Class ' . $run['class_id'] . ' has no learner left; it is kept because it is linked to the LMS or the calendar import.';
             }

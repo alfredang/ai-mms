@@ -231,11 +231,12 @@ class MMD_Reschedule_Model_Service
         $cleanup = array('guest' => array('run_id' => (int) $old['run_id'], 'email' => $email));
         $left    = (int) $write->fetchOne("SELECT COUNT(*) FROM `$enrol` WHERE run_id = ?", array((int) $old['run_id']));
         if ($left === 0) {
+            $notice = $this->_trainerNotice($old);   // read before the class row goes
             if ($this->_cancelClass($old)) {
-                $trainer = Mage::helper('mmd_rolemanager/trainer')->resolveRunTrainer($old);
                 $note   .= ' Old class ' . $old['class_id'] . ' had no learner left and was cancelled'
-                    . ($trainer && !empty($trainer['name']) ? ' (its trainer was ' . $trainer['name'] . ': please tell them)' : '') . '.';
-                $cleanup = array('events' => array('run_id' => (int) $old['run_id'], 'event_id' => (string) $old['gcal_event_id']));
+                    . $this->_trainerNoticeNote($notice) . '.';
+                $cleanup = array('events' => array('run_id' => (int) $old['run_id'], 'event_id' => (string) $old['gcal_event_id']),
+                    'trainer' => $notice);
             } else {
                 $note .= ' Old class ' . $old['class_id'] . ' has no learner left; it is kept because it is linked to the LMS or the calendar import.';
             }
@@ -273,6 +274,85 @@ class MMD_Reschedule_Model_Service
             array('run_id = ?' => $runId, 'status IN (?)' => array('pending', 'resent')));
         $write->delete($res->getTableName('course_runs'), array('run_id = ?' => $runId));
         return true;
+    }
+
+    /**
+     * What the trainer of a class about to be cancelled is told (user rule 2026-12-21), read while
+     * the class row still exists. Null when the class has no trainer with an email address. The
+     * email itself goes from the every-minute cleanupCalendar job, never from the learner's request.
+     */
+    protected function _trainerNotice(array $run)
+    {
+        $trainer = Mage::helper('mmd_rolemanager/trainer')->resolveRunTrainer($run);
+        if (!$trainer || !filter_var(trim((string) $trainer['email']), FILTER_VALIDATE_EMAIL)) {
+            return $trainer && !empty($trainer['name']) ? array('email' => '', 'name' => (string) $trainer['name']) : null;
+        }
+        $title = (string) Mage::getResourceModel('catalog/product')->getAttributeRawValue((int) $run['product_id'], 'name', 0);
+        return array(
+            'email'      => trim((string) $trainer['email']),
+            'name'       => (string) $trainer['name'],
+            'class_id'   => (string) $run['class_id'],
+            'course'     => $title !== '' ? $title : (string) $run['course_sku'],
+            'code'       => (string) $run['course_sku'],
+            'start'      => (string) $run['course_start_date'],
+            'end'        => (string) $run['course_end_date'],
+            'start_time' => (string) (isset($run['course_start_time']) ? $run['course_start_time'] : ''),
+            'end_time'   => (string) (isset($run['course_end_time']) ? $run['course_end_time'] : ''),
+        );
+    }
+
+    /** The part of the request note about the trainer of a cancelled class. */
+    protected function _trainerNoticeNote($notice)
+    {
+        if (!$notice) return '';
+        return $notice['email'] !== ''
+            ? '; its trainer ' . $notice['name'] . ' is emailed that the class is cancelled'
+            : ' (its trainer ' . $notice['name'] . ' has no email address on file: please tell them)';
+    }
+
+    /** "Class cancelled" email to the trainer, Cc the Operations team. Gmail first, then Zend_Mail. */
+    public function sendClassCancelledToTrainer(array $n)
+    {
+        if (empty($n['email'])) return false;
+        $esc   = Mage::helper('core');
+        $store = (string) Mage::getStoreConfig('general/store_information/name') ?: 'Tertiary Courses';
+        $clock = function ($t) { $ts = strtotime('2000-01-01 ' . $t); return $t !== '' && $ts ? date('g:i A', $ts) : (string) $t; };
+        $times = trim($clock($n['start_time']) . ($n['end_time'] !== '' ? ' to ' . $clock($n['end_time']) : ''));
+        $subject = 'Class cancelled: ' . $n['course'] . ' (' . $n['class_id'] . '), ' . $this->dateRange($n['start'], $n['end']);
+        $row = function ($label, $value) use ($esc) {
+            return '<tr><td style="padding:4px 12px 4px 0;color:#555">' . $label . '</td><td style="padding:4px 0"><strong>'
+                . $esc->escapeHtml($value) . '</strong></td></tr>';
+        };
+        $html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">'
+            . '<p>Dear ' . $esc->escapeHtml($n['name']) . ',</p>'
+            . '<p>The class below has been <strong>cancelled</strong>: its last learner withdrew or moved to another class, '
+            . 'so no learner is left. You do not need to conduct it, and its Google Calendar events have been removed.</p>'
+            . '<table style="border-collapse:collapse">'
+            . $row('Course', $n['course']) . $row('Course Code', $n['code']) . $row('Class ID', $n['class_id'])
+            . $row('Date', $this->dateRange($n['start'], $n['end'])) . ($times !== '' ? $row('Time', $times) : '')
+            . '</table>'
+            . '<p>If a learner registers for this date again, a new class is formed and you may be invited again.</p>'
+            . '<p>Thank you,<br>' . $esc->escapeHtml($store) . '</p></div>';
+        $cc = array_values(array_filter(Mage::helper('mmd_email/teams')->emails('operations'), function ($a) use ($n) {
+            return strcasecmp($a, $n['email']) !== 0;
+        }));
+        try {
+            Mage::helper('mmd_email/gmail')->send($n['email'], $subject, $html, $store, $cc);
+            return true;
+        } catch (Exception $e) {
+            Mage::log('class cancelled mail: Gmail failed, trying Zend_Mail: ' . $e->getMessage(), Zend_Log::WARN, self::LOG_FILE);
+        }
+        try {
+            $mail = new Zend_Mail('UTF-8');
+            $mail->addTo($n['email'], $n['name']);
+            $mail->setFrom(Mage::getStoreConfig('trans_email/ident_general/email') ?: 'noreply@tertiarycourses.com.sg', $store);
+            foreach ($cc as $address) $mail->addCc($address);
+            $mail->setSubject($subject)->setBodyHtml($html)->send();
+            return true;
+        } catch (Exception $e) {
+            Mage::log('class cancelled mail to ' . $n['email'] . ' failed: ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
+            return false;
+        }
     }
 
     /** WSQ: the LMS moves the learner, invites a trainer for the new class and cancels an emptied old class. */
@@ -422,7 +502,10 @@ class MMD_Reschedule_Model_Service
 
     /* ------------------------------------------------------------------ jobs */
 
-    /** Every minute: the Google Calendar work of the requests just done. One try per request. */
+    /**
+     * Every minute: the Google Calendar work of the requests just done, and the "class cancelled"
+     * email to the trainer of a class a request emptied. One try per request.
+     */
     public function cleanupCalendar()
     {
         $leads = Mage::getModel($this->_leadModel)->getCollection()
@@ -435,6 +518,9 @@ class MMD_Reschedule_Model_Service
             $lead->setGcalCleanup(null)->save();   // cleared first: a write that fails is not tried for ever
             if (!empty($work['events'])) {
                 $gcal->removeClassEvents((int) $work['events']['run_id'], (string) $work['events']['event_id']);
+                if (!empty($work['trainer']['email'])) {
+                    $this->sendClassCancelledToTrainer($work['trainer']);
+                }
             } elseif (!empty($work['guest'])) {
                 $gcal->removeGuest((int) $work['guest']['run_id'], (string) $work['guest']['email']);
             }
