@@ -9,16 +9,17 @@
     var search = document.getElementById('wfx-search'), more = document.getElementById('wfx-more');
     var count = document.getElementById('wfx-count'), refresh = document.getElementById('wfx-refresh');
     var filters = root.querySelectorAll('.wfx-filter');
-    var RUN = { success: 'Completed', waiting: 'Processing', error: 'Failed' };
-    var STEP = { ok: 'Completed', error: 'Failed', wait: 'Processing', skip: 'Not needed', none: 'Not reached' };
+    var RUN = { success: 'Completed', waiting: 'Processing', error: 'Failed', stopped: 'Stopped' };
+    var STEP = { ok: 'Completed', error: 'Failed', wait: 'Processing', skip: 'Not needed', none: 'Not reached', stop: 'Stopped' };
     var MARK = {
         ok: '<circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/>',
         error: '<circle cx="12" cy="12" r="10"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/>',
         wait: '<circle cx="12" cy="12" r="10"/><path d="M12 7v5.5l3.5 2"/>',
+        stop: '<circle cx="12" cy="12" r="10"/><path d="M9 9h6v6H9z"/>',
         skip: '<circle cx="12" cy="12" r="10"/><path d="M8 12h8"/>',
         none: '<circle cx="12" cy="12" r="10" stroke-dasharray="3 3"/>'
     };
-    var EVERY = 15000, runs = [], info = {}, status = '', open = 0, shown = false, older = false, timer = null, typing = null, ask = 0;
+    var EVERY = 15000, runs = [], info = {}, status = '', open = '', shown = false, older = false, timer = null, typing = null, ask = 0;
 
     function el(tag, cls, text) {
         var n = document.createElement(tag);
@@ -40,7 +41,7 @@
     function load(opts) {
         opts = opts || {};
         var q = (url.indexOf('?') < 0 ? '?' : '&') + 'status=' + status + '&q=' + encodeURIComponent(search.value.trim())
-            + (opts.sync ? '&sync=1' : '') + (opts.before ? '&before=' + opts.before : '');
+            + (opts.sync ? '&sync=1' : '') + (opts.before ? '&before=' + encodeURIComponent(opts.before) : '');
         var mine = ++ask, xhr = new XMLHttpRequest();
         xhr.open('GET', url + q);
         xhr.onload = function () {
@@ -71,7 +72,7 @@
         say(runs.length ? '' : (info.counts[''] ? 'No execution matches.'
             : 'No execution yet. The next run of this workflow is listed here with its steps, and is kept for ' + info.keep_days + ' days.'));
         more.hidden = !info.more;
-        count.textContent = runs.length ? 'Showing ' + runs.length + ' of ' + info.total + ', newest first.' : '';
+        count.textContent = (runs.length ? 'Showing ' + runs.length + ' of ' + info.total + ', newest first. ' : '') + (info.notice || '');
         if (focused) {
             var back = rows.querySelector('.wfx-open[data-id="' + focused + '"]');
             if (back) back.focus({ preventScroll: true });
@@ -87,7 +88,7 @@
         name.setAttribute('tabindex', '0');
         name.setAttribute('aria-expanded', on ? 'true' : 'false');
         name.setAttribute('data-id', r.id);
-        add(what, name, el('div', 'wfx-sub', (r.trigger ? 'Started by: ' + r.trigger : '') + (r.attempts > 1 ? ' · ' + r.attempts + ' attempts' : '')));
+        add(what, name, r.about ? el('div', '', r.about) : null, el('div', 'wfx-sub', (r.trigger ? 'Started by: ' + r.trigger : '') + (r.attempts > 1 ? ' · ' + r.attempts + ' attempts' : '')));
         var dots = el('div', 'wfx-dots');
         r.steps.forEach(function (s) {
             var m = mark(s.state);
@@ -95,11 +96,12 @@
             dots.appendChild(m);
         });
         var names = function (state) { return r.steps.filter(function (s) { return s.state === state; }).map(function (s) { return s.title; }); };
-        var bad = names('error'), now = names('wait');
+        var bad = names('error'), now = names('wait'), stop = names('stop');
         add(steps, dots, el('div', 'wfx-now', bad.length ? 'Issue at: ' + bad.join(', ')
+            : r.status === 'stopped' ? 'Stopped at: ' + stop.join(', ')
             : r.status === 'waiting' ? 'Now at: ' + (now.length ? now.join(', ') : 'the next step') : 'All steps done'));
         return add(tr, add(el('td'), el('span', 'wfx-pill', RUN[r.status])), what, el('td', '', r.start),
-            el('td', r.end ? '' : 'wfx-sub', r.end || 'In progress'), el('td', '', r.duration + (r.status === 'waiting' ? ' so far' : '')), steps);
+            el('td', r.end ? '' : 'wfx-sub', r.end || (r.status === 'waiting' ? 'In progress' : 'Not recorded')), el('td', '', r.duration + (r.status === 'waiting' ? ' so far' : '')), steps);
     }
 
     function detail(r) {
@@ -117,8 +119,8 @@
     function toggle(e) {
         var tr = e.target.closest('.wfx-row');
         if (!tr) return;
-        var id = parseInt(tr.getAttribute('data-id'), 10);
-        open = open === id ? 0 : id;
+        var id = tr.getAttribute('data-id');
+        open = open === id ? '' : id;
         paint();
     }
     rows.addEventListener('click', toggle);

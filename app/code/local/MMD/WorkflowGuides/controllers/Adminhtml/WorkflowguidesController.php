@@ -29,7 +29,7 @@ class MMD_WorkflowGuides_Adminhtml_WorkflowguidesController extends Mage_Adminht
                 $model->refresh($guide);
             }
             $out = array('ok' => true, 'unit' => $plans[$guide]['unit'], 'keep_days' => MMD_WorkflowGuides_Model_Execution::KEEP_DAYS)
-                + $model->page($guide, (string) $this->getRequest()->getParam('status'), (int) $this->getRequest()->getParam('before'), 50,
+                + $model->page($guide, (string) $this->getRequest()->getParam('status'), (string) $this->getRequest()->getParam('before'), 50,
                     trim(mb_substr((string) $this->getRequest()->getParam('q'), 0, 100)));
         }
         $this->getResponse()->setHeader('Content-Type', 'application/json', true)->setBody(json_encode($out));

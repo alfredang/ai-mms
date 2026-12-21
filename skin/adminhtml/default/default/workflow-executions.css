@@ -23,7 +23,9 @@ body.adminhtml-workflowguides-index .wfx { --wfx: var(--t5, #6b7280); }
 body.adminhtml-workflowguides-index .wfx .is-success,
 body.adminhtml-workflowguides-index .wfx .is-ok { --wfx: var(--green, #10b981); }
 body.adminhtml-workflowguides-index .wfx .is-waiting,
-body.adminhtml-workflowguides-index .wfx .is-wait { --wfx: var(--yellow, #fbbf24); }
+body.adminhtml-workflowguides-index .wfx .is-wait,
+body.adminhtml-workflowguides-index .wfx .is-stopped,
+body.adminhtml-workflowguides-index .wfx .is-stop { --wfx: var(--yellow, #fbbf24); }
 body.adminhtml-workflowguides-index .wfx .is-error { --wfx: var(--red-soft, #f87171); }
 body.adminhtml-workflowguides-index .wfx .is-skip,
 body.adminhtml-workflowguides-index .wfx .is-none { --wfx: var(--t5, #6b7280); }

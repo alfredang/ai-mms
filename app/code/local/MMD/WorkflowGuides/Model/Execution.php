@@ -21,6 +21,8 @@ class MMD_WorkflowGuides_Model_Execution
     const TABLE     = 'mmd_workflow_execution';
     const LOG_FILE  = 'workflow-execution.log';
     const KEEP_DAYS = 90;
+    /** Workflows the LMS carries out: their page lists the LMS's own executions (user request 2026-12-22). */
+    const LMS_GUIDES = array('registration', 'wsq-registration');
     /** Minutes the every-minute worker has to write the Google Calendar events before the step is Failed. */
     const CALENDAR_MINUTES = 20;
 
@@ -217,9 +219,11 @@ class MMD_WorkflowGuides_Model_Execution
         return $out;
     }
 
-    /** One page of a workflow's runs for the Execution tab, newest first. */
-    public function page($workflow, $status = '', $before = 0, $size = 50, $search = '')
+    /** One page of a workflow's runs for the Execution tab, newest first. $before = the id of the last run shown. */
+    public function page($workflow, $status = '', $before = '', $size = 50, $search = '')
     {
+        $lms = in_array($workflow, self::LMS_GUIDES, true) ? Mage::getModel('courses/lmsOrderPush')->executions() : null;
+        if (is_array($lms)) return $this->_pageWithLms($workflow, $lms, $status, $before, $size, $search);
         $table  = $this->_t(self::TABLE);
         $counts = array('' => 0, 'success' => 0, 'waiting' => 0, 'error' => 0);
         foreach ($this->_db()->fetchPairs("SELECT status, COUNT(*) FROM `$table` WHERE workflow = ? GROUP BY status", array($workflow)) as $state => $n) {
@@ -238,27 +242,90 @@ class MMD_WorkflowGuides_Model_Execution
             $bind[] = $status;
         }
         $total = (int) $this->_db()->fetchOne("SELECT COUNT(*) FROM `$table` WHERE $where", $bind);
-        if ($before > 0) {
+        if ((int) $before > 0) {
             $where .= ' AND execution_id < ?';
             $bind[] = (int) $before;
         }
         $rows = $this->_db()->fetchAll("SELECT * FROM `$table` WHERE $where ORDER BY execution_id DESC LIMIT " . ((int) $size + 1), $bind);
         $more = count($rows) > $size;
-        $date = Mage::getModel('core/date');
-        $when = function ($utc, $format = 'j M Y, H:i:s') use ($date) { return $utc ? $date->date($format, substr($utc, 0, 19)) : ''; };
-        $runs = array();
-        foreach (array_slice($rows, 0, $size) as $x) {
-            $end   = $x['finished_at'] ? self::_seconds($x['finished_at']) : microtime(true);
-            $steps = array();
-            foreach (self::describe($x) as $s) {
-                $steps[] = array('title' => $s['title'], 'state' => $s['state'], 'message' => $s['message'], 'at' => $when($s['at']));
-            }
-            $runs[] = array('id' => (int) $x['execution_id'], 'status' => $x['status'], 'subject' => (string) $x['subject'],
-                'trigger' => (string) $x['trigger_label'], 'attempts' => (int) $x['attempts'],
-                'start' => $when($x['started_at']), 'end' => $when($x['finished_at']),
-                'duration' => self::_duration($end - self::_seconds($x['started_at'])), 'steps' => $steps);
+        $runs = array_map(array($this, '_localRun'), array_slice($rows, 0, $size));
+        return array('runs' => $runs, 'more' => $more, 'counts' => $counts, 'total' => $total,
+            'notice' => $lms === false ? 'The LMS could not be reached: only the runs recorded on this website are listed.' : '');
+    }
+
+    /** A row of the log as the page shows it. */
+    protected function _localRun(array $x)
+    {
+        $end   = $x['finished_at'] ? self::_seconds($x['finished_at']) : microtime(true);
+        $steps = array();
+        foreach (self::describe($x) as $s) {
+            $steps[] = array('title' => $s['title'], 'state' => $s['state'], 'message' => $s['message'], 'at' => $this->_when($s['at']));
         }
-        return array('runs' => $runs, 'more' => $more, 'counts' => $counts, 'total' => $total);
+        return array('id' => (string) $x['execution_id'], 'status' => $x['status'], 'subject' => (string) $x['subject'], 'about' => '',
+            'trigger' => (string) $x['trigger_label'], 'attempts' => (int) $x['attempts'],
+            'start' => $this->_when($x['started_at']), 'end' => $this->_when($x['finished_at']),
+            'duration' => self::_duration($end - self::_seconds($x['started_at'])), 'steps' => $steps);
+    }
+
+    /** An execution of the LMS as the page shows it, with the LMS's own steps, times and status. */
+    protected function _lmsRun(array $x)
+    {
+        $status = array('completed' => 'success', 'failed' => 'error', 'stopped' => 'stopped');
+        $state  = array('completed' => 'ok', 'failed' => 'error', 'processing' => 'wait', 'skipped' => 'skip', 'stopped' => 'stop');
+        $steps  = array();
+        foreach ((array) ($x['steps'] ?? array()) as $s) {
+            $steps[] = array('title' => self::_plain($s['name'] ?? ''), 'state' => $state[$s['status'] ?? ''] ?? 'none',
+                'message' => self::_clean($s['detail'] ?? ''), 'at' => $this->_when(self::_fromIso($s['at'] ?? '')));
+        }
+        $s = isset($x['durationMs']) ? $x['durationMs'] / 1000 : null;
+        return array('id' => 'lms-' . ($x['id'] ?? ''), 'status' => $status[$x['status'] ?? ''] ?? 'waiting',
+            'subject' => self::_plain($x['title'] ?? ''), 'about' => self::_clean($x['subtitle'] ?? ''),
+            'trigger' => self::_plain($x['trigger'] ?? ''), 'attempts' => 1,
+            'start' => $this->_when(self::_fromIso($x['startedAt'] ?? '')), 'end' => $this->_when(self::_fromIso($x['finishedAt'] ?? '')),
+            'duration' => $s === null ? '' : self::_duration($s < 1 ? $s : floor($s)), 'steps' => $steps);
+    }
+
+    /**
+     * The LMS's executions together with what only this website knows: an order the LMS does not hold, a
+     * cancellation it did not take, and the non-WSQ courses of Web Registration. An order is listed once.
+     */
+    protected function _pageWithLms($workflow, array $lms, $status, $before, $size, $search)
+    {
+        $all  = array();
+        $held = array();
+        foreach ($lms as $x) {
+            $held[preg_replace('/^Order /', '', (string) ($x['title'] ?? ''))] = true;
+            $all[] = array('at' => self::_fromIso($x['startedAt'] ?? '')) + $this->_lmsRun($x);
+        }
+        foreach ($this->_waiting($workflow, '1 = 1') as $x) {
+            $ref  = explode(':', (string) $x['ref_key']) + array('', '', '');
+            $only = ($ref[2] === 'cancelled' && $x['status'] === 'error') || isset(((array) json_decode($x['steps'], true))['nonwsq']);
+            if (isset($held[$ref[1]]) && !$only) continue;
+            $all[] = array('at' => $x['started_at']) + $this->_localRun($x);
+        }
+        usort($all, function ($a, $b) { return strcmp($b['at'], $a['at']); });
+
+        $counts = array('' => count($all), 'success' => 0, 'waiting' => 0, 'error' => 0);
+        foreach ($all as $r) $counts[$r['status']] = ($counts[$r['status']] ?? 0) + 1;
+        $all = array_values(array_filter($all, function ($r) use ($status, $search) {
+            return ($status === '' || $r['status'] === $status)
+                && ($search === '' || mb_stripos($r['subject'] . ' ' . $r['about'] . ' ' . $r['trigger'], $search) !== false);
+        }));
+        $from = $before === '' ? 0 : (int) array_search($before, array_column($all, 'id'), true) + 1;
+        return array('runs' => array_slice($all, $from, $size), 'more' => count($all) > $from + $size, 'counts' => $counts,
+            'total' => count($all), 'notice' => '');
+    }
+
+    /** A UTC time of the log in the site's time zone. */
+    protected function _when($utc)
+    {
+        return $utc ? Mage::getModel('core/date')->date('j M Y, H:i:s', substr($utc, 0, 19)) : '';
+    }
+
+    /** 2026-12-21T14:24:21.351Z as the log keeps a time. */
+    protected static function _fromIso($iso)
+    {
+        return preg_match('/^(\d{4}-\d\d-\d\d)T(\d\d:\d\d:\d\d)(\.\d{3})?/', (string) $iso, $m) ? $m[1] . ' ' . $m[2] . ($m[3] ?? '') : '';
     }
 
     /* ------------------------------------------------------------------ the job */

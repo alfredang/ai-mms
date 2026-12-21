@@ -384,7 +384,7 @@ $_wfgCategoryIcon = function ($emoji) {
                     <?php foreach (array('' => $this->__('All'), 'success' => $this->__('Completed'), 'waiting' => $this->__('Processing'), 'error' => $this->__('Failed')) as $_s => $_l): ?>
                     <button type="button" class="wfx-filter<?php echo $_s === '' ? ' is-on' : '' ?>" data-status="<?php echo $_s ?>" aria-pressed="<?php echo $_s === '' ? 'true' : 'false' ?>"><?php echo $_l ?> (<i>0</i>)</button>
                     <?php endforeach; ?>
-                    <input type="search" class="input-text" id="wfx-search" placeholder="<?php echo $this->__('Search name or class') ?>" aria-label="<?php echo $this->__('Search the executions') ?>" />
+                    <input type="search" class="input-text" id="wfx-search" placeholder="<?php echo $this->__('Search name, order or class') ?>" aria-label="<?php echo $this->__('Search the executions') ?>" />
                     <button type="button" class="mm-btn mm-btn-ghost" id="wfx-refresh"><?php echo $this->__('Refresh') ?></button>
                 </div>
                 <div class="wfx-card">
