@@ -7,7 +7,10 @@
  *   ?category=<id>  that category's workflow cards
  *   ?guide=<id>     one workflow: its animated flow chart, drawn like the ai-lms-tms Direct
  *                   Application chart (one column of steps, decision diamonds, and on the right
- *                   the numbered escalation points E1..En), with an Email Alerts tab
+ *                   the numbered escalation points E1..En), with its email alerts (escalation
+ *                   points, recipients) in a closed section below the chart. Two tabs only (user
+ *                   request 2026-12-22): Workflow and Execution, the log of its runs (n8n style;
+ *                   MMD_WorkflowGuides_Model_Execution). No API or database wording on this page.
  */
 $roleCode = Mage::helper('mmd_rolemanager')->getActiveRoleCode();
 $categories = Mage::helper('mmd_workflowguides')->getGuidesForRole($roleCode);
@@ -82,7 +85,10 @@ $_wfgCategoryIcon = function ($emoji) {
             }
         }
         $_wfgEscNo = 0;
-        $_wfgTab = (($_wfgEsc || $_wfgEmails) && $this->getRequest()->getParam('tab') === 'emails') ? 'emails' : 'flow';
+        // The runs name learners, so the Execution tab is for those who run the site.
+        $_wfgHasRuns = $_wfgCanEdit && array_key_exists($activeGuide['id'], MMD_WorkflowGuides_Model_Execution::plans());
+        $_wfgTab = ($_wfgHasRuns && $this->getRequest()->getParam('tab') === 'executions') ? 'executions' : 'flow';
+        $_wfgMailOpen = $this->getRequest()->getParam('tab') === 'emails';
 
         $_wfgList = function ($value) {
             if (!is_array($value)) {
@@ -150,9 +156,9 @@ $_wfgCategoryIcon = function ($emoji) {
 
         <div class="wfg-toolbar">
             <div class="wfg-tabs" role="tablist" aria-label="<?php echo $this->escapeHtml($_wfgFullTitle) ?>">
-                <button type="button" role="tab" class="wfg-tab<?php echo $_wfgTab === 'flow' ? ' is-on' : '' ?>" data-tab="flow" aria-selected="<?php echo $_wfgTab === 'flow' ? 'true' : 'false' ?>"><?php echo $this->__('Flows') ?></button>
-                <?php if ($_wfgEsc || $_wfgEmails): ?>
-                <button type="button" role="tab" class="wfg-tab<?php echo $_wfgTab === 'emails' ? ' is-on' : '' ?>" data-tab="emails" aria-selected="<?php echo $_wfgTab === 'emails' ? 'true' : 'false' ?>"><?php echo $this->__('Email Alerts (%s)', count($_wfgEsc) + count($_wfgEmails)) ?></button>
+                <button type="button" role="tab" class="wfg-tab<?php echo $_wfgTab === 'flow' ? ' is-on' : '' ?>" data-tab="flow" aria-selected="<?php echo $_wfgTab === 'flow' ? 'true' : 'false' ?>"><?php echo $this->__('Workflow') ?></button>
+                <?php if ($_wfgHasRuns): ?>
+                <button type="button" role="tab" class="wfg-tab<?php echo $_wfgTab === 'executions' ? ' is-on' : '' ?>" data-tab="executions" aria-selected="<?php echo $_wfgTab === 'executions' ? 'true' : 'false' ?>"><?php echo $this->__('Execution') ?></button>
                 <?php endif; ?>
             </div>
             <span class="wfg-flow-ctrls"<?php echo $_wfgTab === 'flow' ? '' : ' hidden' ?>>
@@ -177,75 +183,6 @@ $_wfgCategoryIcon = function ($emoji) {
         </div>
         <?php if ($_wfgStatus['state'] === 'stopped'): ?>
             <p class="wfg-stopped" role="status"><?php echo $this->escapeHtml($this->__('Stopped due to an issue: %s', $_wfgStatus['detail'])) ?></p>
-        <?php endif; ?>
-
-        <?php if ($_wfgEsc || $_wfgEmails): ?>
-        <div class="wfg-pane" data-pane="emails"<?php echo $_wfgTab === 'emails' ? '' : ' hidden' ?>>
-            <?php if ($_wfgEsc): ?>
-            <div class="wfg-esc-panel">
-                <p class="wfg-esc-panel-title"><?php echo $this->__('Escalation points') ?></p>
-                <p class="wfg-esc-panel-hint"><?php echo $this->escapeHtml($flow['alerts_note']) ?></p>
-                <table class="wfg-mail-table wfg-esc-table">
-                    <thead><tr>
-                        <th><?php echo $this->__('No.') ?></th><th><?php echo $this->__('Escalation point') ?></th><th><?php echo $this->__('Raised when') ?></th><th><?php echo $this->__('Who is told') ?></th><th><?php echo $this->__('What the admin does') ?></th>
-                    </tr></thead>
-                    <tbody>
-                    <?php foreach ($_wfgEsc as $i => $esc): ?>
-                        <tr>
-                            <td><span class="wfg-esc-no">E<?php echo $i + 1 ?></span></td>
-                            <td class="wrap"><span class="wfg-mail-name"><?php echo $this->escapeHtml($esc['decision']) ?></span></td>
-                            <td class="wrap"><?php echo $this->escapeHtml($esc['title']) ?></td>
-                            <td class="wrap"><?php echo $this->escapeHtml($_wfgTold($esc)) ?></td>
-                            <td class="wrap"><?php echo $this->escapeHtml($esc['action']) ?></td>
-                        </tr>
-                    <?php endforeach; ?>
-                    </tbody>
-                </table>
-            </div>
-            <?php endif; ?>
-            <?php if ($_wfgEmails): ?>
-            <p class="wfg-esc-panel-title"><?php echo $this->__('Emails of this workflow') ?></p>
-            <table class="wfg-mail-table">
-                <thead><tr>
-                    <th><?php echo $this->__('Email') ?></th><th><?php echo $this->__('Sent when') ?></th><th><?php echo $this->__('To') ?></th><th><?php echo $this->__('Cc') ?></th><th><?php echo $this->__('Where to edit') ?></th>
-                </tr></thead>
-                <tbody>
-                <?php foreach ($_wfgEmails as $_m): ?>
-                    <tr>
-                        <td class="wrap">
-                            <span class="wfg-mail-name"><?php echo $this->escapeHtml($_m['name']) ?></span>
-                            <span class="wfg-mail-kind wfg-mail-kind-<?php echo $_m['kind'] ?>"><?php echo $_m['kind'] === 'alert' ? $this->__('Staff alert') : $this->__('Email') ?></span>
-                            <?php if ($_m['lane'] !== ''): ?><span class="wfg-mail-kind"><?php echo $this->escapeHtml($_m['lane']) ?></span><?php endif; ?>
-                            <?php if ($_m['note'] !== ''): ?><span class="wfg-mail-note"><?php echo $this->escapeHtml($_m['note']) ?></span><?php endif; ?>
-                        </td>
-                        <td class="wrap"><?php echo $this->escapeHtml($_m['when']) ?></td>
-                        <td class="wrap"><?php echo $_wfgList($_m['to']) ?></td>
-                        <td class="wrap"><?php echo $_wfgList($_m['cc']) ?></td>
-                        <td class="wrap"><?php echo $this->escapeHtml($_m['configure']) ?>
-                            <?php if ($_wfgCanEdit && !empty($_m['templates'])): foreach ($_m['templates'] as $_t): ?>
-                                <a class="wfg-mail-edit" href="<?php echo $_t['url'] ?>"><?php echo $this->escapeHtml($this->__('Edit wording: %s', $_t['label'])) ?></a>
-                            <?php endforeach; endif; ?>
-                        </td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
-            <?php endif; ?>
-            <?php if ($_wfgCanEdit && !empty($flow['recipients_form'])): ?>
-            <form class="wfg-mail-form" method="post" action="<?php echo $this->getUrl('adminhtml/workflowguides/saveRecipients') ?>">
-                <input type="hidden" name="form_key" value="<?php echo Mage::getSingleton('core/session')->getFormKey() ?>" />
-                <input type="hidden" name="guide" value="<?php echo $this->escapeHtml($activeGuide['id']) ?>" />
-                <div class="wfg-mail-form-title"><?php echo $this->__('Email lists of this workflow') ?></div>
-                <p class="wfg-mail-form-hint"><?php echo $this->__('Separate addresses with a comma. Leave a list empty to send to nobody.') ?></p>
-                <?php foreach (MMD_WorkflowGuides_Helper_Status::recipientFields() as $_field => $_def):
-                    if (!in_array($_field, $flow['recipients_form'], true)) continue; ?>
-                <label class="wfg-mail-field"><span><?php echo $this->escapeHtml($_wfgStatusHelper->recipientLabel($_field)) ?></span>
-                    <input type="text" class="input-text" name="<?php echo $_field ?>" value="<?php echo $this->escapeHtml(implode(', ', $_wfgStatusHelper->addresses($_def))) ?>" /></label>
-                <?php endforeach; ?>
-                <button type="submit" class="mm-btn mm-btn-primary mm-btn-sm"><?php echo $this->__('Save email lists') ?></button>
-            </form>
-            <?php endif; ?>
-        </div>
         <?php endif; ?>
 
         <div class="wfg-pane" data-pane="flow"<?php echo $_wfgTab === 'flow' ? '' : ' hidden' ?>>
@@ -367,7 +304,100 @@ $_wfgCategoryIcon = function ($emoji) {
                     </div>
                 <?php endforeach; ?>
             </div>
+            <?php if ($_wfgEsc || $_wfgEmails): ?>
+            <details class="wfg-alerts" id="wfg-alerts"<?php echo $_wfgMailOpen ? ' open' : '' ?>>
+                <summary><?php echo $this->__('Email alerts (%s)', count($_wfgEsc) + count($_wfgEmails)) ?></summary>
+                <?php if ($_wfgEsc): ?>
+                <div class="wfg-esc-panel">
+                    <p class="wfg-esc-panel-title"><?php echo $this->__('Escalation points') ?></p>
+                    <p class="wfg-esc-panel-hint"><?php echo $this->escapeHtml($flow['alerts_note']) ?></p>
+                    <table class="wfg-mail-table wfg-esc-table">
+                        <thead><tr>
+                            <th><?php echo $this->__('No.') ?></th><th><?php echo $this->__('Escalation point') ?></th><th><?php echo $this->__('Raised when') ?></th><th><?php echo $this->__('Who is told') ?></th><th><?php echo $this->__('What the admin does') ?></th>
+                        </tr></thead>
+                        <tbody>
+                        <?php foreach ($_wfgEsc as $i => $esc): ?>
+                            <tr>
+                                <td><span class="wfg-esc-no">E<?php echo $i + 1 ?></span></td>
+                                <td class="wrap"><span class="wfg-mail-name"><?php echo $this->escapeHtml($esc['decision']) ?></span></td>
+                                <td class="wrap"><?php echo $this->escapeHtml($esc['title']) ?></td>
+                                <td class="wrap"><?php echo $this->escapeHtml($_wfgTold($esc)) ?></td>
+                                <td class="wrap"><?php echo $this->escapeHtml($esc['action']) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <?php endif; ?>
+                <?php if ($_wfgEmails): ?>
+                <p class="wfg-esc-panel-title"><?php echo $this->__('Emails of this workflow') ?></p>
+                <table class="wfg-mail-table">
+                    <thead><tr>
+                        <th><?php echo $this->__('Email') ?></th><th><?php echo $this->__('Sent when') ?></th><th><?php echo $this->__('To') ?></th><th><?php echo $this->__('Cc') ?></th><th><?php echo $this->__('Where to edit') ?></th>
+                    </tr></thead>
+                    <tbody>
+                    <?php foreach ($_wfgEmails as $_m): ?>
+                        <tr>
+                            <td class="wrap">
+                                <span class="wfg-mail-name"><?php echo $this->escapeHtml($_m['name']) ?></span>
+                                <span class="wfg-mail-kind wfg-mail-kind-<?php echo $_m['kind'] ?>"><?php echo $_m['kind'] === 'alert' ? $this->__('Staff alert') : $this->__('Email') ?></span>
+                                <?php if ($_m['lane'] !== ''): ?><span class="wfg-mail-kind"><?php echo $this->escapeHtml($_m['lane']) ?></span><?php endif; ?>
+                                <?php if ($_m['note'] !== ''): ?><span class="wfg-mail-note"><?php echo $this->escapeHtml($_m['note']) ?></span><?php endif; ?>
+                            </td>
+                            <td class="wrap"><?php echo $this->escapeHtml($_m['when']) ?></td>
+                            <td class="wrap"><?php echo $_wfgList($_m['to']) ?></td>
+                            <td class="wrap"><?php echo $_wfgList($_m['cc']) ?></td>
+                            <td class="wrap"><?php echo $this->escapeHtml($_m['configure']) ?>
+                                <?php if ($_wfgCanEdit && !empty($_m['templates'])): foreach ($_m['templates'] as $_t): ?>
+                                    <a class="wfg-mail-edit" href="<?php echo $_t['url'] ?>"><?php echo $this->escapeHtml($this->__('Edit wording: %s', $_t['label'])) ?></a>
+                                <?php endforeach; endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+                <?php endif; ?>
+                <?php if ($_wfgCanEdit && !empty($flow['recipients_form'])): ?>
+                <form class="wfg-mail-form" method="post" action="<?php echo $this->getUrl('adminhtml/workflowguides/saveRecipients') ?>">
+                    <input type="hidden" name="form_key" value="<?php echo Mage::getSingleton('core/session')->getFormKey() ?>" />
+                    <input type="hidden" name="guide" value="<?php echo $this->escapeHtml($activeGuide['id']) ?>" />
+                    <div class="wfg-mail-form-title"><?php echo $this->__('Email lists of this workflow') ?></div>
+                    <p class="wfg-mail-form-hint"><?php echo $this->__('Separate addresses with a comma. Leave a list empty to send to nobody.') ?></p>
+                    <?php foreach (MMD_WorkflowGuides_Helper_Status::recipientFields() as $_field => $_def):
+                        if (!in_array($_field, $flow['recipients_form'], true)) continue; ?>
+                    <label class="wfg-mail-field"><span><?php echo $this->escapeHtml($_wfgStatusHelper->recipientLabel($_field)) ?></span>
+                        <input type="text" class="input-text" name="<?php echo $_field ?>" value="<?php echo $this->escapeHtml(implode(', ', $_wfgStatusHelper->addresses($_def))) ?>" /></label>
+                    <?php endforeach; ?>
+                    <button type="submit" class="mm-btn mm-btn-primary mm-btn-sm"><?php echo $this->__('Save email lists') ?></button>
+                </form>
+                <?php endif; ?>
+            </details>
+            <?php endif; ?>
         </div>
+
+        <?php if ($_wfgHasRuns):
+            $_wfgSkin = Mage::getBaseDir() . '/skin/adminhtml/default/default/'; ?>
+        <link rel="stylesheet" href="<?php echo $this->getSkinUrl('workflow-executions.css') ?>?v=<?php echo (int) @filemtime($_wfgSkin . 'workflow-executions.css') ?>" />
+        <div class="wfg-pane" data-pane="executions"<?php echo $_wfgTab === 'executions' ? '' : ' hidden' ?>>
+            <div class="wfx" id="wfx" data-url="<?php echo $this->escapeHtml(Mage::helper('adminhtml')->getUrl('adminhtml/workflowguides/executions', array('guide' => $activeGuide['id']))) ?>">
+                <div class="wfx-list-col">
+                    <div class="wfx-bar">
+                        <select class="mm-select-sm" id="wfx-filter" aria-label="<?php echo $this->__('Status') ?>">
+                            <option value=""><?php echo $this->__('All') ?></option>
+                            <option value="success"><?php echo $this->__('Completed') ?></option>
+                            <option value="waiting"><?php echo $this->__('Processing') ?></option>
+                            <option value="error"><?php echo $this->__('Failed') ?></option>
+                        </select>
+                        <button type="button" class="mm-btn mm-btn-ghost mm-btn-sm" id="wfx-refresh"><?php echo $this->__('Refresh') ?></button>
+                    </div>
+                    <div class="wfx-list" id="wfx-list" aria-live="polite"></div>
+                    <button type="button" class="mm-btn mm-btn-ghost mm-btn-sm" id="wfx-more" hidden><?php echo $this->__('Show older') ?></button>
+                </div>
+                <div class="wfx-run" id="wfx-run"></div>
+            </div>
+        </div>
+        <script src="<?php echo $this->getSkinUrl('js/workflow-executions.js') ?>?v=<?php echo (int) @filemtime($_wfgSkin . 'js/workflow-executions.js') ?>"></script>
+        <?php endif; ?>
         <script type="text/javascript">
         (function () {
             var root = document.getElementById('wfg-flow');
@@ -412,8 +442,11 @@ $_wfgCategoryIcon = function ($emoji) {
                     }
                     for (var p = 0; p < panes.length; p++) panes[p].hidden = panes[p].getAttribute('data-pane') !== this.getAttribute('data-tab');
                     ctrls.hidden = this.getAttribute('data-tab') !== 'flow';
+                    if (window.wfxShow) window.wfxShow(this.getAttribute('data-tab') === 'executions');
                 };
             }
+            if (window.wfxShow) window.wfxShow(<?php echo $_wfgTab === 'executions' ? 'true' : 'false' ?>);
+            <?php if ($_wfgMailOpen): ?>if (document.getElementById('wfg-alerts')) document.getElementById('wfg-alerts').scrollIntoView();<?php endif; ?>
             var toggle = document.getElementById('wfg-share-toggle'), menu = document.getElementById('wfg-share-menu'), copy = document.getElementById('wfg-share-copy');
             toggle.onclick = function (e) { e.stopPropagation(); menu.hidden = !menu.hidden; toggle.setAttribute('aria-expanded', menu.hidden ? 'false' : 'true'); };
             document.addEventListener('click', function (e) { if (!menu.hidden && !menu.contains(e.target)) { menu.hidden = true; toggle.setAttribute('aria-expanded', 'false'); } });

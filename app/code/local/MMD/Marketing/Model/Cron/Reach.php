@@ -308,15 +308,29 @@ class MMD_Marketing_Model_Cron_Reach
             . " WHERE store_id = ? AND created_at > ? AND customer_email IS NOT NULL AND customer_email <> ''"
             . ' GROUP BY LOWER(TRIM(customer_email))', array($this->_storeId(), $since));
         if (!$rows) { return; }
+        $t0 = microtime(true);
         $emails = array(); $max = $since;
         foreach ($rows as $r) {
             if ($r['last_at'] > $max) { $max = $r['last_at']; }
             if (MMD_Marketing_Helper_Reach::junkReason($r['email']) === null) { $emails[] = $r['email']; }
         }
-        $tags = array_values($reach->tagUuids(array('src-order')));
-        $site = trim((string) Mage::getStoreConfig('mmd_marketing/reach/lead_tag_uuid'));
-        if ($site !== '') { $tags[] = $site; }
-        foreach (array_chunk($emails, 1000) as $chunk) { $reach->bulkAdd($chunk, $tags, 'order email'); }
+        // Execution log (Agentic Workflows → Reach Subscriber → Execution): one run per hourly batch.
+        $n    = count($emails);
+        $meta = array('subject' => count($rows) . ' new registration(s)', 'trigger' => 'Scheduled job (hourly)', 'started' => $t0);
+        $done = array('arrive' => array('ok', count($rows) . ' registration email(s)'),
+            'allow' => array('ok', $n . ' may join' . ($n < count($rows) ? ', ' . (count($rows) - $n) . ' left out (government or role mailbox)' : '')));
+        try {
+            $tags = array_values($reach->tagUuids(array('src-order')));
+            $site = trim((string) Mage::getStoreConfig('mmd_marketing/reach/lead_tag_uuid'));
+            if ($site !== '') { $tags[] = $site; }
+            foreach (array_chunk($emails, 1000) as $chunk) { $reach->bulkAdd($chunk, $tags, 'order email'); }
+        } catch (Throwable $e) {
+            MMD_WorkflowGuides_Model_Execution::log('reach-subscriber', $meta, $done + array('send' => array('error', $e->getMessage())));
+            throw $e;
+        }
+        MMD_WorkflowGuides_Model_Execution::log('reach-subscriber', $meta, $done + ($n
+            ? array('send' => array('ok', $n . ' sent'), 'end' => array('ok', 'Added with the tag for registrations'))
+            : array('send' => array('skip', 'Nothing to send'), 'end' => array('skip', 'No new subscriber'))));
         Mage::getConfig()->saveConfig(self::CFG_ORDERS_SYNCED, $max);
         Mage::getConfig()->cleanCache();
         $reach->_log('syncOrders: ' . count($emails) . ' order emails added (' . (count($rows) - count($emails)) . ' junk/gov skipped), up to ' . $max);

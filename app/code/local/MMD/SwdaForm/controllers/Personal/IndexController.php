@@ -26,6 +26,7 @@ class MMD_SwdaForm_Personal_IndexController extends MMD_SwdaForm_IndexController
             return array('formEmailed' => !empty($answer['formEmailed']));
         }
         $session->setSwdaClaim(array('ref' => (string) $answer['claimRef'], 'nric' => $data['nric'], 'tries' => 0,
+            'reference' => isset($answer['reference']) ? (string) $answer['reference'] : '',
             'until' => time() + self::CLAIM_OPEN_SECS));
         $p = isset($answer['proforma']) && is_array($answer['proforma']) ? $answer['proforma'] : null;
         $url = $p && isset($p['url']) ? (string) $p['url'] : '';
@@ -43,6 +44,14 @@ class MMD_SwdaForm_Personal_IndexController extends MMD_SwdaForm_IndexController
             'mySkillsFutureUrl' => isset($answer['mySkillsFutureUrl']) && MMD_Courses_Model_LmsOrderPush::isHttpsUrl($answer['mySkillsFutureUrl'])
                 ? (string) $answer['mySkillsFutureUrl'] : '',
         ));
+    }
+
+    /** Execution log: the Claim ID step of the form this visitor submitted. */
+    private function _claimExecution(array $claim, $state, $message)
+    {
+        if (empty($claim['reference'])) return;
+        MMD_WorkflowGuides_Model_Execution::log('swda-personal-form', array('ref' => 'form:' . $claim['reference']),
+            array('claim' => array($state, $message)));
     }
 
     /** The Claim ID from MySkillsFuture, for the form this visitor has just submitted. */
@@ -72,6 +81,7 @@ class MMD_SwdaForm_Personal_IndexController extends MMD_SwdaForm_IndexController
             if ($lms['ok'] && $lms['status'] === 200 && !empty($answer['success'])) {
                 $session->unsSwdaClaim();
                 $c = isset($answer['claim']) && is_array($answer['claim']) ? $answer['claim'] : array();
+                $this->_claimExecution($claim, 'ok', !empty($c['verified']) ? 'Checked with SSG' : 'Received: the LMS checks it with SSG');
                 return $this->_json(array('success' => true, 'verified' => !empty($c['verified']),
                     'amount' => isset($c['amount']) && $c['amount'] !== null ? number_format((float) $c['amount'], 2) : ''));
             }
@@ -79,6 +89,8 @@ class MMD_SwdaForm_Personal_IndexController extends MMD_SwdaForm_IndexController
                 $session->unsSwdaClaim();
                 return $this->_json(array('success' => false, 'closed' => true, 'error' => $late));
             }
+            // A Claim ID SSG does not know is the learner's to correct; no answer from the LMS is a failure.
+            $this->_claimExecution($claim, $lms['ok'] ? 'skip' : 'error', $lms['ok'] ? 'Not accepted, the learner can try again' : $lms['error']);
             return $this->_json(array('success' => false, 'error' => $lms['ok'] && !empty($answer['error'])
                 ? (string) $answer['error']
                 : $this->__('We could not check your Claim ID just now. Please try again in a few minutes, or reply to the proforma invoice email with it.')));

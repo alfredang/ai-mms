@@ -27,6 +27,7 @@ class MMD_Refund_Model_Service extends MMD_Reschedule_Model_Service
     const WITHDRAW_ENDPOINT = '/api/external/withdrawal-request';
     const CONFIRM_TEMPLATE  = 'Class Withdrawal Confirmation';
     const LOG_FILE          = 'withdrawal.log';
+    const WORKFLOW          = 'class-withdrawal';
     /** Who is alerted on a Singapore site with no Finance / Operations team set (Company Setting → Teams). */
     const FALLBACK_TO       = 'tansc@tertiaryinfotech.com,zulaikha@tertiaryinfotech.com';
     const FALLBACK_CC       = 'angch@tertiaryinfotech.com';
@@ -141,6 +142,7 @@ class MMD_Refund_Model_Service extends MMD_Reschedule_Model_Service
         if ($lead->getStatus() === 'success') {
             return 'success';
         }
+        $t0 = microtime(true);
         try {
             $status = $lead->getIsWsq() ? $this->_withdrawWsq($lead) : $this->_withdrawNonWsq($lead);
         } catch (Exception $e) {
@@ -150,9 +152,8 @@ class MMD_Refund_Model_Service extends MMD_Reschedule_Model_Service
         }
         Mage::log('request ' . $lead->getId() . ' ' . $lead->getCourseCode() . ' ' . $lead->getEmail() . ': '
             . $status . ' - ' . $lead->getResultNote(), null, self::LOG_FILE);
-        if ($status === 'success') {
-            $this->sendConfirmation($lead);
-        }
+        $confirmed = $status === 'success' ? (bool) $this->sendConfirmation($lead) : null;
+        $this->_execution($lead, $this->_outcomeSteps($lead, $confirmed), $t0);
         return $status;
     }
 
@@ -294,7 +295,7 @@ class MMD_Refund_Model_Service extends MMD_Reschedule_Model_Service
             'failed' => 'Failed: the learner is still in the class', 'success' => 'Done: the learner is off the class');
         $status = (string) $lead->getStatus();
         $refund = $this->refundNeeded($lead->getRefundAmount());
-        return Mage::helper('mmd_leadmail')->notify(
+        return $this->_alerted($lead, Mage::helper('mmd_leadmail')->notify(
             $refund ? 'Class Withdrawal: refund of ' . $lead->getRefundAmount() . ' requested' : 'Class Withdrawal: no refund requested',
             $lead->getName(), $lead->getEmail(), $lead->getTelephone(), array(
                 array('Refund needed', $refund ? 'Yes' : 'No refund requested'),
@@ -314,7 +315,7 @@ class MMD_Refund_Model_Service extends MMD_Reschedule_Model_Service
                 array('What happened', $lead->getResultNote()),
             ), $lead->getMessage(),
             $teams->emails('finance') ?: explode(',', self::FALLBACK_TO),
-            $teams->emails('operations') ?: explode(',', self::FALLBACK_CC));
+            $teams->emails('operations') ?: explode(',', self::FALLBACK_CC)));
     }
 
     /* ------------------------------------------------------------------ jobs */

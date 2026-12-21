@@ -96,7 +96,7 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
             case 'wsq-registration':
                 return $this->lmsTriggerOn()
                     ? $this->_make('active', 'ok', $this->__('Runs the moment a WSQ order is placed or cancelled. It has no scheduled job.'), null)
-                    : $this->_make('inactive', 'off', $this->__('Sending WSQ orders to the LMS is off on this site (mmd/lms_order_trigger/enabled).'), null);
+                    : $this->_make('inactive', 'off', $this->__('Sending WSQ orders to the LMS is off on this site.'), null);
             case 'trainer-invitation':
             case 'trainer-assignment-subflow':
                 return $this->_scheduled(array(
@@ -111,17 +111,17 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                         'mmd_rolemanager_class_learner_mail'       => $this->__('Class learner emails (daily 10:00)'),
                         'mmd_rolemanager_class_learner_mail_sweep' => $this->__('Class learner emails check (hourly 07:30 to 21:30)'),
                     ),
-                    Mage::getModel('mmd_rolemanager/classLearnerMail')->isEnabled() ? '' : $this->__('Class learner emails are switched off on this site (mmd/class_learner_mail/enabled).'));
+                    Mage::getModel('mmd_rolemanager/classLearnerMail')->isEnabled() ? '' : $this->__('Class learner emails are switched off on this site.'));
             case 'reach-subscriber':
                 return $this->_scheduled(array('mmd_marketing_reach_syncorders' => $this->__('New registrations to Hostinger Reach (hourly)')),
-                    Mage::helper('mmd_marketing/reach')->isEnabled() ? '' : $this->__('Hostinger Reach is off on this site (mmd_marketing/reach/mode, or its key and profile are not set): no email is added to the list.'));
+                    Mage::helper('mmd_marketing/reach')->isEnabled() ? '' : $this->__('Hostinger Reach is off on this site: no email is added to the list.'));
             case 'class-evaluation-subflow':
                 return $this->_scheduled(array('mmd_feedbackform_digest' => $this->__('Class Evaluation email and reviews (daily 18:30 and 22:30)')), '');
             case 'swda-personal-form':
             case 'swda-company-form':
                 return Mage::helper('mmd_swdaform/lms')->enabled() && Mage::getSingleton('courses/lmsOrderPush')->lmsConnection()
                     ? $this->_make('active', 'ok', $this->__('Runs the moment the form is submitted on the website. It has no scheduled job.'), null)
-                    : $this->_make('inactive', 'off', $this->__('The hand-off to the LMS is off on this site (mmd_swdaform/lms/enabled, or the LMS address and key are not set): each form is emailed to the Finance and Operations teams.'), null);
+                    : $this->_make('inactive', 'off', $this->__('The hand-off to the LMS is off on this site: each form is emailed to the Finance and Operations teams.'), null);
             case 'invoice-request':
                 return Mage::helper('mmd_quickbooks')->isReady()
                     ? $this->_make('active', 'manual', $this->__('WSQ requests go to the LMS when the order is placed or the SWDA form is submitted. Staff create the non-WSQ invoice from the order page. It has no scheduled job.'), null)
@@ -170,7 +170,7 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
         // The switch that stops orders forming classes (CourseRunEnrolmentService; absent = on).
         $cf = Mage::getStoreConfig('mmd/class_formation/enabled');
         if ($cf !== null && $cf !== '' && !(int) $cf) {
-            return $this->_make('inactive', 'off', $this->__('Orders do not form classes on this site (mmd/class_formation/enabled = 0).'), null);
+            return $this->_make('inactive', 'off', $this->__('Orders do not form classes on this site.'), null);
         }
         // The TMS website order workflow has no job: the order is sent when it is placed (LmsOrderPush).
         $jobs = array(self::JOB_CLASS => $this->__('Create the class (every minute)'));

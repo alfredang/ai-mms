@@ -184,12 +184,12 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 )),
                 array('kind' => 'process', 'who' => 'This system', 'title' => 'Send the form to the LMS', 'lines' => $on
                     ? array(
-                        'At once, while the learner waits on the page: POST /api/external/swda-form-submission',
+                        'At once, while the learner waits on the page',
                         'A form with the order number of a website registration continues that order; any other form gets its own reference (FORM-######)',
                         'Nothing is stored on this website',
                     )
                     : array(
-                        'Off on this site: the form is only emailed to staff (mmd_swdaform/lms/enabled, or the LMS address and key are not set)',
+                        'Off on this site: the form is only emailed to staff',
                     )),
                 array('kind' => 'decision', 'who' => 'LMS', 'title' => 'LMS took the form, class found?', 'escalate' => $this->_swdaStaffEsc(
                     'When the class was not found, the form waits in the LMS at Needs attention (Training Provider → Templates → Order Enrolment Emails → Recent orders): create the course run, and the flow carries on by itself.'
@@ -253,12 +253,12 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 )),
                 array('kind' => 'process', 'who' => 'This system', 'title' => 'Send the form and documents to the LMS', 'lines' => $on
                     ? array(
-                        'At once, while the contact person waits on the page: POST /api/external/swda-form-submission',
+                        'At once, while the contact person waits on the page',
                         'A form with the order number of a website registration continues that order; any other form gets its own reference (FORM-######)',
                         'Nothing is stored on this website',
                     )
                     : array(
-                        'Off on this site: the form is only emailed to staff (mmd_swdaform/lms/enabled, or the LMS address and key are not set)',
+                        'Off on this site: the form is only emailed to staff',
                     )),
                 array('kind' => 'decision', 'who' => 'LMS', 'title' => 'LMS took the form, class found?', 'escalate' => $this->_swdaStaffEsc(
                     'Enrol the learners from the email and its attached documents, or create the course run in the LMS and ask the company to submit again.'
@@ -336,7 +336,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 )),
                 array('kind' => 'decision', 'who' => 'This system', 'title' => 'WSQ course (TGS- code)?', 'next' => 'No', 'side' => array(
                     'label' => 'Yes',
-                    'title' => 'Handed to the LMS (ai-lms-tms)',
+                    'title' => 'Handed to the LMS',
                     'lines' => array(
                         'Website order: sent to the LMS the moment it is placed; no form is needed to start',
                         'Email, personal: the reply links the SWDA Personal Form (with SkillsFuture Credit, the proforma invoice is ready to download once it is submitted)',
@@ -414,7 +414,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         if ($isSg) {
             $nodes[] = array('kind' => 'decision', 'who' => 'This system', 'title' => 'WSQ class (TGS- code)?', 'next' => 'No', 'side' => array(
                 'label' => 'Yes',
-                'title' => 'The LMS (ai-lms-tms) takes the learner off the class',
+                'title' => 'The LMS takes the learner off the class',
                 'lines' => array(
                     'Sent to the LMS at once: the LMS Withdrawal Subflow cancels the learner\'s TPGateway enrolment, then takes them off the class (so its Admin Calendar) and its Google Calendar events',
                     'Class with no learner left: the LMS cancels it and removes its events from the LMS Admin Calendar and Google Calendar; Google emails nobody',
@@ -511,7 +511,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         if ($isSg) {
             $nodes[] = array('kind' => 'decision', 'who' => 'This system', 'title' => 'WSQ class (TGS- code)?', 'next' => 'No', 'side' => array(
                 'label' => 'Yes',
-                'title' => 'The LMS (ai-lms-tms) moves the learner',
+                'title' => 'The LMS moves the learner',
                 'lines' => array(
                     'Every WSQ request is sent to the LMS at once, whether a class was picked or the details were typed',
                     'Typed details: the LMS finds the learner\'s class and, from this website\'s schedule, the class for the date asked ("April": the class of that month, weekend to weekend, weekday to weekday). No such date: staff are emailed to choose',
@@ -602,7 +602,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 ? 'Trainer confirms the final attendance → daily 18:30: confirmations of the last 7 days'
                 : 'Class ends → daily 18:30: classes ended in the last 7 days')
             . ' → auto-send on? → attendance at or above ' . $pct . '% → certificate made and emailed → a failed send shows "Send failed, select to retry" on the Class Certificate page.',
-            'No email is sent to staff when a certificate fails: the learner shows "Send failed, select to retry" on the Class Certificate page and the reason is in var/log/certificates.log.',
+            'No email is sent to staff when a certificate fails: the learner shows "Send failed, select to retry" on the Class Certificate page. The Execution tab shows the reason.',
             array(
                 array('kind' => 'start', 'who' => 'This system', 'title' => 'The class ends', 'lines' => array(
                     'Attendance is marked (Take Attendance workflow)',
@@ -618,7 +618,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                     'label' => 'No',
                     'title' => 'Staff send them by hand',
                     'lines' => array(
-                        'Auto-send is ' . ($auto ? 'ON' : 'OFF') . ' on this site (mmd/certificate/auto_enabled)',
+                        'Auto-send is ' . ($auto ? 'ON' : 'OFF') . ' on this site',
                         'Class page → Certificate: Send to All or Send Selected (no attendance check' . ($site === 'MY' ? ', except in Malaysia' : '') . ')',
                         'Partner sites paying per learner: certificates are released when the class fee is marked paid',
                     ),
@@ -642,7 +642,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 array('kind' => 'decision', 'who' => 'This system', 'title' => 'Sent?', 'escalate' => $this->_screenEsc(
                     'The certificate could not be made or sent',
                     'Open the class\'s Certificate page, tick the learner marked "Send failed, select to retry" and click Send Selected (the next 18:30 run also retries it within 7 days).',
-                    'No email: "Send failed" on the Class Certificate page; the reason is in certificates.log')),
+                    'No email: "Send failed" on the Class Certificate page; the reason is in the Execution tab')),
                 array('kind' => 'end', 'who' => 'This system', 'title' => 'Done', 'lines' => array(
                     'The certificate is on the learner\'s account and in the mobile app',
                 )),
@@ -668,7 +668,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         $start = array(
             'Registration: any order on this website, WSQ or non-WSQ; the email of the person who registered',
             'Enquiry form: Contact Us, Corporate Training, Customised Training, Franchise, Job Application, Classroom Rental, Course Development, Workplace Learning, SCTP',
-            'Enquiry email: read by n8n, which passes the sender on (POST /courses/api_subscriber)',
+            'Enquiry email: read by n8n, which passes the sender on',
         );
         if ($isSg) {
             $start[] = 'WSQ leads in the LMS: Direct Applications, SWDA forms and new learner accounts (same address)';
@@ -677,7 +677,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             'Every website registration and enquiry: the email joins the ' . $site . ' subscriber list on Hostinger Reach, which gets the newsletter.',
             'Automatic flow',
             'Registration or enquiry → allowed on the list? (government and role mailboxes are skipped) → sent to Hostinger Reach → unsubscribed before? Yes: stays unsubscribed; No: on the ' . $site . ' list.',
-            'This workflow sends no email. Each result is written to var/log/reach.log.',
+            'This workflow sends no email. The Execution tab shows each result.',
             array(
                 array('kind' => 'start', 'who' => 'Learner or visitor', 'title' => 'A registration or an enquiry arrives', 'lines' => $start),
                 array('kind' => 'decision', 'who' => 'This system', 'title' => 'May the address join the list?', 'next' => 'Yes', 'side' => array(
@@ -723,7 +723,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         $nodes = array(
             array('kind' => 'start', 'who' => 'Learner', 'title' => 'Learner registers on the website', 'lines' => array(
                 'The learner picks the course date and time and completes checkout',
-                'The order is the registration; the learner gets the website\'s order confirmation email (copy list: Email Alerts tab)',
+                'The order is the registration; the learner gets the website\'s order confirmation email (copy list: Email alerts, below the chart)',
             )),
         );
         $nonWsqLines = array(
@@ -741,7 +741,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 'opens' => 'nonwsq-registration',
             ));
             $nodes[] = array('kind' => 'subflow', 'who' => 'LMS', 'title' => 'WSQ Registration Subflow', 'opens' => 'wsq-registration', 'lines' => array(
-                'The order goes to the LMS (ai-lms-tms) the moment it is placed',
+                'The order goes to the LMS the moment it is placed',
                 'The LMS enrols the learner on TPGateway and on its Admin Calendar, then reports back',
             ));
             $nodes[] = array('kind' => 'end', 'who' => 'This system', 'title' => 'Order status: Enrolled', 'lines' => array(
@@ -781,24 +781,24 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         $guide  = $this->_guide('wsq-registration', 'WSQ Registration',
             'A WSQ, CASL or IBF (TGS-) order: sent to the LMS at once, enrolled there, and marked Enrolled here.',
             'Automatic flow',
-            'WSQ (TGS-) order → sent to the LMS at once → LMS has the order? (escalation email when not) → the LMS enrols the learner → enrolled in ai-lms-tms? Yes: order status Enrolled; No: it stays Pending or Processing.',
+            'WSQ (TGS-) order → sent to the LMS at once → LMS has the order? (escalation email when not) → the LMS enrols the learner → enrolled in the LMS? Yes: order status Enrolled; No: it stays Pending or Processing.',
             'The escalation is an email to the lists below, from the live site only.',
             array(
                 array('kind' => 'start', 'who' => 'Learner', 'title' => 'A WSQ (TGS-) course is ordered', 'lines' => array(
                     'From Web Registration: WSQ, CASL and IBF courses',
                 )),
-                array('kind' => 'process', 'who' => 'This system', 'title' => 'Send the order to the LMS (ai-lms-tms)', 'lines' => $on
+                array('kind' => 'process', 'who' => 'This system', 'title' => 'Send the order to the LMS', 'lines' => $on
                     ? array(
                         'The moment the order is placed (or cancelled), with all its details: learner, course, class dates, sponsorship and company',
                         'Sent from a background process, so the learner\'s checkout page never waits for the LMS',
                         'No schedule: each new order also brings in any order an earlier send missed',
                     )
                     : array(
-                        'Off on this site: funded orders are not sent to the LMS (mmd/lms_order_trigger/enabled)',
+                        'Off on this site: funded orders are not sent to the LMS',
                     )),
                 array('kind' => 'decision', 'who' => 'This system', 'title' => 'LMS has the order?', 'escalate' => $this->_emailEsc(
                     'The order did not reach the LMS',
-                    'Open the order in the LMS (Order Enrolment); if it is not there, resend it: php scripts/maintenance/lms-order-push.php <order number>.',
+                    'Open the order in the LMS (Order Enrolment); if it is not there, ask the IT team to resend it.',
                     $status->addresses(MMD_WorkflowGuides_Helper_Status::LMS_ALERT_TO_PATH),
                     $status->addresses(MMD_WorkflowGuides_Helper_Status::LMS_ALERT_CC_PATH)
                 )),
@@ -806,7 +806,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                     'Enrolled on TPGateway and added to the class on the LMS Admin Calendar',
                     'Its steps and emails are in the LMS: Agentic Workflows → Website Course Registration',
                 )),
-                array('kind' => 'decision', 'who' => 'LMS', 'title' => 'Enrolled in ai-lms-tms?', 'next' => 'Yes', 'side' => array(
+                array('kind' => 'decision', 'who' => 'LMS', 'title' => 'Enrolled in the LMS?', 'next' => 'Yes', 'side' => array(
                     'label' => 'No',
                     'title' => 'The order stays Pending or Processing',
                     'lines' => array(
@@ -815,7 +815,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                     ),
                 )),
                 array('kind' => 'end', 'who' => 'This system', 'title' => 'Order status: Enrolled', 'lines' => array(
-                    'The LMS sends the trigger back: POST /courses/api_tms_order_enrolled',
+                    'The LMS tells this system that the learner is enrolled',
                     'Once every WSQ course on the order is enrolled, the status becomes Enrolled, with a note in the order history; the learner is not emailed',
                     'A completed, cancelled or held order is never changed',
                 )),
@@ -859,7 +859,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 array('kind' => 'process', 'who' => 'This system', 'title' => 'Create the class', 'lines' => array_values(array_filter(array(
                     'At checkout the order joins its class; every minute the Class Formation job picks up any order missed (orders in Processing or Complete)',
                     'The same course, dates and times join one class; a new class gets its Class ID (e.g. C000042) and shows on the Admin Calendar as Pending',
-                    $classFormationOff ? 'Switched OFF on this site (mmd/class_formation/enabled = 0): orders do not form classes' : '',
+                    $classFormationOff ? 'Switched OFF on this site: orders do not form classes' : '',
                 )))),
                 array('kind' => 'decision', 'who' => 'This system', 'title' => 'Class Formation job running?', 'escalate' => $stopped),
                 array('kind' => 'process', 'who' => 'This system', 'title' => 'Add the learner to the class', 'lines' => array(
@@ -894,8 +894,8 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 )),
                 array('kind' => 'process', 'who' => 'Google', 'title' => 'Trainer added and made Meet co-host', 'lines' => array(
                     'The trainer is a guest on every day\'s event',
-                    'Meet co-host needs the Google Meet permission (meetings.space.settings and meetings.space.created) delegated to the service account; until then the log says "co-host not set" and the trainer is a guest only',
-                    'A learner added or a trainer who accepts is added to the events within a minute; new dates are written when a trainer accepts, the Agent API edits the class, or staff click Sync to Google Calendar on the class page',
+                    'Meet co-host needs the Google Meet permission; until it is given the trainer is a guest only',
+                    'A learner added or a trainer who accepts is added to the events within a minute; new dates are written when a trainer accepts, an agent edits the class, or staff click Sync to Google Calendar on the class page',
                     'A learner removed from the class and a trainer who is replaced are taken off the events; a guest staff added by hand stays',
                 )),
                 array('kind' => 'end', 'who' => 'Learner', 'title' => 'Next: Pre Class Info Subflow', 'opens' => 'pre-class-info', 'lines' => array(
@@ -931,7 +931,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             array(
                 array('kind' => 'timer', 'who' => 'This system', 'title' => 'Every day at 10:00', 'lines' => array(
                     'Non-WSQ (C code) classes starting in the next ' . MMD_RoleManager_Model_ClassLearnerMail::FINAL_DAYS . ' days (job Class Learner Emails, store time)',
-                    $on ? 'WSQ, CASL and IBF (TGS-) classes get theirs from the LMS' : 'Switched OFF on this site: no email is sent (mmd/class_learner_mail/enabled)',
+                    $on ? 'WSQ, CASL and IBF (TGS-) classes get theirs from the LMS' : 'Switched OFF on this site: no email is sent',
                 )),
                 array('kind' => 'decision', 'who' => 'This system', 'title' => 'Class Confirmed? (learner and trainer)', 'next' => 'Yes', 'side' => array(
                     'label' => 'No',
@@ -1037,7 +1037,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             'The learners\' class feedback: emailed to the trainer in the evening of the class\'s last day (18:30, or 22:30 after an evening class), Cc ' . $ccText . ', then added to the course page as reviews.',
             'Automatic flow',
             'Learners give feedback by the class QR → every day at 18:30 (22:30 for evening classes): classes that have ended → feedback given? → Class Evaluation email to the trainer, Cc ' . $ccText . ' → reviews added to the course page → the scores rank the trainer.',
-            'This subflow has no escalation and emails no alert: a send that fails is logged (var/log/feedback_digest.log) and tried again at the next run (18:30 or 22:30), for 7 days after the class.',
+            'This subflow has no escalation and emails no alert: a send that fails is shown in the Execution tab and tried again at the next run (18:30 or 22:30), for 7 days after the class.',
             array(
                 array('kind' => 'start', 'who' => 'Learner', 'title' => 'Learners give class feedback', 'lines' => array(
                     'From the class\'s feedback QR (Course Feedback) or the learner app: 1 to 5 star ratings and comments',
@@ -1113,7 +1113,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 $on ? 'Invited within a minute or two: no waiting for Monday' : $off,
             )),
             array('badge' => 'Schedule trigger', 'kind' => 'timer', 'who' => 'Scheduler', 'title' => 'Every Monday, 10 AM', 'lines' => array(
-                'Then checks the classes starting in the next ' . $days . ' days (mmd/trainer_invitation/window_days)',
+                'Then checks the classes starting in the next ' . $days . ' days',
                 $on ? 'Every class with learners and no confirmed trainer runs the subflow' : $off,
             )),
         );

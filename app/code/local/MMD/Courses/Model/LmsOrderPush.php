@@ -110,7 +110,8 @@ class MMD_Courses_Model_LmsOrderPush
                 $self->_log($self->push($increment, $why));
             } catch (Throwable $e) {
                 $self->_log("ERROR order $increment ($why): " . $e->getMessage());
-                $self->escalate($increment, array(), 'The storefront could not send the order: ' . $e->getMessage());
+                $alert = $self->escalate($increment, array(), 'The storefront could not send the order: ' . $e->getMessage());
+                $self->_execution($increment, $why, microtime(true), null, array('send' => array('error', $e->getMessage()), 'alert' => $self->_alertStep($alert)));
             }
         }
     }
@@ -150,6 +151,7 @@ class MMD_Courses_Model_LmsOrderPush
      */
     public function push($incrementId, $why = 'placed', $dryRun = false)
     {
+        $t0    = microtime(true);
         $order = Mage::getModel('sales/order')->loadByIncrementId((string) $incrementId);
         if (!$order->getId()) return "SKIP order $incrementId ($why): not saved (checkout did not complete)";
         $receipts = Mage::getModel('courses/tmsRegistrationFeed')->orderReceipts($order->getId());
@@ -159,7 +161,10 @@ class MMD_Courses_Model_LmsOrderPush
             // never get it, so this is the "LMS has the order? No" escalation of the WSQ Registration Subflow.
             $line = "NOT SENT order $incrementId ($why): no funded item in the registration feed scope";
             if ($dryRun) return $line;
-            return $line . '. Alert: ' . $this->escalate($incrementId, array(), 'The order is not in the registration feed the LMS reads (check mmd/tms_registration/* and the course code), so it was not sent.', $order);
+            $alert = $this->escalate($incrementId, array(), 'The order is not in the registration feed the LMS reads (check mmd/tms_registration/* and the course code), so it was not sent.', $order);
+            $this->_execution($incrementId, $why, $t0, $order, array('send' => array('error', 'The order is not in the registrations the LMS reads: check the course code'),
+                'alert' => $this->_alertStep($alert)));
+            return $line . '. Alert: ' . $alert;
         }
         $itemIds = array();
         foreach ($receipts as $receipt) $itemIds[] = (int) $receipt['orderItemId'];
@@ -169,17 +174,57 @@ class MMD_Courses_Model_LmsOrderPush
         $call = $this->_post(array('dryRun' => false, 'pull' => true, 'orders' => $receipts));
         $missing = $itemIds;
         if ($call['saved'] !== null) $missing = array_values(array_diff($itemIds, $call['saved']));
-        if (!$missing) return "SENT $what: " . $call['detail'];
+        if (!$missing) {
+            $this->_execution($incrementId, $why, $t0, $order, array('send' => array('ok', count($itemIds) . ' course(s) sent'),
+                'held' => array('ok', 'The LMS confirmed it has the order')));
+            return "SENT $what: " . $call['detail'];
+        }
 
         // A slow or incomplete answer: the LMS may still be working. Look again once.
         sleep(self::RECHECK_SECS);
         $held = $this->_held($missing);
         if ($held !== null) $missing = array_values(array_diff($missing, $held));
-        if (!$missing) return "SENT $what (confirmed on the second look): " . $call['detail'];
+        if (!$missing) {
+            $this->_execution($incrementId, $why, $t0, $order, array('send' => array('ok', count($itemIds) . ' course(s) sent'),
+                'held' => array('ok', 'The LMS confirmed it has the order on the second look')));
+            return "SENT $what (confirmed on the second look): " . $call['detail'];
+        }
 
         $reason = $call['detail'] . ($held === null ? '; the second look also failed' : '; still not in the LMS ' . self::RECHECK_SECS . 's later');
         $alert = $this->escalate($incrementId, $missing, $reason, $order, $receipts);
+        $this->_execution($incrementId, $why, $t0, $order, array('send' => array($call['saved'] === null ? 'error' : 'ok', $call['detail']),
+            'held' => array('error', 'The LMS has not confirmed the order: ' . $reason), 'alert' => $this->_alertStep($alert)));
         return "NOT RECEIVED $what, missing " . implode(',', $missing) . ": $reason. Alert: $alert";
+    }
+
+    /** Execution log (Agentic Workflows → WSQ Registration and Web Registration → Execution). Never throws. */
+    private function _execution($incrementId, $why, $t0, $order, array $steps)
+    {
+        $cancelled = $why === 'cancelled';
+        $ok        = !in_array('error', array_column($steps, 0), true);
+        $wait      = array('wait', 'Waiting for the LMS to enrol the learner');
+        $steps     = array('order' => array('ok', ($cancelled ? 'Cancelled order ' : 'Order ') . $incrementId)) + $steps;
+        if ($ok) {
+            $steps += $cancelled
+                ? array('enrol' => array('skip', 'The order was cancelled'), 'end' => array('skip', 'The order was cancelled'))
+                : array('enrol' => $wait, 'end' => array('wait', 'Set by the LMS when every WSQ course of the order is enrolled'));
+        }
+        $subject = 'Order ' . $incrementId . ($order && $order->getId() ? ' · ' . $order->getCustomerName() : '');
+        MMD_WorkflowGuides_Model_Execution::log('wsq-registration',
+            array('ref' => 'order:' . $incrementId . ($cancelled ? ':cancelled' : ''), 'subject' => $subject,
+                'trigger' => $cancelled ? 'Order cancelled' : 'Website order', 'started' => $t0, 'attempt' => true), $steps);
+        if ($cancelled) return;
+        MMD_WorkflowGuides_Model_Execution::log('registration',
+            array('ref' => 'order:' . $incrementId, 'subject' => $subject, 'trigger' => 'Website order', 'started' => $t0),
+            array('order' => array('ok', 'Order ' . $incrementId), 'type' => array('ok', 'Each course goes to its own subflow'),
+                'wsq' => $ok ? $wait : array('error', 'The order did not reach the LMS: see WSQ Registration'))
+            + ($ok ? array('end' => $wait) : array()));
+    }
+
+    /** escalate()'s outcome as a step of the execution log. */
+    private function _alertStep($outcome)
+    {
+        return array(strpos($outcome, 'sent to ') === 0 ? 'ok' : 'error', ucfirst($outcome));
     }
 
     /** POST the orders. saved = the item ids the LMS says it holds, null when the answer did not say. */
@@ -284,7 +329,7 @@ class MMD_Courses_Model_LmsOrderPush
         $status = Mage::helper('mmd_workflowguides/status');
         $to = $status->addresses(self::ALERT_TO_PATH);
         $cc = array_values(array_diff($status->addresses(self::ALERT_CC_PATH), $to));
-        if (!$to) return 'not sent: no To address saved (Agentic Workflows → WSQ Registration → Email Alerts)';
+        if (!$to) return 'not sent: no To address saved (Agentic Workflows → WSQ Registration → Email alerts)';
         // Local copies of the database hold the live Gmail account: only the live site sends.
         if (!Mage::getModel('mmd_rolemanager/classLearnerMail')->isProductionSite()) return 'not sent: this is not the live site';
 

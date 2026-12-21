@@ -42,6 +42,8 @@ class MMD_Certificate_Model_Cron_AutoSend
             $this->_sweep($h);
         } catch (Exception $e) {
             Mage::log('Certificate sweep error: ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
+            MMD_WorkflowGuides_Model_Execution::log('certificate', array('subject' => 'Certificate auto-send (daily 18:30)', 'trigger' => 'Scheduled job'),
+                array('job' => array('error', $e->getMessage())));
         } finally {
             Mage::getConfig()->saveConfig(self::LOCK_CONFIG_PATH, 0, 'default', 0);
             Mage::getConfig()->reinit();
@@ -52,6 +54,7 @@ class MMD_Certificate_Model_Cron_AutoSend
     {
         $runIds = $h->getEligibleRuns(self::DAYS_BACK);
         $sent = 0; $skipped = 0; $errors = 0;
+        $t0 = microtime(true);
 
         foreach ($runIds as $runId) {
             $run = $h->loadRun((int)$runId);
@@ -69,6 +72,14 @@ class MMD_Certificate_Model_Cron_AutoSend
             }
         }
 
+        // Each certificate is its own run in the execution log; a day with none due is one run.
+        if (!$sent && !$errors) {
+            MMD_WorkflowGuides_Model_Execution::log('certificate', array('subject' => 'No certificate due', 'trigger' => 'Scheduled job (daily 18:30)', 'started' => $t0), array(
+                'ended'    => array('ok', count($runIds) . ' class(es) ended in the last ' . self::DAYS_BACK . ' days'),
+                'eligible' => array('skip', 'No learner without a certificate reaches the minimum attendance'),
+                'send'     => array('skip', 'Nothing to send'),
+            ));
+        }
         Mage::log(
             sprintf('Certificate sweep complete — sent:%d skipped:%d errors:%d (runs:%d)', $sent, $skipped, $errors, count($runIds)),
             Zend_Log::INFO, self::LOG_FILE

@@ -60,6 +60,7 @@ class MMD_RoleManager_Model_ClassLearnerMail
             $this->run(false);
         } catch (Exception $e) {
             Mage::log('run error: ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
+            $this->_failed('Class learner emails (daily 10:00)', $e);
         }
     }
 
@@ -77,6 +78,7 @@ class MMD_RoleManager_Model_ClassLearnerMail
             $this->run(false, array('late' => true, 'max_days' => $late));
         } catch (Exception $e) {
             Mage::log('sweep error: ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
+            $this->_failed('Class learner emails check (hourly)', $e);
         }
     }
 
@@ -104,7 +106,41 @@ class MMD_RoleManager_Model_ClassLearnerMail
             }
         } catch (Exception $e) {
             Mage::log('late catch-up error: ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
+            $this->_failed('Class emails for a class confirmed late (every minute)', $e);
         }
+    }
+
+    /** A failed job in the execution log (Agentic Workflows → Pre-Class Info → Execution). */
+    private function _failed($job, $e)
+    {
+        MMD_WorkflowGuides_Model_Execution::log('pre-class-info', array('subject' => $job, 'trigger' => 'Scheduled job'),
+            array('job' => array('error', $e->getMessage())));
+    }
+
+    /**
+     * One run in the execution log: the daily run always, the hourly check and the late catch-up only
+     * when they sent or failed to send something. $log: list of array(class id, purpose, 'sent'|'failed').
+     */
+    private function _execution($t0, array $opts, array $runs, array $waiting, array $log)
+    {
+        if (!$log && !empty($opts['late'])) return;
+        $steps = array(
+            'check'     => array('ok', count($runs) . ' class(es) start soon'),
+            'confirmed' => array($runs ? 'ok' : 'skip', !$runs ? 'No class' : (count($runs) - count($waiting)) . ' Confirmed'
+                . ($waiting ? '; no email for ' . implode(', ', $waiting) . ' (no trainer, no learner or cancelled)' : '')),
+        );
+        foreach (array('final' => self::PURPOSE_FINAL, 'welcome' => self::PURPOSE_WELCOME) as $key => $purpose) {
+            $ids = array('sent' => array(), 'failed' => array());
+            foreach ($log as $l) if ($l[1] === $purpose) $ids[$l[2]][$l[0]] = $l[0];
+            $steps[$key] = $ids['failed'] ? array('error', 'Not sent for ' . implode(', ', $ids['failed']) . ($ids['sent'] ? '; sent for ' . implode(', ', $ids['sent']) : ''))
+                : ($ids['sent'] ? array('ok', 'Sent for ' . implode(', ', $ids['sent'])) : array('skip', 'None due'));
+        }
+        $sent = array_unique(array_column($log, 0));
+        MMD_WorkflowGuides_Model_Execution::log('pre-class-info', array(
+            'subject' => $sent ? 'Class emails for ' . implode(', ', $sent) : 'No class email due',
+            'trigger' => empty($opts['late']) ? 'Scheduled job (daily 10:00)' : (empty($opts['run_id']) ? 'Scheduled job (hourly check)' : 'A class was confirmed or changed late'),
+            'started' => $t0,
+        ), $steps);
     }
 
     public function isEnabled()
@@ -167,6 +203,8 @@ class MMD_RoleManager_Model_ClassLearnerMail
     public function run($dryRun = false, array $opts = array())
     {
         $this->_report = array();
+        $t0 = microtime(true);
+        $log = $waiting = array();
         $preview = trim((string) ($opts['preview_to'] ?? ''));
         if (!$this->isEnabled()) {
             return $this->_note('skipped: disabled (or not the SG, MY or GH site)');
@@ -188,6 +226,7 @@ class MMD_RoleManager_Model_ClassLearnerMail
             $why = !$this->isConfirmed($run) ? 'not confirmed (no trainer, or cancelled)' : (!$roster ? 'no registered learner' : '');
             if ($why !== '') {
                 $this->_note(sprintf('%s %s %s: skip, %s', $run['class_id'], $run['course_code'], $run['course_start_date'], $why));
+                $waiting[] = $run['class_id'];
                 continue;
             }
             $purposes = array(self::PURPOSE_FINAL);
@@ -200,6 +239,7 @@ class MMD_RoleManager_Model_ClassLearnerMail
                 $t = $this->_trainerCopy($run, $purpose, $mail, $dryRun, $preview);
                 $sent   += $t > 0 ? 1 : 0;
                 $failed += $t < 0 ? 1 : 0;
+                if ($t) $log[] = array($run['class_id'], $purpose, $t > 0 ? 'sent' : 'failed');
                 if ($preview !== '') {
                     $this->_send($preview, '[PREVIEW] ' . $mail['subject'], $mail['html'], array(), array());
                     $this->_note(sprintf('%s %s: preview "%s" sent to %s', $run['class_id'], $purpose, $mail['subject'], $preview));
@@ -225,17 +265,20 @@ class MMD_RoleManager_Model_ClassLearnerMail
                     foreach ($pending as $email) $this->_finish($run, $email, $purpose, 'sent', null);
                     $this->_note('sent ' . $line);
                     $sent++;
+                    $log[] = array($run['class_id'], $purpose, 'sent');
                 } catch (Exception $e) {
                     foreach ($pending as $email) $this->_finish($run, $email, $purpose, 'failed', $e->getMessage());
                     $this->_note('FAILED ' . $line . ': ' . $e->getMessage());
                     Mage::log($run['class_id'] . ' ' . $purpose . ': ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
                     $failed++;
+                    $log[] = array($run['class_id'], $purpose, 'failed');
                 }
             }
         }
         $this->_note(sprintf('done: sent %d, failed %d', $sent, $failed));
         if (!$readOnly) {
             Mage::log(implode("\n", $this->_report), Zend_Log::INFO, self::LOG_FILE);
+            $this->_execution($t0, $opts, $runs, $waiting, $log);
         }
         return $this->_report;
     }

@@ -45,6 +45,7 @@ class MMD_RoleManager_Model_Cron_TrainerInvitation
             $this->_sweep();
         } catch (Exception $e) {
             Mage::log('TrainerInvitation sweep error: ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
+            $this->_failed('Trainer invitations (Monday 10:00)', $e);
         } finally {
             Mage::getConfig()->saveConfig(self::LOCK_CONFIG_PATH, 0, 'default', 0);
             Mage::getConfig()->reinit();
@@ -65,6 +66,7 @@ class MMD_RoleManager_Model_Cron_TrainerInvitation
             if ($r['expired']) Mage::log(sprintf('Unanswered invitations expired:%d next trainer invited:%d', $r['expired'], $r['invited']), Zend_Log::INFO, self::LOG_FILE);
         } catch (Exception $e) {
             Mage::log('Trainer reminders error: ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
+            $this->_failed('Reminders and expiry (hourly)', $e);
         }
     }
 
@@ -97,7 +99,15 @@ class MMD_RoleManager_Model_Cron_TrainerInvitation
             }
         } catch (Exception $e) {
             Mage::log('Event trigger error: ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
+            $this->_failed('Invite for a class a learner joined (every minute)', $e);
         }
+    }
+
+    /** A failed job in the execution log (Agentic Workflows → Trainer Assignment → Execution). */
+    private function _failed($job, $e)
+    {
+        MMD_WorkflowGuides_Model_Execution::log('trainer-invitation', array('subject' => $job, 'trigger' => 'Scheduled job'),
+            array('job' => array('error', $e->getMessage())));
     }
 
     protected function _sweep()

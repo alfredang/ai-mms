@@ -49,6 +49,8 @@ class MMD_SwdaForm_IndexController extends Mage_Core_Controller_Front_Action
             return $this->_json(array('success' => false, 'error' => $this->__('Unable to submit the form. Please try again later.')));
         }
         $h = Mage::helper('mmd_swdaform');
+        $t0 = microtime(true);
+        $sending = null;    // the checked form, once it is on its way (execution log)
         try {
             $check = $this->_kind === 'personal' ? $h->validatePersonal($post) : $h->validateCompany($post);
             $errors = $check['errors'];
@@ -78,6 +80,7 @@ class MMD_SwdaForm_IndexController extends Mage_Core_Controller_Front_Action
             // SWDA Personal / Company Form Submission (Agentic Workflows -> WSQ Processes): the LMS takes the
             // form and runs it as its Website Registration flow. When it does not (switched off, not
             // reachable, no class yet), the form is emailed to staff with the reason, as before.
+            $sending = $check['data'];
             $lmsHelper = Mage::helper('mmd_swdaform/lms');
             $lms = $this->_kind === 'personal'
                 ? $lmsHelper->send('personal', $lmsHelper->personalPayload($check['data']))
@@ -89,14 +92,17 @@ class MMD_SwdaForm_IndexController extends Mage_Core_Controller_Front_Action
             }
             $taken = $lms['ok'] && $lms['status'] === 200 && !empty($answer['accepted']);
             $classFound = $taken && (!isset($answer['classFound']) || $answer['classFound']);
+            $sent = null;
             if (!$taken || !$classFound) {
                 $note = $lmsHelper->staffNote($lms);
                 $sent = $this->_kind === 'personal' ? $h->notifyPersonal($check['data'], $note) : $h->notifyCompany($check['data'], $docs, $note);
                 if (!$sent && !$taken) {
+                    $this->_execution($sending, $t0, $lms, $answer, false, false);
                     return $this->_json(array('success' => false, 'captcha' => true,
                         'error' => $this->__('We could not send your form. Please try again, or email it to enquiry@tertiaryinfotech.com.')));
                 }
             }
+            $this->_execution($sending, $t0, $lms, $answer, $classFound, $sent);
             $out = array('success' => true,
                 'learners' => $this->_kind === 'company' ? count($check['data']['learners']) : 1,
                 'documents' => count($docs),
@@ -105,9 +111,42 @@ class MMD_SwdaForm_IndexController extends Mage_Core_Controller_Front_Action
             return $this->_json($out + $this->_afterLms($check['data'], $taken && $classFound ? $answer : array()));
         } catch (Exception $e) {
             Mage::logException($e);
+            if ($sending) {
+                $this->_execution($sending, $t0, array('ok' => false, 'error' => $e->getMessage()), array(), false, null);
+            }
             return $this->_json(array('success' => false, 'captcha' => true,
                 'error' => $this->__('Unable to submit the form. Please try again later.')));
         }
+    }
+
+    /** Execution log (Agentic Workflows → SWDA Personal / Company Form → Execution). $sent: null = no staff email needed. */
+    private function _execution(array $data, $t0, array $lms, array $answer, $classFound, $sent)
+    {
+        $personal = $this->_kind === 'personal';
+        $taken    = $lms['ok'] && !empty($answer['accepted']);
+        $off      = !Mage::helper('mmd_swdaform/lms')->enabled();
+        $steps    = array('submit' => array('ok', trim($data['courseTitle'] . ' ' . $data['startDate'])));
+        $steps['send'] = $lms['ok'] ? array('ok', 'Sent') : array($off ? 'skip' : 'error', $lms['error']);
+        if ($lms['ok']) {
+            $steps['class'] = $classFound ? array('ok', 'The LMS took the form and found the class')
+                : array('error', $taken ? 'No class yet: ' . (isset($answer['detail']) ? $answer['detail'] : 'the class is not in the LMS')
+                    : 'The LMS did not take the form: ' . (isset($answer['reason']) ? $answer['reason'] : 'no reason given'));
+        }
+        if ($sent !== null) {
+            $steps['alert'] = $sent ? array('ok', 'The form was emailed to Finance and Operations to process by hand') : array('error', 'The form could not be emailed');
+        }
+        if ($classFound) {
+            if ($personal && !empty($answer['usesSfc'])) {
+                $steps['proforma'] = empty($answer['proforma']) ? array('error', 'The proforma invoice was not made') : array('ok', 'Shown to the learner and emailed');
+                $steps['claim']    = array('skip', 'The learner is asked for the Claim ID');
+            }
+            $steps['end'] = array('ok', !empty($answer['alreadyEnrolled']) ? 'Already enrolled' : 'Handed to the LMS');
+        }
+        MMD_WorkflowGuides_Model_Execution::log($personal ? 'swda-personal-form' : 'swda-company-form', array(
+            'ref'     => $taken && !empty($answer['reference']) ? 'form:' . $answer['reference'] : '',
+            'subject' => ($personal ? $data['traineeName'] : $data['companyName'] . ' (' . count($data['learners']) . ' learner(s))') . ' · ' . $data['courseTitle'],
+            'trigger' => 'Website form', 'started' => $t0, 'attempt' => true,
+        ), $steps);
     }
 
     /** More for the page from the LMS's answer (the Personal Form: proforma invoice and Claim ID step). */

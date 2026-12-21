@@ -75,6 +75,11 @@ class MMD_QuickBooks_Adminhtml_QuickbooksController extends Mage_Adminhtml_Contr
     public function createAction()
     {
         $order = Mage::getModel('sales/order')->load((int) $this->getRequest()->getParam('order_id'));
+        // Execution log (Agentic Workflows → Invoice Request → Execution): one run per click.
+        $meta  = array('subject' => 'Order ' . $order->getIncrementId() . ' · ' . (trim((string) ($order->getBillingAddress() ? $order->getBillingAddress()->getCompany() : '')) ?: $order->getCustomerName()),
+            'trigger' => 'Staff', 'started' => microtime(true));
+        $steps = array('request' => array('ok', 'Create QuickBooks Invoice clicked'),
+            'order' => $order->getId() ? array('ok', 'Order ' . $order->getIncrementId()) : array('error', 'The order was not found'));
         try {
             if (!Mage::helper('mmd_quickbooks')->isReady()) {
                 throw new Mage_Core_Exception('QuickBooks is not set up. See Company Setting > Integrations > QuickBooks.');
@@ -84,7 +89,11 @@ class MMD_QuickBooks_Adminhtml_QuickbooksController extends Mage_Adminhtml_Contr
             if ($row['warning'] !== '') {
                 $this->_getSession()->addWarning($row['warning']);
             }
+            $steps += array('create' => array('ok', 'Invoice ' . $row['doc_number'] . ($row['created'] ? ' created' : ' already exists')
+                . ($row['warning'] !== '' ? '. ' . $row['warning'] : '')), 'end' => array('ok', 'Download the PDF from the order page'));
+            MMD_WorkflowGuides_Model_Execution::log('invoice-request', $meta, $steps);
         } catch (Exception $e) {
+            MMD_WorkflowGuides_Model_Execution::log('invoice-request', $meta, $steps + array('create' => array('error', $e->getMessage())));
             $this->_getSession()->addError($e->getMessage());
         }
         $this->_redirect('adminhtml/sales_order/view', array('order_id' => $order->getId()));

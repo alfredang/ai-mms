@@ -1,0 +1,227 @@
+/* Agentic Workflows → <workflow> → Execution (template workflowguides/index.phtml,
+   js/workflow-executions.js): runs on the left, the selected run's steps on the right, as in the n8n
+   execution log. Green = Completed, amber = Processing, red = Failed. Shared tokens only. */
+body.adminhtml-workflowguides-index .wfg-alerts {
+    margin: 28px 0 0;
+    padding: 12px 0 0;
+    border-top: 1px solid var(--b1, #374151);
+}
+body.adminhtml-workflowguides-index .wfg-alerts > summary {
+    width: max-content;
+    margin: 0 0 12px;
+    font: 600 13px/1.4 'Inter', sans-serif;
+    color: var(--t2, #d1d5db);
+    cursor: pointer;
+}
+body.adminhtml-workflowguides-index .wfg-alerts > summary:focus-visible,
+body.adminhtml-workflowguides-index .wfx-item:focus-visible {
+    outline: 2px solid var(--ring, rgba(96, 165, 250, .45));
+    outline-offset: 1px;
+}
+body.adminhtml-workflowguides-index .wfx {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    border: 1px solid var(--b1, #374151);
+    border-radius: 10px;
+    background: var(--d3, #1e293b);
+    overflow: hidden;
+    --wfx: var(--t5, #6b7280);
+}
+body.adminhtml-workflowguides-index .wfx .is-success,
+body.adminhtml-workflowguides-index .wfx .is-ok { --wfx: var(--green, #10b981); }
+body.adminhtml-workflowguides-index .wfx .is-waiting,
+body.adminhtml-workflowguides-index .wfx .is-wait { --wfx: var(--yellow, #fbbf24); }
+body.adminhtml-workflowguides-index .wfx .is-error { --wfx: var(--red-soft, #f87171); }
+body.adminhtml-workflowguides-index .wfx .is-skip,
+body.adminhtml-workflowguides-index .wfx .is-none { --wfx: var(--t5, #6b7280); }
+
+/* Left: the runs */
+body.adminhtml-workflowguides-index .wfx-list-col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border-right: 1px solid var(--b1, #374151);
+}
+body.adminhtml-workflowguides-index .wfx-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--b1, #374151);
+}
+body.adminhtml-workflowguides-index .wfx-list {
+    max-height: 640px;
+    overflow-y: auto;
+}
+body.adminhtml-workflowguides-index .wfx-item {
+    padding: 9px 12px;
+    border-left: 4px solid var(--wfx) !important;
+    border-bottom: 1px solid var(--b1, #374151);
+    cursor: pointer;
+    transition: background .15s ease;
+}
+body.adminhtml-workflowguides-index .wfx-item:hover {
+    background: color-mix(in srgb, var(--blue, #60a5fa) 7%, transparent);
+}
+body.adminhtml-workflowguides-index .wfx-item.is-on {
+    background: color-mix(in srgb, var(--blue, #60a5fa) 15%, transparent);
+}
+body.adminhtml-workflowguides-index .wfx-item-when {
+    font: 600 12.5px/1.45 'Inter', sans-serif;
+    font-variant-numeric: tabular-nums;
+    color: var(--t1, #f9fafb);
+}
+body.adminhtml-workflowguides-index .wfx-item-state {
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--t4, #9ca3af);
+}
+body.adminhtml-workflowguides-index .wfx-item-state b,
+body.adminhtml-workflowguides-index .wfx-state {
+    font-weight: 600;
+    color: var(--wfx);
+}
+body.adminhtml-workflowguides-index .wfx-item-subject {
+    overflow: hidden;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--t2, #d1d5db);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+body.adminhtml-workflowguides-index #wfx-more {
+    margin: 10px 12px !important;
+}
+body.adminhtml-workflowguides-index #wfx-more[hidden] {
+    display: none !important;
+}
+body.adminhtml-workflowguides-index .wfx-empty {
+    padding: 24px 16px;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--t4, #9ca3af);
+}
+
+/* Right: the selected run */
+body.adminhtml-workflowguides-index .wfx-run {
+    min-width: 0;
+    padding: 18px 22px 22px;
+}
+body.adminhtml-workflowguides-index .wfx-run-subject {
+    margin: 0 0 2px;
+    font: 700 15px/1.4 'Inter', sans-serif;
+    color: var(--t1, #f9fafb);
+    overflow-wrap: anywhere;
+}
+body.adminhtml-workflowguides-index .wfx-run-sub {
+    margin: 0 0 14px;
+    font-size: 12px;
+    color: var(--t4, #9ca3af);
+}
+body.adminhtml-workflowguides-index .wfx-facts {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    justify-content: start;
+    gap: 4px 32px;
+    margin: 0 0 20px;
+    padding: 0 0 16px;
+    border-bottom: 1px solid var(--b1, #374151);
+}
+body.adminhtml-workflowguides-index .wfx-facts dt {
+    grid-row: 1;
+    margin: 0;
+    font-size: 11.5px;
+    font-weight: 400;
+    color: var(--t4, #9ca3af);
+}
+body.adminhtml-workflowguides-index .wfx-facts dd {
+    grid-row: 2;
+    margin: 0;
+    font: 600 13px/1.4 'Inter', sans-serif;
+    font-variant-numeric: tabular-nums;
+    color: var(--t1, #f9fafb);
+}
+body.adminhtml-workflowguides-index .wfx-facts dd.wfx-state { color: var(--wfx); }
+body.adminhtml-workflowguides-index .wfx-steps {
+    max-width: 620px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+body.adminhtml-workflowguides-index .wfx-step {
+    position: relative;
+    margin: 0;
+    padding: 0 0 18px;
+    list-style: none;
+}
+/* The line to the next step, in the colour of the step it leaves. */
+body.adminhtml-workflowguides-index .wfx-step:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: 25px;
+    bottom: 0;
+    height: 18px;
+    border-left: 2px solid var(--wfx) !important;
+}
+body.adminhtml-workflowguides-index .wfx-box {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    align-items: center;
+    padding: 10px 14px;
+    border: 1px solid var(--wfx) !important;
+    border-radius: 8px;
+}
+body.adminhtml-workflowguides-index .is-error > .wfx-box {
+    border-width: 2px !important;
+    background: color-mix(in srgb, var(--red, #ef4444) 10%, transparent);
+}
+body.adminhtml-workflowguides-index .is-skip > .wfx-box,
+body.adminhtml-workflowguides-index .is-none > .wfx-box {
+    border-color: var(--b1, #374151) !important;
+    border-style: dashed !important;
+}
+body.adminhtml-workflowguides-index .wfx-mark {
+    display: block;
+    width: 22px;
+    height: 22px;
+    color: var(--wfx);
+}
+body.adminhtml-workflowguides-index .wfx-title {
+    font: 600 13px/1.45 'Inter', sans-serif;
+    color: var(--t1, #f9fafb);
+}
+body.adminhtml-workflowguides-index .is-none .wfx-title,
+body.adminhtml-workflowguides-index .is-skip .wfx-title { color: var(--t4, #9ca3af); }
+body.adminhtml-workflowguides-index .wfx-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--wfx);
+    white-space: nowrap;
+}
+body.adminhtml-workflowguides-index .wfx-note {
+    grid-column: 2 / -1;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--t2, #d1d5db);
+    overflow-wrap: anywhere;
+}
+body.adminhtml-workflowguides-index .wfx-at {
+    grid-column: 2 / -1;
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--t4, #9ca3af);
+}
+@media (max-width: 900px) {
+    body.adminhtml-workflowguides-index .wfx { grid-template-columns: minmax(0, 1fr); }
+    body.adminhtml-workflowguides-index .wfx-list-col { border-right: 0; border-bottom: 1px solid var(--b1, #374151); }
+    body.adminhtml-workflowguides-index .wfx-list { max-height: 260px; }
+    body.adminhtml-workflowguides-index .wfx-facts { grid-template-columns: auto auto; }
+    body.adminhtml-workflowguides-index .wfx-facts dt,
+    body.adminhtml-workflowguides-index .wfx-facts dd { grid-row: auto; }
+}
+/* Admin forms are inline by a shared rule, which drops this form's spacing and width. */
+body.adminhtml-workflowguides-index .wfg-alerts .wfg-mail-form {
+    display: block !important;
+}

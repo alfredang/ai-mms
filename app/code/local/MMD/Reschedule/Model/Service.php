@@ -31,6 +31,8 @@ class MMD_Reschedule_Model_Service
     const CONFIRM_TEMPLATE = 'Class Reschedule Confirmation';
     const EXTRA_TO         = 'angss@tertiaryinfotech.com';
     const LOG_FILE         = 'reschedule.log';
+    /** Its id on the Agentic Workflows page (execution log). */
+    const WORKFLOW         = 'class-reschedule';
 
     /** The request rows this service works on (MMD_Refund_Model_Service, the Withdrawal workflow, has its own). */
     protected $_leadModel = 'mmd_reschedule/lead';
@@ -167,6 +169,7 @@ class MMD_Reschedule_Model_Service
         if ($lead->getStatus() === 'success') {
             return 'success';
         }
+        $t0 = microtime(true);
         try {
             $status = $lead->getIsWsq() ? $this->_moveWsq($lead) : $this->_moveNonWsq($lead);
         } catch (Exception $e) {
@@ -176,10 +179,50 @@ class MMD_Reschedule_Model_Service
         }
         Mage::log('request ' . $lead->getId() . ' ' . $lead->getCourseCode() . ' ' . $lead->getEmail() . ': '
             . $status . ' - ' . $lead->getResultNote(), null, self::LOG_FILE);
-        if ($status === 'success') {
-            $this->sendConfirmation($lead);
-        }
+        $confirmed = $status === 'success' ? (bool) $this->sendConfirmation($lead) : null;
+        $this->_execution($lead, $this->_outcomeSteps($lead, $confirmed), $t0);
         return $status;
+    }
+
+    /** What the request came to, as steps of the execution log. $confirmed: was the learner's email sent (null = not due). */
+    protected function _outcomeSteps(Mage_Core_Model_Abstract $lead, $confirmed)
+    {
+        $steps = array();
+        if ($confirmed !== null) {
+            $steps['confirm'] = $confirmed ? array('ok', 'Emailed to the learner') : array('error', 'The confirmation email could not be sent');
+        }
+        if ($lead->getGcalCleanup()) {
+            $steps['calendar'] = array('wait', 'Updated within a minute');
+        }
+        return $steps;
+    }
+
+    /**
+     * Execution log (Agentic Workflows → this workflow → Execution): the request, its route and its
+     * outcome from the row, with $more. Never throws. $t0: set when this is a new try.
+     */
+    protected function _execution(Mage_Core_Model_Abstract $lead, array $more, $t0 = 0)
+    {
+        if (!$lead->getId() || $lead->getSource() === 'refund-only') return;
+        $states = array('success' => 'ok', 'pending' => 'wait');
+        $status = (string) $lead->getStatus();
+        // 'new' and 'failed' = the system could not do it: a person has to.
+        $note   = trim((string) $lead->getResultNote());
+        MMD_WorkflowGuides_Model_Execution::log(static::WORKFLOW, array(
+            'ref' => 'lead:' . $lead->getId(), 'subject' => $lead->getName() . ' · ' . $lead->getCourseCode() . ' ' . $lead->getCourse(),
+            'trigger' => 'Website form') + ($t0 ? array('started' => $t0, 'attempt' => true) : array()),
+            array(
+                'request' => array('ok', 'Request ' . $lead->getId()),
+                'route'   => array('ok', $lead->getIsWsq() ? 'WSQ class: done by the LMS' : 'Non-WSQ class: done on this site'),
+                'move'    => array(isset($states[$status]) ? $states[$status] : 'error', $note !== '' ? $note : 'Left for staff to do by hand'),
+            ) + $more);
+    }
+
+    /** The staff alert as a step of the execution log; returns notify()'s own answer. */
+    protected function _alerted(Mage_Core_Model_Abstract $lead, $sent)
+    {
+        $this->_execution($lead, array('alert' => $sent ? array('ok', 'Emailed to the Finance and Operations teams') : array('error', 'The alert email could not be sent')));
+        return $sent;
     }
 
     /** Non-WSQ: move the roster row to the class of the new date, here. */
@@ -510,7 +553,7 @@ class MMD_Reschedule_Model_Service
         $teams  = Mage::helper('mmd_email/teams');
         $labels = array('new' => 'Received: to be rescheduled by staff', 'pending' => 'Waiting for the LMS', 'failed' => 'Failed');
         $status = (string) $lead->getStatus();
-        return Mage::helper('mmd_leadmail')->notify('Class Reschedule Request', $lead->getName(), $lead->getEmail(), $lead->getTelephone(), array(
+        return $this->_alerted($lead, Mage::helper('mmd_leadmail')->notify('Class Reschedule Request', $lead->getName(), $lead->getEmail(), $lead->getTelephone(), array(
             array('NRIC', $lead->getNric()),
             array('Course Title', $lead->getCourse()),
             array('Course Code', $lead->getCourseCode()),
@@ -520,7 +563,7 @@ class MMD_Reschedule_Model_Service
             array('What happened', $lead->getResultNote()),
         ), $lead->getMessage(),
             array_merge($teams->emails('finance'), array(self::EXTRA_TO)),
-            $teams->emails('operations') ?: null);
+            $teams->emails('operations') ?: null));
     }
 
     /* ------------------------------------------------------------------ jobs */
@@ -539,14 +582,19 @@ class MMD_Reschedule_Model_Service
         foreach ($leads as $lead) {
             $work = json_decode((string) $lead->getGcalCleanup(), true);
             $lead->setGcalCleanup(null)->save();   // cleared first: a write that fails is not tried for ever
+            $step = array('skip', 'Nothing to change');
             if (!empty($work['events'])) {
                 $gcal->removeClassEvents((int) $work['events']['run_id'], (string) $work['events']['event_id']);
+                $step = array('ok', 'The events of the emptied class were taken off');
                 if (!empty($work['trainer']['email'])) {
-                    $this->sendClassCancelledToTrainer($work['trainer']);
+                    $told = $this->sendClassCancelledToTrainer($work['trainer']);
+                    $step = $told ? array('ok', $step[1] . ' and its trainer was told') : array('error', 'The email to the trainer of the cancelled class could not be sent');
                 }
             } elseif (!empty($work['guest'])) {
-                $gcal->removeGuest((int) $work['guest']['run_id'], (string) $work['guest']['email']);
+                $n = $gcal->removeGuest((int) $work['guest']['run_id'], (string) $work['guest']['email']);
+                $step = $n ? array('ok', 'The learner was taken off ' . $n . ' event(s)') : array('skip', 'No event listed the learner');
             }
+            $this->_execution($lead, array('calendar' => $step));
             $done++;
         }
         return $done ? $done . ' request(s): Google Calendar updated' : 'nothing to do';

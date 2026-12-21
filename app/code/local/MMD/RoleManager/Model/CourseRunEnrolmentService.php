@@ -45,9 +45,11 @@ class MMD_RoleManager_Model_CourseRunEnrolmentService
             return;
         }
 
+        $t0 = microtime(true);
         $productId = (int) $item->getProductId();
         if (!$productId) {
             $this->_log("SKU $sku: product_id is empty on order item — skipping");
+            $this->_execution($order, $item, $t0, array('class' => array('error', 'The order line has no course on record')));
             return;
         }
 
@@ -58,32 +60,42 @@ class MMD_RoleManager_Model_CourseRunEnrolmentService
 
         if ($rawDate === '') {
             $this->_log("SKU $sku order #{$order->getIncrementId()}: missing Course Date — skipping");
+            $this->_execution($order, $item, $t0, array('class' => array('error', 'The order has no Course Date, so no class was made')));
             return;
         }
         if ($rawTime === '') {
             $this->_log("SKU $sku order #{$order->getIncrementId()}: missing Course Time — skipping");
+            $this->_execution($order, $item, $t0, array('class' => array('error', 'The order has no Course Time, so no class was made')));
             return;
         }
 
         $dates = $this->_parseDate($rawDate);
         if ($dates === null) {
             $this->_log("SKU $sku order #{$order->getIncrementId()}: unparseable date \"$rawDate\" — skipping");
+            $this->_execution($order, $item, $t0, array('class' => array('error', 'The Course Date "' . $rawDate . '" could not be read, so no class was made')));
             return;
         }
 
         $times = $this->_parseTime($rawTime);
         if ($times === null) {
             $this->_log("SKU $sku order #{$order->getIncrementId()}: unparseable time \"$rawTime\" — skipping");
+            $this->_execution($order, $item, $t0, array('class' => array('error', 'The Course Time "' . $rawTime . '" could not be read, so no class was made')));
             return;
         }
 
         list($startDate, $endDate)  = $dates;
         list($startTime, $endTime)  = $times;
 
-        $runId = $this->_findOrCreateRun($productId, $sku, $startDate, $endDate, $startTime, $endTime, $item);
+        try {
+            $runId = $this->_findOrCreateRun($productId, $sku, $startDate, $endDate, $startTime, $endTime, $item);
+        } catch (Throwable $e) {
+            $this->_execution($order, $item, $t0, array('class' => array('error', $e->getMessage())));
+            throw $e;
+        }
 
         if (!$runId) {
             $this->_log("SKU $sku order #{$order->getIncrementId()}: could not resolve run_id — skipping enrolment");
+            $this->_execution($order, $item, $t0, array('class' => array('error', 'The class could not be found or made')));
             return;
         }
 
@@ -101,11 +113,54 @@ class MMD_RoleManager_Model_CourseRunEnrolmentService
         if (!$learners) {
             $learners = array(array('name' => $name, 'email' => $email));
         }
-        foreach ($learners as $learner) {
-            $this->_insertEnrolment($productId, $runId, $learner['email'], $learner['name']);
-            $this->_ensureCustomerAccount($order, $learner['email'], $learner['name']);
+        try {
+            foreach ($learners as $learner) {
+                $this->_insertEnrolment($productId, $runId, $learner['email'], $learner['name']);
+                $this->_ensureCustomerAccount($order, $learner['email'], $learner['name']);
+            }
+        } catch (Throwable $e) {
+            $this->_execution($order, $item, $t0, array('class' => array('ok', 'Class ready'), 'learner' => array('error', $e->getMessage())), $runId);
+            throw $e;
         }
+        $named = array_filter(array_column($learners, 'email'), 'strlen');
+        $this->_execution($order, $item, $t0, array(
+            'class'    => array('ok', 'Class of ' . $startDate . ($endDate !== $startDate ? ' to ' . $endDate : '')),
+            'learner'  => count($named) === count($learners)
+                ? array('ok', implode(', ', array_map(function ($l) { return $l['name'] !== '' ? $l['name'] : $l['email']; }, $learners)))
+                : array('error', 'A learner has no email address and was not added to the class'),
+            'calendar' => array('wait', 'Written by the every-minute job'),
+            'end'      => array('ok', 'A class with no trainer goes on to Trainer Assignment'),
+        ), $runId);
     }
+
+    /**
+     * Execution log (Agentic Workflows → Non-WSQ Registration and Web Registration → Execution). New
+     * orders only: the backfill scripts also come through here. A run already on record as done is kept.
+     */
+    private function _execution($order, $item, $t0, array $steps, $runId = 0)
+    {
+        $placed = (string) $order->getCreatedAt();
+        if ($placed !== '' && strtotime($placed . ' UTC') < time() - 3 * 86400) return;
+        $number  = (string) $order->getIncrementId();
+        $subject = 'Order ' . $number . ' · ' . $item->getSku() . ' ' . $item->getName();
+        $ok      = !in_array('error', array_column($steps, 0), true);
+        MMD_WorkflowGuides_Model_Execution::log('nonwsq-registration',
+            array('ref' => 'order:' . $number . ':' . (int) $item->getId(), 'subject' => $subject, 'trigger' => 'Website order',
+                'started' => $t0, 'run_id' => $runId, 'keep' => true, 'attempt' => true),
+            array('order' => array('ok', 'Order ' . $number)) + $steps);
+        if (!$ok) self::$_failedOrders[$number] = true;   // one failed course fails the order's run
+        $failed = isset(self::$_failedOrders[$number]);
+        $funded = false;                                  // its end is set by the LMS (LmsOrderPush)
+        foreach ($order->getAllItems() as $i) $funded = $funded || stripos((string) $i->getSku(), 'TGS-') === 0;
+        MMD_WorkflowGuides_Model_Execution::log('registration',
+            array('ref' => 'order:' . $number, 'subject' => 'Order ' . $number . ' · ' . $order->getCustomerName(), 'trigger' => 'Website order', 'started' => $t0),
+            array('order' => array('ok', 'Order ' . $number), 'type' => array('ok', 'Each course goes to its own subflow'),
+                'nonwsq' => $failed ? array('error', 'Not completed: see Non-WSQ Registration') : array('ok', 'Learner added to the class'))
+            + ($failed || $funded ? array() : array('end' => array('ok', 'Learner registered'))));
+    }
+
+    /** Order numbers with a course that failed in this process (see _execution()). */
+    private static $_failedOrders = array();
 
     /** product_options mmd_learners, written at checkout (MMD_FundedPayment_Model_Observer::copyLearnersToOrderItem). */
     private function _orderItemLearners(Mage_Sales_Model_Order_Item $item)

@@ -81,10 +81,13 @@ class MMD_FeedbackForm_Model_Cron_Digest
 
     public function run()
     {
+        $t0 = microtime(true);
         try {
-            $this->publishReviews();
+            $n = $this->publishReviews();
+            $published = $n ? array('ok', $n . ' review(s) added') : array('skip', 'No new review');
         } catch (Exception $e) {
             Mage::log('Class review publish error: ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
+            $published = array('error', $e->getMessage());
         }
 
         $code = $this->siteCode();
@@ -119,7 +122,9 @@ class MMD_FeedbackForm_Model_Cron_Digest
         /** @var MMD_FeedbackForm_Helper_Data $h */
         $h    = Mage::helper('mmd_feedbackform');
         $sent = 0;
+        $told = $bad = array();
         foreach ($runIds as $runId) {
+            $run = null;
             try {
                 $run       = $h->loadRun((int)$runId);
                 $responses = $h->responsesForRun((int)$runId);
@@ -134,11 +139,23 @@ class MMD_FeedbackForm_Model_Cron_Digest
                     'recipients'     => implode(', ', array_merge($mail['to'], $mail['cc'])),
                 ));
                 $sent++;
+                $told[] = $run['class_id'];
             } catch (Exception $e) {
+                $bad[] = (!empty($run['class_id']) ? $run['class_id'] : 'class ' . $runId) . ' (' . $e->getMessage() . ')';
                 Mage::log('Class evaluation email error run=' . $runId . ': ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
             }
         }
 
+        // Execution log (Agentic Workflows → Class Evaluation → Execution).
+        MMD_WorkflowGuides_Model_Execution::log('class-evaluation-subflow', array(
+            'subject' => $told ? 'Class Evaluation for ' . implode(', ', $told) : ($bad ? 'Class Evaluation not sent' : 'No Class Evaluation due'),
+            'trigger' => 'Scheduled job (18:30 and 22:30)', 'started' => $t0,
+        ), array(
+            'publish' => $published,
+            'check'   => $runIds ? array('ok', count($runIds) . ' ended class(es) with feedback') : array('skip', 'No ended class has new feedback'),
+            'email'   => $bad ? array('error', 'Not sent for ' . implode(', ', $bad) . ($told ? '; sent for ' . implode(', ', $told) : ''))
+                : ($told ? array('ok', 'Sent for ' . implode(', ', $told)) : array('skip', 'None due')),
+        ));
         Mage::log(sprintf('Class evaluation emails complete — sent:%d (classes:%d)', $sent, count($runIds)), Zend_Log::INFO, self::LOG_FILE);
     }
 

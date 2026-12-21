@@ -266,15 +266,30 @@ class MMD_Marketing_Helper_Reach extends Mage_Core_Helper_Abstract
     {
         if (!$this->isEnabled()) { return false; }
         $email = strtolower(trim((string) $email));
-        if (self::junkReason($email) !== null) { return false; }
+        $t0 = microtime(true);
+        // Execution log (Agentic Workflows → Reach Subscriber → Execution).
+        $log = function (array $steps) use ($email, $source, $t0) {
+            MMD_WorkflowGuides_Model_Execution::log('reach-subscriber',
+                array('subject' => $email, 'trigger' => 'Website form or email', 'started' => $t0),
+                array('arrive' => array('ok', ucfirst(str_replace('-', ' ', (string) $source)))) + $steps);
+        };
+        if (self::junkReason($email) !== null) {
+            $log(array('allow' => array('skip', 'No: a government or role mailbox, or not a valid address'),
+                'send' => array('skip', 'Not sent'), 'end' => array('skip', 'Not added')));
+            return false;
+        }
         try {
             $src = 'src-' . preg_replace('/[^a-z0-9-]/', '', strtolower((string) $source));
             $ids = $this->tagUuids(array($src));
             $ok  = $this->addContact($email, $name, isset($ids[$src]) ? array($ids[$src]) : array());
             $this->_log(($ok ? 'contact added' : 'contact skipped (invalid)') . ' [' . $src . ']: ' . $email);
+            $log(array('allow' => array('ok', 'Yes')) + ($ok
+                ? array('send' => array('ok', 'Accepted'), 'end' => array('ok', 'On the list'))
+                : array('send' => array('skip', 'Hostinger Reach did not take the address as valid'), 'end' => array('skip', 'Not added'))));
             return (bool) $ok;
         } catch (Exception $e) {
             $this->_log('contact add FAILED for ' . $email . ': ' . $e->getMessage());
+            $log(array('allow' => array('ok', 'Yes'), 'send' => array('error', $e->getMessage())));
             return false;
         }
     }

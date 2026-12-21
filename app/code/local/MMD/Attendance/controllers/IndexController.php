@@ -47,6 +47,9 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
         if (!$sess) {                                   // class-wide QR: the clock picks the session
             $sess = $h->sessionForRun($run, $h->autoSessionKey($run));
             if (!$sess) {
+                // Once an hour per class: every phone that opens the link early is the same event.
+                $this->_execution($run, 'A phone opened the check-in link', array('open' => array('error', 'Not open at this time: AM from 8:00 AM, PM from 12:00 PM to 6:00 PM on a class day')),
+                    'closed:' . $runId . ':' . gmdate('YmdH'));
                 return $this->_page($title, $head . '<p class="msg err">Check-in is not open right now. On class days the AM session'
                     . ' check-in runs from 8:00 AM to 12:00 PM and the PM session from 12:00 PM to 6:00 PM.</p>');
             }
@@ -87,9 +90,11 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
                 if (!Mage::helper('mmd_mobileapi/trainer')->teaches($email, $runId)) {
                     $msg = '<p class="msg err">This email is not the trainer of this class. Please use the email of your trainer account, or choose Learner.</p>';
                     Mage::log(sprintf('QR trainer check-in class %s %s: %s REFUSED not the trainer', $classId, $markKey, $email), null, 'attendance.log', true);
+                    $this->_execution($run, $name . ' (trainer)', array('open' => array('ok', $sessLabel), 'mark' => array('error', 'Not the trainer of this class')));
                 } else {
                     $sig->save(array('run_id' => $runId, 'class_id' => $classId), $markKey, $email, $name, 'trainer', $png, $email);
                     Mage::log(sprintf('QR trainer check-in class %s %s: %s signed ok', $classId, $markKey, $email), null, 'attendance.log', true);
+                    $this->_execution($run, $name . ' (trainer)', array('open' => array('ok', $sessLabel), 'mark' => array('ok', 'Trainer signed')));
                     $this->_saveProfile($name, $email, '', 'trainer');
                     return $this->_page($title, $head
                         . '<p class="msg ok">You are checked in as the trainer. Your signature is saved for this session.</p>'
@@ -114,6 +119,11 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
                     $r = array('success' => false, 'message' => 'Check-in failed. Please ask your trainer.');
                 }
                 Mage::log(sprintf('QR check-in class %s %s: %s signed %s', $classId, $markKey, $email, $r['success'] ? ('ok' . (!empty($r['registered']) ? ' (registered)' : '')) : 'FAILED ' . $r['message']), null, 'attendance.log', true);
+                if ($hrdErr === '') {      // a field to correct is not a failed check-in
+                    $this->_execution($run, $name, array('open' => array('ok', $sessLabel),
+                        'mark' => $r['success'] ? array('ok', 'Marked present') : array('error', $r['message']))
+                        + (!empty($r['registered']) ? array('new' => array('ok', 'Was not on the class list: registered now')) : array()));
+                }
                 if ($r['success']) {
                     return $this->_success($title, $head, $run, $r, $email, $phone, $sKey, $byPhone, $markKey);
                 }
@@ -265,6 +275,14 @@ class MMD_Attendance_IndexController extends Mage_Core_Controller_Front_Action
   }, 15000);
 })();
 </script>');
+    }
+
+    /** Execution log (Agentic Workflows → Lesson Delivery → Execution): one check-in. */
+    private function _execution(array $run, $who, array $steps, $ref = '')
+    {
+        MMD_WorkflowGuides_Model_Execution::log('lesson-delivery', array('ref' => $ref, 'keep' => $ref !== '',
+            'subject' => $who . ' · ' . $run['class_id'] . ' ' . $run['course_title'], 'trigger' => 'Class QR', 'run_id' => (int) $run['run_id']),
+            array('scan' => array('ok', 'Class ' . $run['class_id'])) + $steps);
     }
 
     /**

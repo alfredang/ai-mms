@@ -14,7 +14,28 @@ class MMD_WorkflowGuides_Adminhtml_WorkflowguidesController extends Mage_Adminht
     }
 
     /**
-     * Agentic Workflows → <workflow> → Email Alerts: save the email lists that workflow's form shows
+     * Agentic Workflows → <workflow> → Execution: the runs of one workflow, newest first, each with its
+     * steps (JSON). ?status=success|waiting|error, ?before=<id> for older ones, ?sync=1 to bring the
+     * waiting runs up to date first. Admin and Training Provider only: the runs name learners.
+     */
+    public function executionsAction()
+    {
+        $out   = array('ok' => false);
+        $guide = (string) $this->getRequest()->getParam('guide');
+        $plans = MMD_WorkflowGuides_Model_Execution::plans();
+        if (isset($plans[$guide]) && Mage::helper('mmd_rolemanager')->isRoleAllowed(array('admin', 'training_provider'))) {
+            $model = Mage::getModel('mmd_workflowguides/execution');
+            if ($this->getRequest()->getParam('sync')) {
+                $model->refresh($guide);
+            }
+            $out = array('ok' => true, 'unit' => $plans[$guide]['unit'], 'keep_days' => MMD_WorkflowGuides_Model_Execution::KEEP_DAYS)
+                + $model->page($guide, (string) $this->getRequest()->getParam('status'), (int) $this->getRequest()->getParam('before'));
+        }
+        $this->getResponse()->setHeader('Content-Type', 'application/json', true)->setBody(json_encode($out));
+    }
+
+    /**
+     * Agentic Workflows → <workflow> → Email alerts: save the email lists that workflow's form shows
      * (see MMD_WorkflowGuides_Helper_Status::recipientFields()). Only the posted fields are saved,
      * so one workflow's form never clears another workflow's lists. Admin and Training Provider only.
      */

@@ -14,10 +14,28 @@ class MMD_WorkflowGuides_Model_FlowAlert
     public function run()
     {
         try {
-            Mage::log($this->check(false), null, self::LOG_FILE, true);
+            $done = $this->check(false);
         } catch (Exception $e) {
-            Mage::log('ERROR ' . $e->getMessage(), null, self::LOG_FILE, true);
+            $done = 'ERROR ' . $e->getMessage();
         }
+        Mage::log($done, null, self::LOG_FILE, true);
+        $this->_execution($done);
+    }
+
+    /** Execution log (Non-WSQ Registration → Execution): a stopped workflow, one run a day per cause. */
+    private function _execution($done)
+    {
+        try {
+            $status = Mage::helper('mmd_workflowguides/status')->registration();
+        } catch (Exception $e) {
+            return;
+        }
+        if ($status['state'] !== 'stopped' || strpos($done, 'already alerted') !== false) return;
+        MMD_WorkflowGuides_Model_Execution::log('nonwsq-registration', array(
+            'ref'     => 'stopped:' . Mage::getModel('core/date')->date('Y-m-d') . ':' . $status['reason'],
+            'subject' => 'Workflow stopped', 'trigger' => 'Hourly check',
+        ), array('job' => array('error', $status['detail']),
+            'alert' => strpos($done, 'sent "') === 0 ? array('ok', ucfirst($done)) : array('error', preg_replace('/^(ERROR|stopped, not sent:)\s*/', 'Not sent: ', $done))));
     }
 
     /** One check. $dryRun reports what would be sent and sends nothing. $previewTo sends the wording to one address. */

@@ -53,6 +53,8 @@ class MMD_RoleManager_Model_TrainerInvitationService
     {
         $this->_init();
         $runId = (int) $runId;
+        $t0    = microtime(true);
+        $run   = null;
 
         try {
             $run = $this->_loadRun($runId);
@@ -78,6 +80,7 @@ class MMD_RoleManager_Model_TrainerInvitationService
 
             $queue   = $this->_buildQueue($run['product_id']);
             $skipSet = $this->_buildSkipSet($runId);
+            $this->_rankingExecution($run, $queue, $t0);
 
             $trainer = null;
             if ($overrideTrainerName !== '') {
@@ -107,14 +110,18 @@ class MMD_RoleManager_Model_TrainerInvitationService
             }
 
             if (!$trainer) {
-                $this->_alertExhausted($run);
+                $alert = $this->_alertExhausted($run);
+                $this->_execution($run, null, 0, $t0, array('pick' => array('error', $queue
+                    ? 'No trainer left to invite: every approved trainer was invited, has no email address or teaches another class at that time'
+                    : 'The course has no approved trainer')) + ($alert ? array('alert' => $alert) : array()));
                 return array('success' => false, 'message' => 'No eligible trainer found. All trainers on this course have already been invited.');
             }
 
-            return $this->_dispatchInvitation($run, $trainer);
+            return $this->_dispatchInvitation($run, $trainer, $t0);
 
         } catch (Exception $e) {
             Mage::log('TrainerInvitationService::sendNextInvitation error: ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
+            if ($run) $this->_execution($run, null, 0, $t0, array('invite' => array('error', $e->getMessage())));
             return array('success' => false, 'message' => 'Error: ' . $e->getMessage());
         }
     }
@@ -453,19 +460,20 @@ class MMD_RoleManager_Model_TrainerInvitationService
      * course, or the rest have no email or a clashing class): one email to the
      * staff alert lists (Agentic Workflows → Trainer Assignment → Email Alerts), once until a new
      * invitation goes out for the class (as ai-lms-tms sendExhaustedListAlert).
+     * @return array|null the outcome as a step of the execution log; null = already alerted
      */
     protected function _alertExhausted(array $run)
     {
         $runs = $this->_resource->getTableName(self::TABLE_RUNS);
         $claimed = $this->_write->update($runs, array('trainer_invite_exhausted_at' => now()),
             array('run_id = ?' => (int) $run['run_id'], 'trainer_invite_exhausted_at IS NULL'));
-        if (!$claimed) return;
+        if (!$claimed) return null;
         $status = Mage::helper('mmd_workflowguides/status');
         list($to, $ccList) = $status->noTrainerAddresses();
         // Local copies of the database hold the live Gmail account: only the live site sends.
         if (!$to || !Mage::getModel('mmd_rolemanager/classLearnerMail')->isProductionSite()) {
             Mage::log('run_id=' . $run['run_id'] . ': no trainer left to invite; staff alert not sent (no list, or not the live site)', Zend_Log::WARN, self::LOG_FILE);
-            return;
+            return array('error', 'Not sent: ' . ($to ? 'this is not the live site' : 'no address is saved under Email alerts'));
         }
         $e = function ($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); };
         $classId = $run['class_id'] ?: $run['course_sku'];
@@ -478,9 +486,54 @@ class MMD_RoleManager_Model_TrainerInvitationService
         try {
             $cc = array_values(array_diff($ccList, $to));
             Mage::helper('mmd_email/gmail')->send(implode(',', $to), $subject, $body, '', $cc);
+            return array('ok', 'Sent to ' . implode(', ', $to));
         } catch (Exception $ex) {
             Mage::log('Exhausted-list alert failed for run_id=' . $run['run_id'] . ': ' . $ex->getMessage(), Zend_Log::WARN, self::LOG_FILE);
+            return array('error', 'Not sent: ' . $ex->getMessage());
         }
+    }
+
+    // ---- Execution log (Agentic Workflows → Trainer Assignment and its subflows → Execution); never throws
+
+    /** What started this: a job, a member of staff, or a trainer's reply to the last invitation. */
+    private function _triggerLabel()
+    {
+        return PHP_SAPI === 'cli' ? 'Automatic' : (Mage::app()->getStore()->isAdmin() ? 'Staff' : 'A trainer replied');
+    }
+
+    /** One invitation ($trainer null = none went out), on the Assignment Subflow and on the class's own run. */
+    private function _execution(array $run, $trainer, $invitationId, $t0, array $steps)
+    {
+        $class = ($run['class_id'] ?: $run['course_sku']) . ' ' . $run['course_title'];
+        $meta  = array('trigger' => $this->_triggerLabel(), 'started' => $t0, 'run_id' => (int) $run['run_id'], 'attempt' => true);
+        $error = array_values(array_filter($steps, function ($s) { return $s[0] === 'error'; }));
+        MMD_WorkflowGuides_Model_Execution::log('trainer-assignment-subflow',
+            array('ref' => $trainer ? 'inv:' . $invitationId : 'none:' . (int) $run['run_id'], 'subject' => ($trainer ? $trainer['name'] . ' · ' : '') . $class) + $meta,
+            array('ready' => array('ok', 'Class ' . $run['class_id'] . ' starts on ' . $run['course_start_date'])) + $steps);
+        MMD_WorkflowGuides_Model_Execution::log('trainer-invitation',
+            array('ref' => 'run:' . (int) $run['run_id'], 'subject' => $class) + $meta,
+            array('trigger' => array('ok', 'Starts on ' . $run['course_start_date'])) + ($trainer && !$error
+                ? array('subflow' => array('wait', $trainer['name'] . ' is invited: waiting for the answer'), 'end' => array('wait', 'No trainer has accepted yet'))
+                : array('subflow' => $error[0]) + (isset($steps['alert']) ? array('alert' => $steps['alert']) : array())));
+    }
+
+    /** The ranked list an invitation is picked from. */
+    private function _rankingExecution(array $run, array $queue, $t0)
+    {
+        $n = 0;
+        $top = array_slice($queue, 0, 10);
+        $list = function ($fn) use ($top) { return implode(', ', array_filter(array_map($fn, $top), 'strlen')); };
+        $scored = $queue && array_key_exists('classes_conducted', $queue[0]);
+        $first = $list(function ($t) { return !empty($t['is_default']) ? $t['name'] . ' (default)' : (!empty($t['is_starred']) ? $t['name'] . ' (starred)' : ''); });
+        MMD_WorkflowGuides_Model_Execution::log('trainer-ranking-subflow',
+            array('subject' => ($run['class_id'] ?: $run['course_sku']) . ' ' . $run['course_title'], 'trigger' => 'Trainer Assignment Subflow', 'started' => $t0, 'run_id' => (int) $run['run_id']),
+            !$queue ? array('list' => array('error', 'The course has no approved trainer')) : array(
+                'list'    => array('ok', count($queue) . ' approved trainer(s)'),
+                'classes' => $scored ? array('ok', $list(function ($t) { return $t['name'] . ' ' . (int) $t['classes_conducted']; })) : array('skip', 'Not used for this course'),
+                'score'   => $scored ? array('ok', $list(function ($t) { return $t['name'] . ' ' . ($t['average_score'] === null ? 'no score yet' : round((float) $t['average_score'], 2)); })) : array('skip', 'Not used for this course'),
+                'order'   => array('ok', $first !== '' ? $first : 'No default or starred trainer: by rank'),
+                'end'     => array('ok', $list(function ($t) use (&$n) { return ++$n . '. ' . $t['name']; })),
+            ));
     }
 
     /**
@@ -584,7 +637,7 @@ class MMD_RoleManager_Model_TrainerInvitationService
                     'option_id' => 0,
                     'name'      => (string) $a['name'],
                     'email'     => (string) $a['email'],
-                );
+                ) + array_intersect_key($a, array_flip(array('is_default', 'is_starred', 'average_score', 'classes_conducted')));
             }
             return $queue;
         }
@@ -675,7 +728,7 @@ class MMD_RoleManager_Model_TrainerInvitationService
         return bin2hex(random_bytes(32));
     }
 
-    protected function _dispatchInvitation(array $run, array $trainer)
+    protected function _dispatchInvitation(array $run, array $trainer, $t0 = 0)
     {
         if (Mage::helper('mmd_rolemanager/handover')->isManaged($run['run_id'])) {
             return array('success'=>false,'message'=>'The LMS owns invitations for this class.');
@@ -745,6 +798,9 @@ class MMD_RoleManager_Model_TrainerInvitationService
             Mage::log('TrainerInvitationService: email send failed for ' . $trainer['email'], Zend_Log::WARN, self::LOG_FILE);
         }
         $this->_queueWhatsApp($invitationId, $run, $trainer, 'invitation');
+        $this->_execution($run, $trainer, $invitationId, $t0 ?: microtime(true), array('pick' => array('ok', $trainer['name'])) + ($sent
+            ? array('invite' => array('ok', 'Sent to ' . $trainer['email']), 'answer' => array('wait', 'Waiting for the trainer to accept or decline'), 'end' => array('wait', 'No answer yet'))
+            : array('invite' => array('error', 'The invitation email to ' . $trainer['email'] . ' could not be sent'))));
 
         Mage::log(
             sprintf('Invitation sent to "%s" <%s> for run_id=%d (token=%s)', $trainer['name'], $trainer['email'], $run['run_id'], substr($token, 0, 8) . '...'),

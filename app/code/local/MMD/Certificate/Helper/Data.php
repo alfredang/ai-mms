@@ -575,6 +575,34 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
      */
     public function issueAndSend(array $run, array $learner, $adminId = null, $force = false)
     {
+        $t0 = microtime(true);
+        try {
+            $r = $this->_issueAndSend($run, $learner, $adminId, $force);
+        } catch (Throwable $e) {
+            $this->_execution($run, $learner, $adminId, $t0, array('status' => 'error', 'message' => $e->getMessage()));
+            throw $e;
+        }
+        if ($r['status'] !== 'skipped') $this->_execution($run, $learner, $adminId, $t0, $r);
+        return $r;
+    }
+
+    /** Execution log (Agentic Workflows → Certificate → Execution). */
+    private function _execution(array $run, array $learner, $adminId, $t0, array $r)
+    {
+        $email = (string) $learner['learner_email'];
+        MMD_WorkflowGuides_Model_Execution::log('certificate', array(
+            'ref'     => 'cert:' . (int) $run['run_id'] . ':' . md5(strtolower(trim($email))),
+            'subject' => ($learner['learner_name'] ?: $email) . ' · ' . $run['class_id'] . ' ' . $run['course_title'],
+            'trigger' => $adminId ? 'Staff' : 'Scheduled job (daily 18:30)', 'started' => $t0, 'run_id' => (int) $run['run_id'], 'attempt' => true,
+        ), array(
+            'ended'    => array('ok', 'Class ' . $run['class_id'] . ', ' . $this->formatDates($run['course_start_date'], $run['course_end_date'])),
+            'eligible' => array('ok', $adminId ? 'Issued by staff' : 'Attendance reaches the minimum'),
+            'send'     => array($r['status'] === 'sent' ? 'ok' : 'error', $r['message']),
+        ));
+    }
+
+    protected function _issueAndSend(array $run, array $learner, $adminId = null, $force = false)
+    {
         $res   = Mage::getSingleton('core/resource');
         $write = $res->getConnection('core_write');
         $read  = $res->getConnection('core_read');

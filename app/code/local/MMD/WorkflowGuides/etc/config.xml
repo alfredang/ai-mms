@@ -37,6 +37,12 @@
                 <schedule><cron_expr>7 * * * *</cron_expr></schedule>
                 <run><model>mmd_workflowguides/flowAlert::run</model></run>
             </mmd_workflowguides_flow_alert>
+            <!-- Execution tab: brings runs that wait (trainer reply, calendar, LMS) up to date, records
+                 failed jobs, drops runs older than 90 days. See Model/Execution.php. -->
+            <mmd_workflowguides_execution_check>
+                <schedule><cron_expr>*/5 * * * *</cron_expr></schedule>
+                <run><model>mmd_workflowguides/execution::run</model></run>
+            </mmd_workflowguides_execution_check>
         </jobs>
     </crontab>
 
