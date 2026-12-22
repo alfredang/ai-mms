@@ -30,6 +30,19 @@ class MMD_RoleManager_Block_Adminhtml_ClassDetails extends Mage_Adminhtml_Block_
         return $value && strtotime($value) !== false ? $this->escapeHtml(date('d M Y', strtotime($value))) : '&mdash;';
     }
 
+    public function displayTimestamp($value, $timezone)
+    {
+        if (!$value || $value === '0000-00-00 00:00:00') {
+            return '&mdash;';
+        }
+        $date = is_numeric($value)
+            ? new DateTimeImmutable('@' . $value)
+            : DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $value, new DateTimeZone('UTC'));
+        return $date
+            ? $this->displayValue($date->setTimezone(new DateTimeZone($timezone ?: 'UTC'))->format('Y-m-d H:i:s P'))
+            : '&mdash;';
+    }
+
     public function modeLabel($mode)
     {
         $labels = array(1 => 'Physical', 2 => 'Virtual', 3 => 'Hybrid', 4 => 'Other');

@@ -110,14 +110,18 @@ $renderLink = function ($url) {
         <?php if ($details['invitations']): ?>
         <h4><?php echo $this->__('Recorded Invitations'); ?></h4>
         <div class="mms-class-table"><table class="mm-table"><thead><tr><?php foreach (array('Trainer', 'Email', 'Status', 'Sent', 'Responded') as $label): ?><th scope="col"><?php echo $this->__($label); ?></th><?php endforeach; ?></tr></thead><tbody>
-            <?php foreach ($details['invitations'] as $invitation): ?><tr><?php foreach (array('trainer_name', 'trainer_email', 'status', 'sent_at', 'responded_at') as $field): ?><td class="wrap"><?php echo $this->displayValue($invitation[$field]); ?></td><?php endforeach; ?></tr><?php endforeach; ?>
+            <?php foreach ($details['invitations'] as $invitation): ?><tr>
+                <?php foreach (array('trainer_name', 'trainer_email', 'status') as $field): ?><td class="wrap"><?php echo $this->displayValue($invitation[$field]); ?></td><?php endforeach; ?>
+                <td><?php echo $this->displayTimestamp($invitation['sent_at'], $details['timezone']); ?></td>
+                <td><?php echo $this->displayTimestamp($invitation['responded_at'], $details['timezone']); ?></td>
+            </tr><?php endforeach; ?>
         </tbody></table></div>
         <?php endif; ?>
     </section>
     <section class="lcd-section" data-lcd-collapsible="static" aria-label="<?php echo $this->__('Learners'); ?>">
         <div class="lcd-section-title" role="heading" aria-level="2"><?php echo $this->__('Learners'); ?> (<?php echo count($details['learners']); ?>)</div>
         <div class="mms-class-table"><table class="mm-table"><thead><tr><?php foreach (array('Name', 'Email', 'MMS Roster Status', 'Added') as $label): ?><th scope="col"><?php echo $this->__($label); ?></th><?php endforeach; ?></tr></thead><tbody>
-            <?php foreach ($details['learners'] as $learner): ?><tr><td><?php echo $this->displayValue($learner['learner_name']); ?></td><td class="wrap"><?php echo $this->displayValue($learner['learner_email']); ?></td><td><?php echo $this->__('Enrolled'); ?></td><td><?php echo $this->displayValue($learner['created_at']); ?></td></tr><?php endforeach; ?>
+            <?php foreach ($details['learners'] as $learner): ?><tr><td><?php echo $this->displayValue($learner['learner_name']); ?></td><td class="wrap"><?php echo $this->displayValue($learner['learner_email']); ?></td><td><?php echo $this->__('Enrolled'); ?></td><td><?php echo $this->displayTimestamp($learner['added_timestamp'], $details['timezone']); ?></td></tr><?php endforeach; ?>
             <?php if (!$details['learners']): ?><tr><td colspan="4" class="mm-table-empty">&mdash;</td></tr><?php endif; ?>
         </tbody></table></div>
     </section>

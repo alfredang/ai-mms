@@ -36,7 +36,7 @@ class MMD_RoleManager_Model_ClassDetails
             $trainer = Mage::helper('mmd_rolemanager/trainer')->resolveRunTrainer($run);
             if ($trainer) $trainers[] = $trainer + array('tel' => '');
         }
-        $learners = $read->fetchAll('SELECT learner_name, learner_email, created_at FROM '
+        $learners = $read->fetchAll('SELECT learner_name, learner_email, created_at, UNIX_TIMESTAMP(created_at) AS added_timestamp FROM '
             . $table('course_run_enrolments') . ' WHERE run_id = ? AND product_id = ? ORDER BY learner_name, learner_email',
             array((int) $runId, $run['product_id']));
         $run['class_status'] = Mage::helper('mmd_rolemanager')->classStatus(
@@ -72,10 +72,12 @@ class MMD_RoleManager_Model_ClassDetails
             if ($calendarId === '') $calendarId = trim((string) Mage::getStoreConfig('mmd_email/google/user'));
             $calendar[] = array('calendar_id' => $calendarId, 'event_id' => $run['gcal_event_id']);
         }
+        $website = Mage::app()->getWebsite($websiteId);
         return array('run' => $run, 'trainers' => $trainers, 'learners' => $learners,
             'invitations' => $invitations, 'sessions' => $sessions,
             'resources' => $resources, 'calendar' => $calendar, 'calendar_sync' => $calendarSync,
             'country' => Mage::helper('mmd_rolemanager')->getActiveCountryName(),
-            'website' => Mage::app()->getWebsite($websiteId)->getName());
+            'website' => $website->getName(),
+            'timezone' => $website->getDefaultStore()->getConfig('general/locale/timezone'));
     }
 }

@@ -554,6 +554,8 @@ var ATT_SIG_URL = '<?php echo $this->jsQuoteEscape($sigUrl) ?>';
 var ATT_SIGN_TRAINER_URL = '<?php echo $this->jsQuoteEscape($signTrainerUrl) ?>';
 var ATT_ME = <?php echo json_encode(array('name' => $meName, 'email' => $meEmail), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 var ATT_TZ      = '<?php echo $this->jsQuoteEscape($siteTz) ?>';
+var attServerTime = 0;
+var attClockSyncAt = 0;
 var attSigs     = { learner: {}, trainer: {} };   // finger signatures from the apps (see loadAction)
 var ATT_EXPORT_URL = '<?php echo $this->jsQuoteEscape(Mage::helper('adminhtml')->getUrl('adminhtml/attendance/export')) ?>';
 var ATT_SAVE_URL   = '<?php echo $this->jsQuoteEscape($saveUrl) ?>';
@@ -612,12 +614,20 @@ function attQrTitle(label) {
     var fs = document.querySelector('.att-qr-fs .lsx-qr-name');
     if (fs) fs.textContent = t;
 }
-// Site-local date and time now (ATT_TZ), whatever the trainer's device timezone.
+function attSyncClock(serverTime) {
+    if (Number.isFinite(serverTime)) {
+        attServerTime = serverTime;
+        attClockSyncAt = performance.now();
+    }
+}
+
+// Advance the MMS clock using elapsed time on the device.
 function attSiteNow() {
+    if (!attServerTime) return null;
     var p = {};
     try {
         new Intl.DateTimeFormat('en-CA', { timeZone: ATT_TZ, year: 'numeric', month: '2-digit', day: '2-digit',
-            hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date())
+            hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(attServerTime + performance.now() - attClockSyncAt))
             .forEach(function (x) { p[x.type] = x.value; });
     } catch (e) { return null; }
     return { d: p.year + '-' + p.month + '-' + p.day, t: p.hour + ':' + p.minute };
@@ -628,7 +638,7 @@ function attSiteNow() {
 // (imported TMS timetable, Malaysia evening class).
 function attClockSession() {
     var now = attSiteNow();
-    if (!now || !attSessions.length || !attSessions.every(function (s) { return /^d\d+(am|pm)$/.test(s.key); })) return null;
+    if (!now || !attSessions.length || !attSessions.every(function (s) { return !s.start_time && /^d\d+(am|pm)$/.test(s.key); })) return null;
     var part = (now.t >= '08:00' && now.t < '12:00') ? 'AM' : ((now.t >= '12:00' && now.t < '18:00') ? 'PM' : '');
     _attClockKey = '';
     if (!part) return '';
@@ -665,6 +675,7 @@ function attQrTick(fetchNow) {
             .then(function (r) { return r.json(); })
             .then(function (d) {
                 if (!d || !d.success) return;
+                attSyncClock(d.server_time_ms);
                 attAutoSess = d.auto_session || ''; attAutoSessKey = d.auto_session_key || ''; attWaLink = d.whatsapp_link || '';
                 attQrRefreshTitle();
             })
@@ -788,7 +799,7 @@ function attSelectClass(runId, keepSess) {
     var opt = document.querySelector('#att-class option[value="' + attRunId + '"]');
     if (opt) {
         var start = opt.getAttribute('data-start'); var end = opt.getAttribute('data-end');
-        var fmt = function(d){ if(!d) return '—'; var x=new Date(d); return isNaN(x)? d : x.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}); };
+        var fmt = function(d){ if(!d) return '—'; var x=new Date(d); return isNaN(x)? d : x.toLocaleDateString('en-GB',{timeZone:'UTC',day:'2-digit',month:'short',year:'numeric'}); };
         pills.innerHTML =
             '<span class="att-pill">Class ID <b>' + esc(opt.getAttribute('data-class-id')) + '</b></span>' +
             '<span class="att-pill">Code <b>' + esc(opt.getAttribute('data-sku')) + '</b></span>' +
@@ -804,6 +815,7 @@ function attSelectClass(runId, keepSess) {
             attDirty    = false;
             attRoster   = d.roster || [];
             attCheckinUrl = d.checkin_url || '';
+            attSyncClock(d.server_time_ms);
             attAutoSess   = d.auto_session || '';
             attAutoSessKey = d.auto_session_key || '';
             attWaLink     = d.whatsapp_link || '';
@@ -986,9 +998,11 @@ function attMinutes(i, val) { attCell(attRoster[i], attActiveSess).m = val; attD
 
 // Today's session if the class is running now (AM before 1pm), else the first.
 function attDefaultSession() {
-    var now = new Date();
-    var today = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0') + '-' + String(now.getDate()).padStart(2,'0');
-    var ampm = now.getHours() < 13 ? 'AM' : 'PM';
+    if (attAutoSessKey && attSessions.some(function(s){ return s.key === attAutoSessKey; })) return attAutoSessKey;
+    var now = attSiteNow();
+    if (!now) return attSessions[0].key;
+    var today = now.d;
+    var ampm = now.t < '12:00' ? 'AM' : 'PM';
     for (var i = 0; i < attSessions.length; i++) {
         if (attSessions[i].date === today && attSessions[i].ampm === ampm) return attSessions[i].key;
     }
@@ -1083,7 +1097,8 @@ function attRenderTrainerSig() {
             + (mine ? 'Sign again' : 'Sign as Trainer') + '</button>');
 }
 function attToday() {
-    try { return new Date().toLocaleDateString('en-CA', { timeZone: ATT_TZ }); } catch (e) { return new Date().toISOString().slice(0, 10); }
+    var now = attSiteNow();
+    return now ? now.d : new Date().toISOString().slice(0, 10);
 }
 // Signature pad: the signed-in user signs as the trainer for the selected session.
 function attSignTrainer(opener) {
