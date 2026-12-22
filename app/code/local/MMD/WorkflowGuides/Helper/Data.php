@@ -99,9 +99,10 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         }
 
         // Marketing (user request 2026-12-21), every site: each site feeds its own Hostinger Reach list.
+        // Newsletter, Blog and Lead Capture added 2026-12-22 (user request).
         $staff[] = array('id' => 'marketing', 'label' => 'Marketing', 'icon' => '📣',
-            'description' => 'Every website registration and enquiry joins this site\'s newsletter list on Hostinger Reach.',
-            'guides' => array($this->_reachSubscriberGuide()));
+            'description' => 'The newsletter, the blog and every enquiry: AI drafts each piece, a reviewer approves it, and every registration and enquiry joins this site\'s newsletter list.',
+            'guides' => array($this->_newsletterGuide(), $this->_blogGuide(), $this->_leadCaptureGuide(), $this->_reachSubscriberGuide()));
 
         return array(
             'admin' => $staff,
@@ -148,6 +149,9 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             'swda-personal-form'         => '👤',
             'swda-company-form'          => '🏢',
             'invoice-request'            => '🧾',
+            'newsletter'                 => '📰',
+            'blog'                       => '✍️',
+            'lead-capture'               => '🎯',
             'reach-subscriber'           => '📣',
         );
         return isset($icons[$id]) ? $icons[$id] : '📄';
@@ -735,6 +739,288 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             )
         );
         $guide['flow']['updated'] = '21 Dec 2026';
+        return $guide;
+    }
+
+    /** "Singapore", "Malaysia" or "Ghana": the site the page is on. */
+    protected function _siteName()
+    {
+        $names = array('SG' => 'Singapore', 'MY' => 'Malaysia', 'GH' => 'Ghana');
+        $cc    = Mage::helper('mmd_mobileapi')->countryCode();
+        return isset($names[$cc]) ? $names[$cc] : $cc;
+    }
+
+    /** "To a, b" for a chart line, or what happens when the list is empty. */
+    protected function _toLine(array $emails, $none)
+    {
+        return $emails ? 'To ' . implode(', ', $emails) : $none;
+    }
+
+    /**
+     * Marketing → Newsletter (user request 2026-12-22), every site: the agentic flyer pipeline. A course
+     * is picked, the flyer is drawn and QA-checked, a reviewer approves it, and it is booked for the next
+     * send day and sent to this site's subscriber list. Code: Marketing/Model/Cron/Flyer.php (propose,
+     * ensureSlotCovered, sendForReview, qaGate, followUp, scheduleApproved, markBlastedByCampaign),
+     * Marketing/Helper/Blastguard.php (send days, weekly cap, reviewers), Marketing/Model/Cron/Reach.php
+     * (sendDue), RoleManager/controllers/Adminhtml/MarketingnewsletterController.php (approve, changes).
+     */
+    protected function _newsletterGuide()
+    {
+        $g         = Mage::helper('mmd_marketing/blastguard');
+        $site      = $this->_siteName();
+        $days      = $g->sendDaysLabel();
+        $max       = $g->maxPerWeek();
+        $sender    = Mage::helper('mmd_marketing/reach')->isPrimary() ? 'Hostinger Reach' : 'MailerLite';
+        $reviewers = $g->reviewers();
+        $guide = $this->_guide('newsletter', 'Newsletter',
+            'A course flyer for the ' . $site . ' subscriber list, ' . $days . ' at 08:00: the course is picked, the flyer drawn and checked, a reviewer approves it, then it is sent.',
+            'Automatic flow',
+            'Course picked (queue first) → flyer drawn and QA-checked → approval email to the reviewers → approved? Changes: drawn again and re-sent. Approved: booked for the next ' . $days . ' at 08:00 and posted to LinkedIn and Facebook → sent by ' . $sender . ' to the ' . $site . ' list.',
+            'This workflow sends no alert to staff: the reviewers get the approval email and one reminder. A held, expired or failed flyer shows on its card on Marketing → Newsletters, and in the Execution tab.',
+            array(
+                array('kind' => 'timer', 'who' => 'This system', 'title' => 'Monday and Thursday at 10:00', 'lines' => array(
+                    'A flyer is proposed for the next free send day: ' . $days . ' at 08:00, ' . $site . ' time',
+                    'At most ' . $max . ' flyer' . ($max === 1 ? '' : 's') . ' a week, and never two awaiting approval at once',
+                    'Sunday and Wednesday at 10:00: a send day with nothing booked and nothing awaiting approval gets a flyer too, so no send day is missed',
+                    'Staff can also start one at once with Run Now on Marketing → Newsletters',
+                )),
+                array('kind' => 'process', 'who' => 'This system', 'title' => 'Pick the course', 'lines' => array(
+                    'First the course at the top of the queue on Marketing → Newsletters, with its brief (wording, colours, class date)',
+                    'Else the most popular course with a class 7 to 21 days away, not sent in the last 30 days',
+                    'The Sunday and Wednesday pick: ' . ($g->isPartnerSite()
+                        ? 'a course from this site\'s focus categories, the category sent longest ago first'
+                        : 'a WSQ course from Free AI Subscription courses, not sent in the last 30 days'),
+                )),
+                array('kind' => 'process', 'who' => 'AI', 'title' => 'Design the flyer', 'lines' => array(
+                    'Drawn from the course page: title, fee, class dates' . ($g->isPartnerSite() ? '' : ' and funding'),
+                    'The AI writes the copy and follows the brief',
+                    'QA check: an AI reviewer checks that every point of the brief and every requested change is in the flyer, with one repair try',
+                )),
+                array('kind' => 'decision', 'who' => 'AI', 'title' => 'QA check passed?', 'escalate' => $this->_screenEsc(
+                    'The flyer is held',
+                    'Open Marketing → Newsletters, read what is missing on the flyer\'s card, then request changes or edit the brief. With no newsletter booked at all, the flyer is emailed to the reviewers anyway, the misses flagged.',
+                    'No email: the flyer\'s card shows it is held and what is missing')),
+                array('kind' => 'process', 'who' => 'This system', 'title' => '✉ Approval email to the reviewers', 'lines' => array(
+                    $this->_toLine($reviewers, 'No reviewer is set on this site, so no flyer can be approved by email'),
+                    'The email shows the flyer with Approve and Request changes',
+                    'One reminder 24 hours later to a reviewer who has not answered, and nothing more',
+                )),
+                array('kind' => 'decision', 'who' => 'Reviewer', 'title' => 'Answered within 5 days?', 'escalate' => $this->_screenEsc(
+                    'The proposal expires',
+                    'Add the course to the queue on Marketing → Newsletters again, or click Run Now.',
+                    'No email: the flyer\'s card shows Expired')),
+                array('kind' => 'decision', 'who' => 'Reviewer', 'title' => 'Approved?', 'next' => 'Approve', 'side' => array(
+                    'label' => 'Request changes',
+                    'title' => 'Flyer drawn again and re-sent',
+                    'lines' => array(
+                        'The reviewer writes what to change',
+                        'The same course is drawn again with fresh course data and the feedback, QA-checked and emailed for approval',
+                    ),
+                )),
+                array('kind' => 'process', 'who' => 'This system', 'title' => 'Book the send day', 'lines' => array(
+                    'One approval is enough: the flyer is booked in ' . $sender . ' for the next free ' . $days . ' at 08:00',
+                    'The fee is checked against the course page first; a changed fee redraws the flyer',
+                    'The flyer is posted once to LinkedIn and the Facebook page',
+                    'The next course in the queue is proposed at once when the week has room',
+                )),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'Booked?', 'escalate' => $this->_screenEsc(
+                    'The booking failed',
+                    'Click Approve again (in the email or on Marketing → Newsletters). The reason is on the screen, for example the week\'s send days are full.',
+                    'The reviewer sees the reason on the approval page')),
+                array('kind' => 'timer', 'who' => $sender, 'title' => 'Send day at 08:00', 'opens' => 'reach-subscriber', 'lines' => array(
+                    $sender . ' sends the newsletter to the ' . $site . ' subscriber list',
+                    'The Reach Subscriber workflow keeps that list filled',
+                    'Every newsletter has an unsubscribe link',
+                )),
+                array('kind' => 'end', 'who' => 'This system', 'title' => 'Sent', 'lines' => array(
+                    'The flyer\'s card shows Blasted on Marketing → Newsletters',
+                    'Opens and clicks on the Marketing Dashboard',
+                )),
+            ),
+            'Newsletter Agentic Workflow'
+        );
+        $guide['flow']['updated'] = '22 Dec 2026';
+        return $guide;
+    }
+
+    /**
+     * Marketing → Blog (user request 2026-12-22), every site: the agentic blog writer. A course is picked,
+     * a research agent and a writer agent make the post, a reviewer approves it (or it publishes at once
+     * where review is off), it goes live on the Tuesday or Friday slot and is shared to LinkedIn and
+     * Facebook. Code: Blog/Model/Cron/Autoblog.php (run, sendForReview, scheduleApproved,
+     * regenerateOnChanges, publishDue, shareEverywhere), Blog/controllers/IndexController.php (decide).
+     */
+    protected function _blogGuide()
+    {
+        $g       = Mage::helper('mmd_marketing/blastguard');
+        $site    = $this->_siteName();
+        $review  = !Mage::getStoreConfigFlag('mmd_blog/autoblog/auto_publish');
+        $nodes = array(
+            array('kind' => 'timer', 'who' => 'This system', 'title' => 'Every day at 09:00', 'lines' => $review
+                ? array(
+                    'A post is written only when one of the next Tuesday and Friday 09:00 slots is free: two posts a week',
+                    'Never two posts awaiting approval at once',
+                    'Staff can also start one at once with Generate Now or Run Now on Marketing → Blog',
+                )
+                : array(
+                    'At most one post every 5 days',
+                    'Staff can also start one at once with Generate Now or Run Now on Marketing → Blog',
+                )),
+            array('kind' => 'process', 'who' => 'This system', 'title' => 'Pick the course', 'lines' => array(
+                'First the course at the top of the queue on Marketing → Blog, with its brief (topics, links)',
+                'Else the best-selling course of the last 180 days that has no post yet' . ($g->isPartnerSite() ? '' : ' (WSQ courses only)'),
+            )),
+            array('kind' => 'process', 'who' => 'AI', 'title' => 'Research the topic', 'lines' => array(
+                'A research agent searches the web for the latest on the course\'s subject: AI agents, agentic AI, n8n, new models, AI security and more',
+                'It returns the angle, the key points and the sources',
+                'Without web search the post is written as an evergreen guide',
+            )),
+            array('kind' => 'process', 'who' => 'AI', 'title' => 'Write the post', 'lines' => array(
+                '1,200 to 1,800 words, citing at least two of the sources',
+                'SEO title, description, keywords and tags',
+                'Ends with the course to register for: every post is a lead magnet',
+                'A hero image is made from the title',
+            )),
+        );
+        if ($review) {
+            $nodes[] = array('kind' => 'process', 'who' => 'This system', 'title' => '✉ Approval email to the reviewers', 'lines' => array(
+                $this->_toLine($g->reviewers(), 'No reviewer is set on this site, so no post can be approved by email'),
+                'The email shows the whole post with Approve & schedule and Request changes',
+                'One reminder 24 hours later, and nothing more',
+            ));
+            $nodes[] = array('kind' => 'decision', 'who' => 'Reviewer', 'title' => 'Answered within 5 days?', 'escalate' => $this->_screenEsc(
+                'The post goes back to Draft',
+                'Open Marketing → Blog, read the draft and approve it there, or delete it. Its slot is free again for the next post.',
+                'No email: the post shows as Draft'));
+            $nodes[] = array('kind' => 'decision', 'who' => 'Reviewer', 'title' => 'Approved?', 'next' => 'Approve', 'side' => array(
+                'label' => 'Request changes',
+                'title' => 'Post rewritten and re-sent',
+                'lines' => array(
+                    'The reviewer writes what to change',
+                    'The AI rewrites the post with the feedback, makes a new hero image and emails it for approval again',
+                ),
+            ));
+            $nodes[] = array('kind' => 'process', 'who' => 'This system', 'title' => 'Book the publish slot', 'lines' => array(
+                'One approval books the next free Tuesday or Friday at 09:00, ' . $site . ' time',
+            ));
+            $nodes[] = array('kind' => 'timer', 'who' => 'This system', 'title' => 'Tuesday or Friday at 09:00', 'lines' => array(
+                'The post is published on the blog when its slot comes (checked every 10 minutes)',
+            ));
+        } else {
+            $nodes[] = array('kind' => 'process', 'who' => 'This system', 'title' => 'Published at once', 'lines' => array(
+                'Approval is off on this site: the post goes live on the blog as soon as it is written',
+            ));
+        }
+        $nodes[] = array('kind' => 'process', 'who' => 'This system', 'title' => 'Share on social media', 'lines' => array(
+            'Posted once to LinkedIn and the Facebook page, with the post\'s link and the course to register for',
+            'A share that fails is shown in the Execution tab; the post stays published',
+        ));
+        $nodes[] = array('kind' => 'end', 'who' => 'This system', 'title' => 'Live on the blog', 'lines' => array(
+            'The homepage shows the latest four posts',
+            'Readers can like the post and register for its course',
+        ));
+
+        $guide = $this->_guide('blog', 'Blog',
+            $review
+                ? 'Two lead-magnet blog posts a week: an AI research agent and writer make each post, a reviewer approves it, it goes live on Tuesday or Friday and is shared.'
+                : 'A lead-magnet blog post at most every 5 days: an AI research agent and writer make each post, it goes live at once and is shared.',
+            'Automatic flow',
+            $review
+                ? 'Course picked (queue first) → AI researches and writes the post → approval email to the reviewers → approved? Changes: rewritten and re-sent. Approved: booked for the next Tuesday or Friday 09:00 → published → shared to LinkedIn and Facebook.'
+                : 'Course picked (queue first) → AI researches and writes the post → published at once → shared to LinkedIn and Facebook.',
+            'This workflow sends no alert to staff: the reviewers get the approval email and one reminder. An expired post shows as Draft on Marketing → Blog; a failed share is in the Execution tab.',
+            $nodes,
+            'Blog Agentic Workflow'
+        );
+        $guide['flow']['updated'] = '22 Dec 2026';
+        return $guide;
+    }
+
+    /**
+     * Marketing → Lead Capture (user request 2026-12-22), every site: an enquiry form is saved, emailed to
+     * staff and acknowledged; its email joins the Reach list; for Contact Us, Corporate, Customised and
+     * Franchise leads an AI drafts a personal reply that a reviewer approves before it is sent.
+     * Code: MagentoCaptcha/controllers/IndexController.php (Contact Us), the Corporate / Customised /
+     * Franchise / Coursedev / Wpl / Sctp form controllers, LeadMail/Helper/Data.php (notify),
+     * Leads/Helper/Data.php (sendAutoReply), Leads/Model/Cron/Draftreview.php, Leads/controllers/ReviewController.php.
+     */
+    protected function _leadCaptureGuide()
+    {
+        $leads     = Mage::helper('mmd_leads');
+        $reviewers = $leads->getDraftReviewers();
+        $to        = trim((string) Mage::getStoreConfig('mmd_leadmail/notify/to_email'));
+        $cc        = array_values(array_filter(array_map('trim', explode(',', (string) Mage::getStoreConfig('mmd_leadmail/notify/cc')))));
+        $replyCc   = array_values(array_filter(array_map('trim', preg_split('/[,;]+/', (string) Mage::getStoreConfig('mmd_leads/auto_reply/cc')))));
+        $draftsOn  = Mage::getStoreConfigFlag('mmd_leads/draft_review/enabled') && $reviewers
+            && (Mage::helper('mmd_workflowguides/status')->isSg() || Mage::getStoreConfigFlag('mmd_leads/draft_review/allow_local_review_email'));
+        $guide = $this->_guide('lead-capture', 'Lead Capture',
+            'Every enquiry form: the lead is saved, emailed to staff and acknowledged, joins the newsletter list, and gets a personal reply drafted by AI and approved by a reviewer.',
+            'Automatic flow',
+            'Enquiry form → spam check → lead saved and emailed to staff → acknowledgement to the visitor → Reach Subscriber → AI drafts a personal reply → reviewer approves? Changes: redrafted. Approved: the reply is emailed to the lead.',
+            'The staff email is the alert: every enquiry is emailed to the address below. Nothing else goes to staff; a reply that failed shows on the approval page and in the Execution tab.',
+            array(
+                array('kind' => 'start', 'who' => 'Visitor', 'title' => 'A visitor sends an enquiry form', 'lines' => array(
+                    'Contact Us, including the UTAP and SFEC claim kit requests',
+                    'Corporate Training, Customised Training, Franchise',
+                    'Classroom Rental, Course Development, Workplace Learning, SCTP',
+                )),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'Passes the spam check?', 'next' => 'Yes', 'side' => array(
+                    'label' => 'No',
+                    'title' => 'Not saved',
+                    'lines' => array(
+                        'A hidden trap field and Cloudflare Turnstile stop bots',
+                        'The visitor is asked to try again',
+                    ),
+                )),
+                array('kind' => 'process', 'who' => 'This system', 'title' => '✉ Lead saved and emailed to staff', 'lines' => array(
+                    'Saved on Marketing → Leads: General Enquiry, Corporate Training, Customized Training, Franchise Enquiry',
+                    ($to !== '' ? 'To ' . $to : 'To the store\'s lead mailbox') . ($cc ? '; Cc ' . implode(', ', $cc) : ''),
+                    'UTAP and SFEC claim kit requests also go to the enquiry mailbox',
+                )),
+                array('kind' => 'process', 'who' => 'Visitor', 'title' => '✉ Acknowledgement to the visitor', 'lines' => array(
+                    'Contact Us: an automatic reply with the details of the matching courses (' . (Mage::getStoreConfigFlag('mmd_leads/auto_reply/enabled') ? 'on' : 'off') . ' on this site)',
+                    'Other forms: the thank-you message on the page',
+                )),
+                array('kind' => 'subflow', 'who' => 'This system', 'title' => 'Reach Subscriber', 'opens' => 'reach-subscriber', 'lines' => array(
+                    'The email joins the ' . $this->_siteName() . ' newsletter list on Hostinger Reach',
+                )),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'Contact Us, Corporate, Customised or Franchise lead?', 'next' => 'Yes', 'side' => array(
+                    'label' => 'No',
+                    'title' => 'Staff reply by hand',
+                    'lines' => array(
+                        'Classroom Rental, Course Development, Workplace Learning and SCTP enquiries: staff answer from the staff email',
+                    ),
+                )),
+                array('kind' => 'timer', 'who' => 'AI', 'title' => 'Every 5 minutes: AI drafts a personal reply', 'lines' => array(
+                    'New leads of the last 2 days with no reply yet, three of each kind at a time',
+                    'Written from the enquiry and the matching courses',
+                    'AI reply drafts are ' . ($draftsOn ? 'on' : 'off') . ' on this site' . ($draftsOn ? '' : ': staff reply to each lead by hand'),
+                )),
+                array('kind' => 'process', 'who' => 'This system', 'title' => '✉ Draft emailed for approval', 'lines' => array(
+                    $this->_toLine($reviewers, 'No reviewer is set on this site'),
+                    'Review & approve opens a page showing exactly what goes to whom; nothing is sent before the reviewer confirms',
+                    'The reply can also be edited and sent from the lead\'s page in the admin',
+                )),
+                array('kind' => 'decision', 'who' => 'Reviewer', 'title' => 'Approved?', 'next' => 'Approve', 'side' => array(
+                    'label' => 'Request changes',
+                    'title' => 'Reply redrafted and re-sent',
+                    'lines' => array(
+                        'The reviewer writes what to change',
+                        'The AI redrafts the reply and emails it for approval again',
+                    ),
+                )),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'Reply sent?', 'escalate' => $this->_screenEsc(
+                    'The reply could not be sent',
+                    'Click the approve link again, or send the reply from the lead\'s page in the admin.',
+                    'The reviewer sees the reason on the approval page')),
+                array('kind' => 'end', 'who' => 'Visitor', 'title' => '✉ Personal reply emailed to the lead', 'lines' => array(
+                    'In the branded course-reply email' . ($replyCc ? ', Cc ' . implode(', ', $replyCc) : ''),
+                    'The lead is marked Replied',
+                )),
+            ),
+            'Lead Capture Agentic Workflow'
+        );
+        $guide['flow']['updated'] = '22 Dec 2026';
         return $guide;
     }
 

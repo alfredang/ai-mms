@@ -23,6 +23,12 @@ CONTENT parity that comes after.
    unique here (flat URLs — see `FlatCategoryUrl`).
 4. **WSQ / IBF / SkillsFuture are Singapore-only.** Partners have only the non-WSQ
    `C`-prefix courses. Never create WSQ (`TGS-`) courses or WSQ/IBF categories on a partner.
+   A cloned DB can still hold SG's: audit every run, `SELECT entity_id,name,url_key FROM catalog_category_flat_store_<id>
+   WHERE is_active=1 AND CONCAT_WS(' ',name,url_key,meta_title,meta_description) REGEXP 'WSQ|UTAP|IBF'` + active `cms_page`
+   rows (`utap.html`), must return 0. Fix: back up, `is_active=0`, url_key `-retired`, 301 the old URL to the partner's own
+   subject page, reindex (`catalog_category_flat`, `catalog_url`), regenerate the sitemap.
+   Same pass for `SkillsFuture|Singapore` in category/product url_key, meta fields and image labels: reword, or rename the
+   address with a 301 (old deep `category/course.html` rows go to the course's flat address). Leave facts: trainer bios, outlines, company names.
 5. **Flat catalog is ON** → after ANY category/product/menu write you MUST reindex
    `catalog_category_flat` (and `catalog_category_product` for assignments) and flush the
    Redis cache. Run the reindex as a SEPARATE step (it can exceed 2 min and time out).
@@ -121,7 +127,7 @@ prop=4;4;4;`; the roots are `dd_type=1` with 5/4/3 cols. Verify: the `<li>` gain
 
 ## 3. Product ↔ category assignments (same courses in same categories)
 
-Match products by SKU, categories by url_key. WSQ/IBF cats don't exist on the partner →
+Match products by SKU, categories by url_key. Skip WSQ/IBF cats (retired on the partner, rule 4) →
 auto-skipped. Deleting a category assignment NEVER deletes the course.
 ```
 Dump SG catalog_category_product as (sku,url_key,position) for shared products & partner-existing cats.

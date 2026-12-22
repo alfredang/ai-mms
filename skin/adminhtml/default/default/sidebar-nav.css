@@ -5784,6 +5784,7 @@ body.adminhtml-workflowguides-index .wfg-flow-ctrls[hidden] {
 }
 body.adminhtml-workflowguides-index .wfg-toolbar-right {
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 10px;
     margin-left: auto;
@@ -5823,18 +5824,21 @@ body.adminhtml-workflowguides-index .wfg-chip {
     background: color-mix(in srgb, var(--t4, #94a3b8) 16%, transparent) !important;
 }
 body.adminhtml-workflowguides-index .wfg-chip-learner,
+body.adminhtml-workflowguides-index .wfg-chip-visitor,
 body.adminhtml-workflowguides-index .wfg-chip-decision {
     color: var(--yellow, #fbbf24) !important;
     background: color-mix(in srgb, var(--yellow, #fbbf24) 14%, transparent) !important;
 }
 body.adminhtml-workflowguides-index .wfg-chip-step,
 body.adminhtml-workflowguides-index .wfg-chip-this-system,
-body.adminhtml-workflowguides-index .wfg-chip-staff {
+body.adminhtml-workflowguides-index .wfg-chip-staff,
+body.adminhtml-workflowguides-index .wfg-chip-reviewer {
     color: var(--blue, #60a5fa) !important;
     background: color-mix(in srgb, var(--blue, #60a5fa) 14%, transparent) !important;
 }
 body.adminhtml-workflowguides-index .wfg-chip-tms,
-body.adminhtml-workflowguides-index .wfg-chip-lms {
+body.adminhtml-workflowguides-index .wfg-chip-lms,
+body.adminhtml-workflowguides-index .wfg-chip-ai {
     color: var(--violet, #c084fc) !important;
     background: color-mix(in srgb, var(--violet, #c084fc) 14%, transparent) !important;
 }
@@ -6373,6 +6377,7 @@ body.adminhtml-workflowguides-index .wfg-sub-open:hover {
 :root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-chip-step,
 :root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-chip-this-system,
 :root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-chip-staff,
+:root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-chip-reviewer,
 :root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-updated,
 :root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-mail-kind-email,
 :root[data-theme="light"] body.adminhtml-workflowguides-index .wfg-mail-addr { color: var(--blue2, #1d4ed8) !important; }

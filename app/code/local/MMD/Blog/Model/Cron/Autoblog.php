@@ -51,6 +51,7 @@ class MMD_Blog_Model_Cron_Autoblog
      */
     public function run($trigger = 'cron', $productId = null, $brief = null)
     {
+        $t0 = microtime(true);
         try {
             if (!Mage::getStoreConfigFlag('mmd_blog/autoblog/enabled')) {
                 return $this->_log('skipped: autoblog disabled');
@@ -128,14 +129,31 @@ class MMD_Blog_Model_Cron_Autoblog
             }
             $this->_attachHero($post, $course['sku']);
 
-            $tail = '';
+            $tail  = '';
+            $steps = array(
+                'pick'     => array('ok', 'Course ' . $course['sku']),
+                'research' => $research
+                    ? array('ok', 'Topic: ' . $research['topic'] . ' (' . count($research['sources']) . ' sources)')
+                    : array('skip', 'No web search: written as an evergreen guide'),
+                'write'    => array('ok', 'Written: ' . $post->getTitle()),
+            );
             if ($review) {
-                $tail = $this->sendForReview($post)
+                $sent = $this->sendForReview($post);
+                $tail = $sent
                     ? ' | review email sent'
                     : ' | review email NOT sent (see log) — approve from the admin editor';
+                $steps['review'] = $sent
+                    ? array('ok', 'Emailed to ' . implode(', ', Mage::helper('mmd_marketing/blastguard')->reviewers()))
+                    : array('error', 'The approval email could not be sent: approve the post on Marketing → Blog');
+                if ($sent) { $steps['answer'] = array('wait', 'Waiting for a reviewer'); }
             } elseif ($publish) {
-                $tail = ' | ' . $this->shareEverywhere($post);
+                $share = $this->shareEverywhere($post);
+                $tail  = ' | ' . $share;
+                $steps['publish'] = array('ok', 'Published at once');
+                $steps['share']   = $this->_shareStep($share);
             }
+            $this->_logRun($post, $steps, array('started' => $t0,
+                'trigger' => $trigger === 'cron' ? 'Scheduled job (daily 09:00)' : 'Started by staff'));
 
             return $this->_log(sprintf(
                 'ok: post %d (%s) from course %s [%s]%s',
@@ -143,6 +161,9 @@ class MMD_Blog_Model_Cron_Autoblog
             ));
         } catch (Exception $e) {
             Mage::logException($e);
+            MMD_WorkflowGuides_Model_Execution::log('blog', array('subject' => 'New blog post', 'started' => $t0,
+                'trigger' => $trigger === 'cron' ? 'Scheduled job (daily 09:00)' : 'Started by staff'),
+                array('write' => array('error', $e->getMessage())));
             return $this->_log('error: ' . $e->getMessage());
         }
     }
@@ -399,6 +420,9 @@ class MMD_Blog_Model_Cron_Autoblog
             return array(true, 'Already scheduled.');
         }
         $this->_log('scheduleApproved: post #' . $postId . ' -> publish ' . $slot->format('Y-m-d H:i'));
+        $this->_logRun($post, array('answer' => array('ok', 'Approved'),
+            'book' => array('ok', 'Publishes on ' . Mage::helper('mmd_marketing/blastguard')->formatForSite($slot, 'l, j M Y \a\t g:ia')),
+            'publish' => array('wait', 'Waiting for the publish slot')));
         return array(true, 'Publishing on ' . Mage::helper('mmd_marketing/blastguard')->formatForSite($slot, 'l, j M Y \a\t g:ia'));
     }
 
@@ -458,7 +482,11 @@ class MMD_Blog_Model_Cron_Autoblog
         }
         $this->_attachHero($post, (string) $post->getSourceSku());   // title changed -> re-render
         $this->_log('regenerateOnChanges: post #' . $postId . ' rewritten from feedback');
-        return $this->sendForReview($post);
+        $sent = $this->sendForReview($post);
+        $this->_logRun($post, $sent
+            ? array('review' => array('ok', 'Rewritten with the feedback and emailed again'), 'answer' => array('wait', 'Waiting for a reviewer'))
+            : array('review' => array('error', 'Rewritten with the feedback, but the approval email could not be sent')));
+        return $sent;
     }
 
     /**
@@ -494,6 +522,7 @@ class MMD_Blog_Model_Cron_Autoblog
         } elseif ($nowTs - $sentAt > 5 * 86400) {
             $post->setStatus(MMD_Blog_Model_Post::STATUS_DRAFT)->save();
             $this->_log('review expired: post #' . $post->getId() . ' back to draft after 5 days');
+            $this->_logRun($post, array('answer' => array('error', 'Not answered within 5 days: the post is back to Draft')));
             return false;                                       // slot freed — propose may run again
         } elseif ($nowTs - $sentAt > 86400 && empty($dec['_reminder_sent_at'])) {
             $this->sendForReview($post, null, true);            // the ONE 24h reminder
@@ -536,6 +565,7 @@ class MMD_Blog_Model_Cron_Autoblog
                      ->save();
                 $share  = $this->shareEverywhere($post);
                 $done[] = $post->getId();
+                $this->_logRun($post, array('publish' => array('ok', 'Published on the blog'), 'share' => $this->_shareStep($share)));
                 $this->_log('publishDue: post #' . $post->getId() . ' (' . $post->getUrlKey() . ') published | ' . $share);
             }
             return 'published: ' . implode(',', $done);
@@ -1152,5 +1182,25 @@ class MMD_Blog_Model_Cron_Autoblog
     {
         Mage::log('[autoblog] ' . $msg, null, 'mmd_blog.log');
         return $msg;
+    }
+
+    /**
+     * Agentic Workflows → Blog → Execution (user request 2026-12-22): record what this post just did.
+     * Records only, never throws; one run per post.
+     */
+    private function _logRun($post, array $steps, array $meta = array())
+    {
+        MMD_WorkflowGuides_Model_Execution::log('blog', $meta + array(
+            'ref'     => 'post:' . (int) $post->getId(),
+            'subject' => (string) $post->getTitle(),
+        ), $steps);
+    }
+
+    /** The share result as an Execution step: an error when LinkedIn or Facebook refused it. */
+    private function _shareStep($summary)
+    {
+        return preg_match('/ERROR|FAILED/', (string) $summary)
+            ? array('error', 'A share failed (the post stays published): ' . $summary)
+            : array('ok', $summary);
     }
 }

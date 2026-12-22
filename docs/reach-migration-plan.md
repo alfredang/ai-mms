@@ -88,6 +88,12 @@ unsubscribed, bounced or junk in MailerLite.
 5. **Warm-up by engagement**: Reach recipients are tagged `wave-1` (most opens), `wave-2`, `wave-3`
    from MailerLite's open counts; each launch sends to a wider segment.
 
+## Status, 21 Dec 2026
+
+- MailerLite cancelled by the user; it ends on 1 Jan 2027.
+- Done: full MailerLite export (kept locally, not in git) and the opt-outs since the import (8) in Reach.
+- Still open: the opt-out delta on 28 Dec, saving old campaign stats, clearing the API keys, the LMS job, the n8n workflows.
+
 ## Timeline
 
 | When | Step | Who | Check before moving on |

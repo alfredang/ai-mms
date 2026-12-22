@@ -435,8 +435,8 @@ class MMD_RoleManager_Adminhtml_MarketingnewsletterController extends Mage_Admin
             // scheduleApproved()/Blastguard, so nothing over-books.
             $guard = Mage::helper('mmd_marketing/blastguard');
             if ($guard->nextSendSlot() === null) {
-                throw new Exception('Every Monday/Thursday slot for the next few weeks is already '
-                    . 'booked (max ' . MMD_Marketing_Helper_Blastguard::MAX_PER_WEEK
+                throw new Exception('Every ' . $guard->sendDaysLabel('/') . ' slot for the next few weeks is already '
+                    . 'booked (max ' . $guard->maxPerWeek()
                     . ' blasts per week). Approve or clear a scheduled flow first, then try again.');
             }
             $model = Mage::getModel('mmd_marketing/cron_flyer');

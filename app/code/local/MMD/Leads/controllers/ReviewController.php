@@ -136,6 +136,8 @@ class MMD_Leads_ReviewController extends Mage_Core_Controller_Front_Action
             $write->update($table,
                 array('draft_status' => MMD_Leads_Model_Lead::DRAFT_PENDING_REVIEW),
                 array('lead_id = ?' => (int) $lead->getId()));
+            Mage::getModel('mmd_leads/cron_draftreview')->_logRun($lead, array('answer' => array('ok', 'Approved by ' . $reviewerEmail),
+                'reply' => array('error', 'The reply could not be sent: ' . $e->getMessage())));
             return $this->_reviewPage('Send failed',
                 '<p style="color:#475569;">Approving worked but the email to the lead failed: <b>' . $this->_esc($e->getMessage()) . '</b>. Click the approve link again to retry, or send manually from the admin.</p>', '#ef4444');
         }
@@ -143,6 +145,8 @@ class MMD_Leads_ReviewController extends Mage_Core_Controller_Front_Action
         $lead->setDraftStatus(MMD_Leads_Model_Lead::DRAFT_APPROVED_SENT)
              ->logDraftEvent('approved', 'Approved by ' . $reviewerEmail . ' — reply auto-sent to ' . $lead->getEmail());
         $lead->markReplied($subject . "\n\n" . $lead->getDraftHtml(), 0);
+        Mage::getModel('mmd_leads/cron_draftreview')->_logRun($lead, array('answer' => array('ok', 'Approved by ' . $reviewerEmail),
+            'reply' => array('ok', 'Emailed to the lead' . ($ccList ? ', Cc ' . implode(', ', $ccList) : ''))));
 
         return $this->_reviewPage('Approved & sent',
             '<p style="color:#475569;">The reply has been emailed to <b>' . $this->_esc($lead->getName()) . '</b> &lt;' . $this->_esc($lead->getEmail()) . '&gt;'
@@ -158,6 +162,7 @@ class MMD_Leads_ReviewController extends Mage_Core_Controller_Front_Action
                  ->setDraftFeedback($fb)
                  ->logDraftEvent('changes_requested', $reviewerEmail . ($fb !== '' ? ': ' . mb_substr($fb, 0, 200) : ''))
                  ->save();
+            Mage::getModel('mmd_leads/cron_draftreview')->_logRun($lead, array('answer' => array('wait', 'Changes requested by ' . $reviewerEmail . ': being redrafted')));
 
             // Regenerate + re-send NOW so the fresh approval email arrives
             // immediately (the 5-min cron is only the retry safety net).

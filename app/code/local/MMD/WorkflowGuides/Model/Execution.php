@@ -141,6 +141,33 @@ class MMD_WorkflowGuides_Model_Execution
                 'create'  => 'Create QuickBooks Invoice',
                 'end'     => 'Ready for staff to send',
             )),
+            'newsletter' => array('unit' => 'One flyer', 'steps' => array(
+                'pick'   => 'Pick the course',
+                'design' => 'Design the flyer',
+                'qa'     => '?QA check',
+                'review' => 'Approval email to the reviewers',
+                'answer' => 'Approved?',
+                'book'   => 'Book the send day',
+                'sent'   => 'Sent',
+            )),
+            'blog' => array('unit' => 'One blog post', 'steps' => array(
+                'pick'     => 'Pick the course',
+                'research' => 'Research the topic',
+                'write'    => 'Write the post',
+                'review'   => '?Approval email to the reviewers',
+                'answer'   => '?Approved?',
+                'book'     => '?Book the publish slot',
+                'publish'  => 'Published on the blog',
+                'share'    => 'Share on social media',
+            )),
+            'lead-capture' => array('unit' => 'One enquiry', 'steps' => array(
+                'arrive' => 'A visitor sends an enquiry form',
+                'staff'  => 'Lead saved and emailed to staff',
+                'ack'    => '?Acknowledgement to the visitor',
+                'draft'  => '?AI drafts a personal reply',
+                'answer' => '?Approved?',
+                'reply'  => '?Personal reply emailed to the lead',
+            )),
             'reach-subscriber' => array('unit' => 'One enquiry, or one hourly batch of registrations', 'steps' => array(
                 'arrive' => 'A registration or an enquiry arrives',
                 'allow'  => 'May the address join the list?',
@@ -486,6 +513,10 @@ class MMD_WorkflowGuides_Model_Execution
             'mmd_rolemanager_class_learner_mail_sweep'    => array('pre-class-info', 'Class learner emails check (hourly)'),
             'mmd_feedbackform_digest'                     => array('class-evaluation-subflow', 'Class Evaluation (daily 18:30 and 22:30)'),
             'mmd_certificate_auto_send'                   => array('certificate', 'Certificate auto-send (daily 18:30)'),
+            'mmd_marketing_flyer_propose'                 => array('newsletter', 'Flyer proposal (Monday and Thursday 10:00)'),
+            'mmd_marketing_flyer_ensureslot'              => array('newsletter', 'Send day check (Sunday and Wednesday 10:00)'),
+            'mmd_blog_autoblog'                           => array('blog', 'New blog post (daily 09:00)'),
+            'mmd_leads_draft_review'                      => array('lead-capture', 'AI reply drafts (every 5 minutes)'),
         );
         $rows = $this->_db()->fetchAll('SELECT schedule_id, job_code, messages, executed_at FROM `' . $this->_t('cron_schedule')
             . "` WHERE status = 'error' AND executed_at IS NOT NULL AND job_code IN ('" . implode("','", array_keys($jobs)) . "')");

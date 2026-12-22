@@ -83,6 +83,7 @@ class MMD_Leads_Model_Cron_Draftreview
             // Leave draft_status untouched — the bounded window retries on
             // the next runs and naturally stops after LOOKBACK_DAYS.
             $this->_log('draft generation failed for ' . $lead->getKind() . ' lead #' . $lead->getId() . ': ' . $e->getMessage());
+            $this->_logRun($lead, array('draft' => array('error', 'The AI could not draft the reply: ' . $e->getMessage() . ' (tried again in 5 minutes)')));
             return false;
         }
 
@@ -93,6 +94,7 @@ class MMD_Leads_Model_Cron_Draftreview
         if (!$this->sendForReview($lead)) {
             // Draft is saved but unstamped — next cron run retries the email.
             $lead->save();
+            $this->_logRun($lead, array('draft' => array('error', 'Drafted, but the approval email could not be sent (tried again in 5 minutes)')));
             return false;
         }
 
@@ -100,7 +102,28 @@ class MMD_Leads_Model_Cron_Draftreview
              ->setDraftReviewSentAt(Varien_Date::now())
              ->logDraftEvent('review_sent', 'Approval email sent to ' . implode(', ', Mage::helper('mmd_leads')->getDraftReviewers()))
              ->save();
+        $this->_logRun($lead, array(
+            'draft'  => array('ok', ($feedback !== '' ? 'Redrafted with the feedback; emailed to ' : 'Drafted; emailed to ') . implode(', ', Mage::helper('mmd_leads')->getDraftReviewers())),
+            'answer' => array('wait', 'Waiting for a reviewer'),
+        ));
         return true;
+    }
+
+    /**
+     * Agentic Workflows → Lead Capture → Execution (user request 2026-12-22): record this lead's step.
+     * The same run as the Contact Us capture (same ref). Records only, never throws.
+     */
+    public function _logRun(MMD_Leads_Model_Lead $lead, array $steps)
+    {
+        MMD_WorkflowGuides_Model_Execution::log('lead-capture', array(
+            'ref'     => 'lead:' . $lead->getKind() . ':' . (int) $lead->getId(),
+            'subject' => $lead->getKindLabel() . ' · ' . $lead->getName(),
+            'trigger' => 'Enquiry form',
+        ), $steps + ($lead->getKind() === 'general' ? array() : array(
+            // Contact Us records these itself at capture (with the staff email result); the other forms do not.
+            'arrive' => array('ok', $lead->getKindLabel()),
+            'staff'  => array('ok', 'Saved in Leads: ' . $lead->getKindLabel()),
+        )));
     }
 
     /**

@@ -223,6 +223,24 @@ Properties under angch@tertiaryinfotech.com: `https://www.tertiarycourses.com.sg
    Playwright pass and restart each "Validation failed" one; a list of three exports takes >10 min to crawl, so run it in
    the background.
 
+**Sweep the whole table, not just the export (MY, 2026-12-21):** the export is a sample, so fixing only those rows lets the
+next crawl find more and the validation fails again. After step 5 run `scripts/gsc/dead_redirects.sql` and fix every row:
+`disP` / `inactC` slugs through `gensql.py`; then reindex; then repoint each `deadP` row (`category/course.html` -> a
+`-retired` slug, 301->404) at the course's own base-slug target and set its `product_id` / `category_id` to NULL so a
+`catalog_url` reindex cannot drop it. Reindex twice and confirm the row count holds. MY had 3,177 such rows.
+Reindex with `Mage::getSingleton('index/indexer')->getProcessByCode(...)->reindexEverything()` as www-data: `shell/indexer.php`
+is not in the partner image. Also check the sitemap lists `/`, not `/home`: `web/default/cms_home_page` must be the bare
+identifier (`home`), because `home|15` does not match the page row.
+
+**Deep URLs of retired courses (GH 2026-12-21, 3,652 rows):** after a `-retired` rename the `catalog_url` reindex points every
+`category/<slug>.html` at `category/<slug>-retired.html`, a disabled course = 301 -> 404. The bare slug is fixed by step 5, the
+deep ones are not. Run `scripts/gsc/repair_deep.sql` after EVERY such reindex, reindex once more, and confirm the row count holds.
+
+**Soft 404 from empty live categories (GH 2026-12-21, 49 pages):** a live category without courses answers 200 + INDEX. DB-only fix:
+category `custom_layout_update` = `<reference name="head"><action method="setRobots"><robots>NOINDEX,FOLLOW</robots></action></reference>`
+AND `custom_use_parent_settings` = 0 (NULL makes the flat resource ignore the update), 0 also on every child of those categories
+or a child with courses inherits the noindex. Then reindex `catalog_category_flat`. Clear the field when a category gets courses.
+
 **Trap — Soft 404 from the page cache (MY, 2026-12-10, fixed 898bc7ab1):** `MMD_FullPageCache` cached the 404 page that a
 disabled course URL renders (the no-route page sets 404 only as a raw `Status` header, code stays 200) and replayed it as
 **HTTP 200** with `x-mmd-fpc: HIT`. Symptom: a URL flips 404 → 200 between requests; `curl -D -` shows `x-mmd-fpc`. Test on

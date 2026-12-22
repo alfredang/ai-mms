@@ -140,6 +140,17 @@ class MMD_MagentoCaptcha_IndexController extends Mage_Core_Controller_Front_Acti
                 // (auto_reply_status) and never throws.
                 Mage::helper('mmd_leads')->sendAutoReply($lead);
 
+                // Agentic Workflows → Lead Capture → Execution (records only, never throws).
+                $ack = (string) $lead->getAutoReplyStatus();
+                MMD_WorkflowGuides_Model_Execution::log('lead-capture', array(
+                    'ref' => 'lead:general:' . (int) $lead->getId(), 'trigger' => 'Contact Us form',
+                    'subject' => 'General Enquiry · ' . $lead->getName()), array(
+                    'arrive' => array('ok', $isUtapLead ? 'UTAP claim kit request' : ($isSfecLead ? 'SFEC claim kit request' : 'Contact Us')),
+                    'staff'  => $sent ? array('ok', 'Saved and emailed to staff') : array('error', 'Saved, but the staff email could not be sent'),
+                    'ack'    => $ack === MMD_Leads_Model_Lead::AUTO_REPLY_SKIPPED ? array('skip', 'Automatic reply is off')
+                        : ($ack === MMD_Leads_Model_Lead::AUTO_REPLY_FAILED ? array('error', 'The automatic reply could not be sent') : array('ok', 'Automatic reply sent')),
+                ));
+
                 // Auto-subscribe the lead to the site's MailerLite group.
                 // Records mailerlite_status on the lead; never throws.
                 Mage::helper('mmd_leads')->subscribeToMailerlite($lead);

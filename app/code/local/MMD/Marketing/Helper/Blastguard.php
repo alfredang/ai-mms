@@ -5,7 +5,8 @@
  *  - Feature is SG-only and gated by config mmd_marketing/newsletter/blast_enabled
  *    (default 0; set to 1 only on the SG instance — see migration 300 + the admin
  *    toggle). isEnabled() is the master switch: nothing blasts when off.
- *  - Blasts may only be SCHEDULED for a Monday or a Thursday (08:00 local).
+ *  - Blasts may only be SCHEDULED for a Monday or a Thursday (08:00 local), or for the
+ *    site's own mmd_marketing/newsletter/send_days (Ghana: Monday only, 1 per week).
  *  - HARD cap: at most MAX_PER_WEEK (2) campaigns per calendar week (Mon 00:00 →
  *    Sun 23:59:59, server TZ Asia/Singapore). Every successful schedule is written
  *    to mmd_marketing_blast_log; the count is read back from there so the limit is
@@ -113,6 +114,46 @@ class MMD_Marketing_Helper_Blastguard extends Mage_Core_Helper_Abstract
     }
 
     /**
+     * Send days of this site (1 = Mon … 7 = Sun): per-site config
+     * mmd_marketing/newsletter/send_days, e.g. "1" for Mondays only (Ghana, user
+     * request 2026-12-21). Default Monday and Thursday.
+     */
+    public function sendDays()
+    {
+        $days = array();
+        foreach (preg_split('/[\s,;]+/', (string) Mage::getStoreConfig('mmd_marketing/newsletter/send_days')) as $d) {
+            if (preg_match('/^[1-7]$/', $d)) { $days[(int) $d] = (int) $d; }
+        }
+        ksort($days);
+        return $days ? array_values($days) : array(self::DOW_MON, self::DOW_THU);
+    }
+
+    /** Send days in words, for messages: "Monday" or "Monday and Thursday". */
+    public function sendDaysLabel($glue = ' and ')
+    {
+        $names = array(1 => 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday');
+        return implode($glue, array_map(function ($d) use ($names) { return $names[$d]; }, $this->sendDays()));
+    }
+
+    /** Weekly cap of this site: one campaign per send day, never more than MAX_PER_WEEK. */
+    public function maxPerWeek()
+    {
+        return min(self::MAX_PER_WEEK, count($this->sendDays()));
+    }
+
+    /**
+     * Category url_keys a partner site's auto-picked flyers come from, in turn:
+     * per-site config mmd_marketing/newsletter/focus_categories (comma-separated).
+     * Default: the AI courses catalogue.
+     */
+    public function focusCategories()
+    {
+        $keys = array_values(array_filter(preg_split('/[\s,;]+/',
+            (string) Mage::getStoreConfig('mmd_marketing/newsletter/focus_categories'))));
+        return $keys ?: array('artificial-intelligence-courses');
+    }
+
+    /**
      * Format a pipeline (SGT) timestamp in this site's own timezone for
      * reviewer-facing text — identical on SG/MY, shifted on GH.
      */
@@ -194,7 +235,7 @@ class MMD_Marketing_Helper_Blastguard extends Mage_Core_Helper_Abstract
     /** How many of this week's 2 slots are still free (0, 1, or 2). */
     public function remainingThisWeek()
     {
-        return max(0, self::MAX_PER_WEEK - $this->blastsThisWeek());
+        return max(0, $this->maxPerWeek() - $this->blastsThisWeek());
     }
 
     /**
@@ -231,11 +272,11 @@ class MMD_Marketing_Helper_Blastguard extends Mage_Core_Helper_Abstract
     /** How many auto-designs may still be proposed this week (0, 1, or 2). */
     public function remainingDesignsThisWeek()
     {
-        return max(0, self::MAX_PER_WEEK - $this->designsThisWeek());
+        return max(0, $this->maxPerWeek() - $this->designsThisWeek());
     }
 
     /**
-     * The soonest future Monday/Thursday 08:00 slot whose calendar week still
+     * The soonest future send-day (sendDays()) 08:00 slot whose calendar week still
      * has capacity (< MAX_PER_WEEK already booked). Looks up to 3 weeks ahead.
      * Returns a DateTime (local) or null if nothing is bookable in that window.
      */
@@ -245,8 +286,7 @@ class MMD_Marketing_Helper_Blastguard extends Mage_Core_Helper_Abstract
         for ($i = 0; $i <= 21; $i++) {
             $day = clone $now;
             $day->modify('+' . $i . ' days');
-            $dow = (int) $day->format('N');
-            if ($dow !== self::DOW_MON && $dow !== self::DOW_THU) {
+            if (!in_array((int) $day->format('N'), $this->sendDays(), true)) {
                 continue;
             }
             $slot = clone $day;
@@ -257,7 +297,7 @@ class MMD_Marketing_Helper_Blastguard extends Mage_Core_Helper_Abstract
             if ($this->_slotTaken($slot)) {
                 continue;                       // that specific day is already booked
             }
-            if ($this->_blastsInWeekOf($slot) < self::MAX_PER_WEEK) {
+            if ($this->_blastsInWeekOf($slot) < $this->maxPerWeek()) {
                 return $slot;
             }
         }
@@ -275,7 +315,7 @@ class MMD_Marketing_Helper_Blastguard extends Mage_Core_Helper_Abstract
             return false;
         }
         if ($this->nextSendSlot() === null) {
-            $reason = 'The weekly limit of ' . self::MAX_PER_WEEK
+            $reason = 'The weekly limit of ' . $this->maxPerWeek()
                     . ' campaigns is reached for the coming weeks. Try again later.';
             return false;
         }

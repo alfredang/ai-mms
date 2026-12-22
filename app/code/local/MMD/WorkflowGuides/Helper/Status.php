@@ -115,6 +115,25 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
             case 'reach-subscriber':
                 return $this->_scheduled(array('mmd_marketing_reach_syncorders' => $this->__('New registrations to Hostinger Reach (hourly)')),
                     Mage::helper('mmd_marketing/reach')->isEnabled() ? '' : $this->__('Hostinger Reach is off on this site: no email is added to the list.'));
+            case 'newsletter':
+                return $this->_scheduled(array(
+                        'mmd_marketing_flyer_propose'    => $this->__('Flyer proposal (Monday and Thursday 10:00)'),
+                        'mmd_marketing_flyer_ensureslot' => $this->__('Send day check (Sunday and Wednesday 10:00)'),
+                        'mmd_marketing_flyer_followup'   => $this->__('Reminders and expiry (hourly)'),
+                        'mmd_marketing_reach_senddue'    => $this->__('Send booked newsletters (every 5 minutes)'),
+                    ),
+                    Mage::helper('mmd_marketing/blastguard')->isEnabled() ? '' : $this->__('The newsletter is switched off on this site: no flyer is proposed or sent.'));
+            case 'blog':
+                return $this->_scheduled(array(
+                        'mmd_blog_autoblog'    => $this->__('New blog post (daily 09:00)'),
+                        'mmd_blog_publish_due' => $this->__('Publish and share (every 10 minutes)'),
+                    ),
+                    Mage::getStoreConfigFlag('mmd_blog/autoblog/enabled') ? '' : $this->__('The blog writer is switched off on this site: posts are written by hand only.'));
+            case 'lead-capture':
+                $draftsOn = Mage::getStoreConfigFlag('mmd_leads/draft_review/enabled') && Mage::helper('mmd_leads')->getDraftReviewers()
+                    && ($this->isSg() || Mage::getStoreConfigFlag('mmd_leads/draft_review/allow_local_review_email'));
+                return $this->_scheduled(array('mmd_leads_draft_review' => $this->__('AI reply drafts (every 5 minutes)')),
+                    $draftsOn ? '' : $this->__('AI reply drafts are off on this site: each enquiry is still saved, emailed to staff and added to the newsletter list, and staff reply by hand.'));
             case 'class-evaluation-subflow':
                 return $this->_scheduled(array('mmd_feedbackform_digest' => $this->__('Class Evaluation email and reviews (daily 18:30 and 22:30)')), '');
             case 'swda-personal-form':

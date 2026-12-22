@@ -41,6 +41,21 @@ class MMD_Marketing_Model_Cron_Flyer
         } catch (Exception $e) {}
     }
 
+    /**
+     * Agentic Workflows → Newsletter → Execution (user request 2026-12-22): record what this flyer
+     * just did. Records only, never throws; one run per flyer version.
+     */
+    protected function _logRun($newsletterId, array $steps)
+    {
+        $row = $this->_read()->fetchRow('SELECT newsletter_id, subject FROM ' . $this->_tbl() . ' WHERE newsletter_id = ?', array((int) $newsletterId));
+        if (!$row) { return; }
+        MMD_WorkflowGuides_Model_Execution::log('newsletter', array(
+            'ref'     => 'flyer:' . (int) $row['newsletter_id'],
+            'subject' => trim((string) $row['subject']) !== '' ? (string) $row['subject'] : 'Flyer #' . (int) $row['newsletter_id'],
+            'trigger' => 'Scheduled job',
+        ), $steps);
+    }
+
     protected function _tbl() { return Mage::getSingleton('core/resource')->getTableName('newsletters'); }
     protected function _read()  { return Mage::getSingleton('core/resource')->getConnection('core_read'); }
     protected function _write() { return Mage::getSingleton('core/resource')->getConnection('core_write'); }
@@ -272,6 +287,10 @@ class MMD_Marketing_Model_Cron_Flyer
             $this->regenerateOnChanges((int) $row['newsletter_id']);
         }
         // 3. Expire stale pendings.
+        foreach ($this->_read()->fetchCol('SELECT newsletter_id FROM ' . $this->_tbl()
+            . " WHERE review_status = 'pending' AND created_at < ?", array($this->_nowStr('-5 days'))) as $nid) {
+            $this->_logRun((int) $nid, array('answer' => array('error', 'Not answered within 5 days: the proposal expired')));
+        }
         $this->_write()->update($this->_tbl(),
             array('review_status' => 'expired'),
             array("review_status = 'pending'", 'created_at < ?' => $this->_nowStr('-5 days'))
@@ -343,6 +362,7 @@ class MMD_Marketing_Model_Cron_Flyer
             $this->_log('regenerate: #' . $old . ' is ' . $row['review_status'] . ', not changes_requested — skipping');
             return null;
         }
+        $this->_logRun($old, array('answer' => array('ok', 'Changes requested: the flyer is drawn again as a new version')));
         $pid = (int) trim(strtok((string) $row['course_pids'], ','));
         if (!$pid) { $this->_log('regenerate: #' . $old . ' has no product'); return null; }
         $fb       = trim((string) $row['review_feedback']);
@@ -471,14 +491,14 @@ class MMD_Marketing_Model_Cron_Flyer
         if (!$g->isEnabled()) { return; }
         $now  = $g->nowLocal();
         $dow  = (int) $now->format('N');
-        // Sunday -> Monday 08:00, Wednesday -> Thursday 08:00; any other day looks
-        // at the next Mon/Thu (manual "run now" from the admin panel).
+        // Sunday -> Monday 08:00, Wednesday -> Thursday 08:00 (a Monday-only site:
+        // Wednesday -> next Monday, so its reviewer has five days); any other day
+        // looks at the next send day (manual "run now" from the admin panel).
         $slot = clone $now;
         $slot->setTime($g->sendHour(), 0, 0);
         for ($i = 1; $i <= 7; $i++) {
             $slot->modify('+1 day');
-            $d = (int) $slot->format('N');
-            if ($d === MMD_Marketing_Helper_Blastguard::DOW_MON || $d === MMD_Marketing_Helper_Blastguard::DOW_THU) { break; }
+            if (in_array((int) $slot->format('N'), $g->sendDays(), true)) { break; }
         }
         $label = $slot->format('D j M H:i');
         $taken = (int) $this->_read()->fetchOne(
@@ -493,15 +513,15 @@ class MMD_Marketing_Model_Cron_Flyer
         if ($g->nextSendSlot() === null)         { $this->_log('ensureSlotCovered: ' . $label . ' — weekly blast cap reached'); return; }
         // The admin-curated queue still wins; the random pick is the fallback.
         // Partner sites (MY/GH) have no Free AI Subscription perk or WSQ catalogue:
-        // they pick a random course from their AI courses catalogue instead.
+        // they pick a course from their own focus categories instead (pickFocusCourse).
         $partner = $g->isPartnerSite();
         $pid = $this->popFlyerQueue();
         if (!$pid) {
             $pid = $partner
-                ? $this->pickFreeAiSubscriptionCourse('artificial-intelligence-courses', false)
+                ? $this->pickFocusCourse()
                 : $this->pickFreeAiSubscriptionCourse();
         }
-        if (!$pid) { $this->_log('ensureSlotCovered: ' . $label . ' — queue empty and no ' . ($partner ? 'AI' : 'Free AI Subscription') . ' course available'); return; }
+        if (!$pid) { $this->_log('ensureSlotCovered: ' . $label . ' — queue empty and no ' . ($partner ? 'focus category' : 'Free AI Subscription') . ' course available'); return; }
         $brief = $this->_poppedBrief['instructions'];
         if ($brief === '' && !$partner) {
             $brief = 'Lead with the 6 months FREE AI subscription included with this course (Singaporeans only) — it must be the first thing the reader sees after the headline. Show the course review score and the MySkillsFuture rating.';
@@ -523,38 +543,13 @@ class MMD_Marketing_Model_Cron_Flyer
      * Random enabled WSQ (TGS-) course from the storefront "Free AI Subscription"
      * category (url_key free-ai-subscription-courses), preferring courses not
      * blasted in the last 30 days (falls back to the least recently blasted).
-     * Partner sites pass their AI catalogue url_key and $wsqOnly=false.
+     * Partner sites pass a focus category url_key and $wsqOnly=false.
      */
     public function pickFreeAiSubscriptionCourse($urlKey = 'free-ai-subscription-courses', $wsqOnly = true)
     {
-        $res  = Mage::getSingleton('core/resource');
-        $conn = $this->_read();
-        $eav  = $res->getTableName('eav/attribute');
-        $catId = (int) $conn->fetchOne(
-            'SELECT v.entity_id FROM ' . $res->getTableName('catalog/category') . '_varchar v'
-          . ' JOIN ' . $eav . ' a ON a.attribute_id = v.attribute_id AND a.attribute_code = ? AND a.entity_type_id = 3'
-          . ' WHERE v.value = ? AND v.store_id = 0 LIMIT 1', array('url_key', $urlKey));
-        if (!$catId) { return null; }
-        // enabled (status=1 at store 0) WSQ courses only — plain SQL, a product
-        // model load needs the customer session and fatals from cron/CLI.
-        $pids = $conn->fetchCol(
-            'SELECT p.entity_id FROM ' . $res->getTableName('catalog/category_product') . ' cp'
-          . ' JOIN ' . $res->getTableName('catalog/product') . ' p ON p.entity_id = cp.product_id' . ($wsqOnly ? " AND p.sku LIKE 'TGS-%'" : '')
-          . ' JOIN ' . $res->getTableName('catalog/product') . '_int st ON st.entity_id = p.entity_id AND st.store_id = 0 AND st.value = 1'
-          . ' JOIN ' . $eav . " st_a ON st_a.attribute_id = st.attribute_id AND st_a.attribute_code = 'status' AND st_a.entity_type_id = 4"
-          . ' WHERE cp.category_id = ?', array($catId));
-        $pids = array_map('intval', $pids);
+        $pids = $this->_categoryCourseIds($urlKey, $wsqOnly);
         shuffle($pids);
-        // last blast per product (via newsletters.course_pids) for the recency rule
-        $last = array();
-        foreach ($conn->fetchAll(
-            'SELECT n.course_pids, MAX(b.blasted_at) la FROM ' . $res->getTableName('mmd_marketing_blast_log') . ' b'
-          . ' JOIN ' . $this->_tbl() . ' n ON n.newsletter_id = b.newsletter_id GROUP BY n.course_pids') as $r) {
-            foreach (explode(',', (string) $r['course_pids']) as $p) {
-                $p = (int) trim($p);
-                if ($p && (!isset($last[$p]) || $last[$p] < $r['la'])) { $last[$p] = $r['la']; }
-            }
-        }
+        $last = $this->_lastBlastByCourse();
         $cutoff = $this->_nowStr('-30 days');
         $fresh = array(); $stale = array();
         foreach ($pids as $pid) {
@@ -563,6 +558,66 @@ class MMD_Marketing_Model_Cron_Flyer
         if ($fresh) { return $fresh[0]; }
         if ($stale) { asort($stale); return (int) key($stale); }
         return null;
+    }
+
+    /**
+     * Partner sites: a course from the site's focus categories (Blastguard::
+     * focusCategories), taking the category whose courses were blasted longest ago,
+     * so the topics alternate; a tie goes to the one listed first. Malaysia = AI and
+     * Claude, Ghana = AI and Cyber Security (user request 2026-12-21).
+     */
+    public function pickFocusCourse()
+    {
+        $last = $this->_lastBlastByCourse();
+        $rank = array();
+        foreach ($this->_guard()->focusCategories() as $i => $key) {
+            $seen = array_intersect_key($last, array_flip($this->_categoryCourseIds($key, false)));
+            $rank[$key] = sprintf('%s|%03d', $seen ? max($seen) : '0000-00-00 00:00:00', $i);
+        }
+        asort($rank);
+        foreach (array_keys($rank) as $key) {
+            $pid = $this->pickFreeAiSubscriptionCourse($key, false);
+            if ($pid) { return $pid; }
+        }
+        return null;
+    }
+
+    /** Enabled course ids of the category with this url_key (WSQ only when asked). */
+    protected function _categoryCourseIds($urlKey, $wsqOnly)
+    {
+        $res  = Mage::getSingleton('core/resource');
+        $conn = $this->_read();
+        $eav  = $res->getTableName('eav/attribute');
+        $catId = (int) $conn->fetchOne(
+            'SELECT v.entity_id FROM ' . $res->getTableName('catalog/category') . '_varchar v'
+          . ' JOIN ' . $eav . ' a ON a.attribute_id = v.attribute_id AND a.attribute_code = ? AND a.entity_type_id = 3'
+          . ' WHERE v.value = ? AND v.store_id = 0 LIMIT 1', array('url_key', $urlKey));
+        if (!$catId) { return array(); }
+        // enabled (status=1 at store 0) WSQ courses only — plain SQL, a product
+        // model load needs the customer session and fatals from cron/CLI.
+        $pids = $conn->fetchCol(
+            'SELECT p.entity_id FROM ' . $res->getTableName('catalog/category_product') . ' cp'
+          . ' JOIN ' . $res->getTableName('catalog/product') . ' p ON p.entity_id = cp.product_id' . ($wsqOnly ? " AND p.sku LIKE 'TGS-%'" : '')
+          . ' JOIN ' . $res->getTableName('catalog/product') . '_int st ON st.entity_id = p.entity_id AND st.store_id = 0 AND st.value = 1'
+          . ' JOIN ' . $eav . " st_a ON st_a.attribute_id = st.attribute_id AND st_a.attribute_code = 'status' AND st_a.entity_type_id = 4"
+          . ' WHERE cp.category_id = ?', array($catId));
+        return array_map('intval', $pids);
+    }
+
+    /** Last blast per course (via newsletters.course_pids): product id => datetime. */
+    protected function _lastBlastByCourse()
+    {
+        $res  = Mage::getSingleton('core/resource');
+        $last = array();
+        foreach ($this->_read()->fetchAll(
+            'SELECT n.course_pids, MAX(b.blasted_at) la FROM ' . $res->getTableName('mmd_marketing_blast_log') . ' b'
+          . ' JOIN ' . $this->_tbl() . ' n ON n.newsletter_id = b.newsletter_id GROUP BY n.course_pids') as $r) {
+            foreach (explode(',', (string) $r['course_pids']) as $p) {
+                $p = (int) trim($p);
+                if ($p && (!isset($last[$p]) || $last[$p] < $r['la'])) { $last[$p] = $r['la']; }
+            }
+        }
+        return $last;
     }
 
     /**
@@ -887,6 +942,8 @@ class MMD_Marketing_Model_Cron_Flyer
                 // checks flagged and let them decide.
                 if ($this->_hasScheduledFlyer()) {
                     $this->_log('sendForReview: #' . (int) $newsletterId . ' HELD by QA - not emailed');
+                    $this->_logRun($newsletterId, array('pick' => array('ok', 'Course picked'), 'design' => array('ok', 'Flyer drawn'),
+                        'qa' => array('error', 'Held: the flyer does not have every requested change yet')));
                     return false;
                 }
                 $dec = json_decode((string) $this->_read()->fetchOne('SELECT review_decisions FROM ' . $this->_tbl()
@@ -1030,8 +1087,16 @@ class MMD_Marketing_Model_Cron_Flyer
         // reminder window, _reminder_sent_at (reminders only) makes the reminder final.
         if (!$sentAny) {
             $this->_log('sendForReview: no email sent for #' . $newsletterId . ' — leaving unstamped for retry');
+            if (!$isReminder) {
+                $this->_logRun($newsletterId, array('review' => array('error', 'The approval email could not be sent; it is tried again within the hour')));
+            }
             return false;
         }
+        $this->_logRun($newsletterId, $isReminder
+            ? array('review' => array('ok', 'Reminder sent'))
+            : array('pick' => array('ok', 'Course picked'), 'design' => array('ok', 'Flyer drawn'),
+                'review' => array('ok', 'Emailed to ' . implode(', ', array_diff(array_map('strtolower', is_array($onlyEmails) ? $onlyEmails : $g->reviewers()), $failed))),
+                'answer' => array('wait', 'Waiting for a reviewer')));
         $dec = json_decode((string) $row['review_decisions'], true);
         if (!is_array($dec)) { $dec = array(); }
         if (empty($dec['_sent_at'])) { $dec['_sent_at'] = $this->_nowStr(); }
@@ -1067,6 +1132,7 @@ class MMD_Marketing_Model_Cron_Flyer
             if (!$g->isEnabled()) { return array(false, 'Newsletter blasting is turned off for this site.'); }
         } else {
             if (!$g->canScheduleNow($reason)) {
+                $this->_logRun($newsletterId, array('answer' => array('ok', 'Approved'), 'book' => array('error', $reason)));
                 return array(false, $reason);
             }
             $slot = $g->nextSendSlot();
@@ -1123,6 +1189,7 @@ class MMD_Marketing_Model_Cron_Flyer
             $this->_write()->update($this->_tbl(), array('status' => 'draft'),
                 array('newsletter_id = ?' => $newsletterId, "status = 'scheduling'"));
             $this->_log('scheduleApproved: ' . $provider . ' FAILED for #' . $newsletterId . ': ' . $e->getMessage());
+            $this->_logRun($newsletterId, array('answer' => array('ok', 'Approved'), 'book' => array('error', $provider . ' did not book it: ' . $e->getMessage())));
             return array(false, $provider . ' scheduling failed: ' . $e->getMessage());
         }
 
@@ -1134,6 +1201,9 @@ class MMD_Marketing_Model_Cron_Flyer
             'scheduled_send_at' => $slot->format('Y-m-d H:i:s'),
         ), array('newsletter_id = ?' => $newsletterId));
         $this->_log('scheduleApproved: #' . $newsletterId . ' -> ' . $provider . ' ' . $mlId . ' for ' . $slot->format('Y-m-d H:i'));
+        $this->_logRun($newsletterId, array('answer' => array('ok', 'Approved'),
+            'book' => array('ok', 'Booked in ' . $provider . ' for ' . $g->formatForSite($slot, 'l, j M Y \a\t g:ia')),
+            'sent' => array('wait', 'Sends at the booked time')));
 
         // Hostinger Reach copy for the same slot (parallel run, Dec 2026). Inert
         // unless mmd_marketing/reach/mode is set; never touches the MailerLite booking.
@@ -1304,6 +1374,7 @@ class MMD_Marketing_Model_Cron_Flyer
                 } catch (Exception $e) { /* keep local now */ }
             }
             $stats  = $isReach ? $this->_campaignStats($campaignId) : $this->_statsFromCampaign($d);
+            $this->_logRun((int) $row['newsletter_id'], array('sent' => array('ok', 'Sent to the subscriber list')));
             $this->_write()->update($this->_tbl(), array(
                 'status'      => 'sent',
                 'sent_at'     => $sentAt,

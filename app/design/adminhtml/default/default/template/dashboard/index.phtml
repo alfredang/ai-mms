@@ -15994,7 +15994,7 @@ if ($_mnActive) {
         $_mnCap   = array(
             'designs' => $_mnGuard->designsThisWeek(),
             'blasts'  => $_mnGuard->blastsThisWeek(),
-            'max'     => MMD_Marketing_Helper_Blastguard::MAX_PER_WEEK,
+            'max'     => $_mnGuard->maxPerWeek(),
             'slot'    => $_slot ? $_slot->format('D, j M · g:ia') : null,
             'enabled' => $_mnGuard->isEnabled(),
         );
@@ -16060,8 +16060,8 @@ $_mnBlastStats = array();
                 </button>
             </div>
             <div class="mn-pipe-caps">
-                <span class="mn-cap" title="Max 2 designs per week"><em>Designs</em><b><?php echo (int)$_mnCap['designs'] ?>/<?php echo (int)$_mnCap['max'] ?></b></span>
-                <span class="mn-cap" title="Max 2 campaigns per week"><em>Blasts</em><b><?php echo (int)$_mnCap['blasts'] ?>/<?php echo (int)$_mnCap['max'] ?></b></span>
+                <span class="mn-cap" title="Max <?php echo (int)$_mnCap['max'] ?> designs per week"><em>Designs</em><b><?php echo (int)$_mnCap['designs'] ?>/<?php echo (int)$_mnCap['max'] ?></b></span>
+                <span class="mn-cap" title="Max <?php echo (int)$_mnCap['max'] ?> campaigns per week"><em>Blasts</em><b><?php echo (int)$_mnCap['blasts'] ?>/<?php echo (int)$_mnCap['max'] ?></b></span>
                 <span class="mn-cap"><em>Next slot</em><b><?php echo $_mnCap['slot'] ? htmlspecialchars($_mnCap['slot']) : '—' ?></b></span>
             </div>
         </div>
@@ -16141,7 +16141,7 @@ $_mnBlastStats = array();
             </div>
             <?php endif; ?>
         <?php else: ?>
-        <div class="mn-pipe-empty">No agentic flyer in the pipeline yet. Add courses to the queue below and click <b>Run Now</b>, or the cron proposes one every Monday &amp; Thursday.</div>
+        <div class="mn-pipe-empty">No agentic flyer in the pipeline yet. Add courses to the queue below and click <b>Run Now</b>, or the cron proposes one for every <?php echo $_mnGuard ? $_mnGuard->sendDaysLabel(' &amp; ') : 'Monday &amp; Thursday' ?>.</div>
         <?php endif; ?>
 
         <!-- next-flyer queue: sits directly under the flow steppers (moved up
@@ -16150,7 +16150,7 @@ $_mnBlastStats = array();
         <div class="mn-card mn-fq-card">
             <h3>Next flyer queue</h3>
             <div class="mn-fld">
-                <label>Add WSQ courses &mdash; the pipeline sends the <b>top</b> course each Monday &amp; Thursday</label>
+                <label>Add WSQ courses &mdash; the pipeline sends the <b>top</b> course each <?php echo $_mnGuard ? $_mnGuard->sendDaysLabel(' &amp; ') : 'Monday &amp; Thursday' ?></label>
                 <input type="text" id="mn-course-search" class="mn-input" placeholder="Search WSQ course title or TGS code..." oninput="mnSearchCourses(this)" autocomplete="off" />
                 <div id="mn-search-results" class="mn-search-results"></div>
                 <div id="mn-pids" class="mn-pids" style="display:none;"></div>
