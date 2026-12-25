@@ -776,16 +776,16 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             'A course flyer for the ' . $site . ' subscriber list, ' . $days . ' at 08:00: the course is picked, the flyer drawn and checked, a reviewer approves it, then it is sent.',
             'Automatic flow',
             'Course picked (queue first) → flyer drawn and QA-checked → approval email to the reviewers → approved? Changes: drawn again and re-sent. Approved: booked for the next ' . $days . ' at 08:00 and posted to LinkedIn and Facebook → sent by ' . $sender . ' to the ' . $site . ' list.',
-            'This workflow sends no alert to staff: the reviewers get the approval email and one reminder. A held, expired or failed flyer shows on its card on Marketing → Newsletters, and in the Execution tab.',
+            'This workflow sends no alert to staff: the reviewers get the approval email and one reminder. A held, expired or failed flyer shows on its card on Marketing → Email Marketing, and in the Execution tab.',
             array(
                 array('kind' => 'timer', 'who' => 'This system', 'title' => 'Monday and Thursday at 10:00', 'lines' => array(
                     'A flyer is proposed for the next free send day: ' . $days . ' at 08:00, ' . $site . ' time',
                     'At most ' . $max . ' flyer' . ($max === 1 ? '' : 's') . ' a week, and never two awaiting approval at once',
                     'Sunday and Wednesday at 10:00: a send day with nothing booked and nothing awaiting approval gets a flyer too, so no send day is missed',
-                    'Staff can also start one at once with Run Now on Marketing → Newsletters',
+                    'Staff can also start one at once with Run Now on Marketing → Email Marketing',
                 )),
                 array('kind' => 'process', 'who' => 'This system', 'title' => 'Pick the course', 'lines' => array(
-                    'First the course at the top of the queue on Marketing → Newsletters, with its brief (wording, colours, class date)',
+                    'First the course at the top of the queue on Marketing → Email Marketing, with its brief (wording, colours, class date)',
                     'Else the most popular course with a class 7 to 21 days away, not sent in the last 30 days',
                     'The Sunday and Wednesday pick: ' . ($g->isPartnerSite()
                         ? 'a course from this site\'s focus categories, the category sent longest ago first'
@@ -798,7 +798,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 )),
                 array('kind' => 'decision', 'who' => 'AI', 'title' => 'QA check passed?', 'escalate' => $this->_screenEsc(
                     'The flyer is held',
-                    'Open Marketing → Newsletters, read what is missing on the flyer\'s card, then request changes or edit the brief. With no newsletter booked at all, the flyer is emailed to the reviewers anyway, the misses flagged.',
+                    'Open Marketing → Email Marketing, read what is missing on the flyer\'s card, then request changes or edit the brief. With no newsletter booked at all, the flyer is emailed to the reviewers anyway, the misses flagged.',
                     'No email: the flyer\'s card shows it is held and what is missing')),
                 array('kind' => 'process', 'who' => 'This system', 'title' => '✉ Approval email to the reviewers', 'lines' => array(
                     $this->_toLine($reviewers, 'No reviewer is set on this site, so no flyer can be approved by email'),
@@ -807,7 +807,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 )),
                 array('kind' => 'decision', 'who' => 'Reviewer', 'title' => 'Answered within 5 days?', 'escalate' => $this->_screenEsc(
                     'The proposal expires',
-                    'Add the course to the queue on Marketing → Newsletters again, or click Run Now.',
+                    'Add the course to the queue on Marketing → Email Marketing again, or click Run Now.',
                     'No email: the flyer\'s card shows Expired')),
                 array('kind' => 'decision', 'who' => 'Reviewer', 'title' => 'Approved?', 'next' => 'Approve', 'side' => array(
                     'label' => 'Request changes',
@@ -825,7 +825,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 )),
                 array('kind' => 'decision', 'who' => 'This system', 'title' => 'Booked?', 'escalate' => $this->_screenEsc(
                     'The booking failed',
-                    'Click Approve again (in the email or on Marketing → Newsletters). The reason is on the screen, for example the week\'s send days are full.',
+                    'Click Approve again (in the email or on Marketing → Email Marketing). The reason is on the screen, for example the week\'s send days are full.',
                     'The reviewer sees the reason on the approval page')),
                 array('kind' => 'timer', 'who' => $sender, 'title' => 'Send day at 08:00', 'opens' => 'reach-subscriber', 'lines' => array(
                     $sender . ' sends the newsletter to the ' . $site . ' subscriber list',
@@ -833,7 +833,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                     'Every newsletter has an unsubscribe link',
                 )),
                 array('kind' => 'end', 'who' => 'This system', 'title' => 'Sent', 'lines' => array(
-                    'The flyer\'s card shows Blasted on Marketing → Newsletters',
+                    'The flyer\'s card shows Blasted on Marketing → Email Marketing',
                     'Opens and clicks on the Marketing Dashboard',
                 )),
             ),
@@ -860,14 +860,14 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 ? array(
                     'A post is written only when one of the next Tuesday and Friday 09:00 slots is free: two posts a week',
                     'Never two posts awaiting approval at once',
-                    'Staff can also start one at once with Generate Now or Run Now on Marketing → Blog',
+                    'Staff can also start one at once with Generate Now or Run Now on Marketing → Blog & SMM',
                 )
                 : array(
                     'At most one post every 5 days',
-                    'Staff can also start one at once with Generate Now or Run Now on Marketing → Blog',
+                    'Staff can also start one at once with Generate Now or Run Now on Marketing → Blog & SMM',
                 )),
             array('kind' => 'process', 'who' => 'This system', 'title' => 'Pick the course', 'lines' => array(
-                'First the course at the top of the queue on Marketing → Blog, with its brief (topics, links)',
+                'First the course at the top of the queue on Marketing → Blog & SMM, with its brief (topics, links)',
                 'Else the best-selling course of the last 180 days that has no post yet' . ($g->isPartnerSite() ? '' : ' (WSQ courses only)'),
             )),
             array('kind' => 'process', 'who' => 'AI', 'title' => 'Research the topic', 'lines' => array(
@@ -890,7 +890,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             ));
             $nodes[] = array('kind' => 'decision', 'who' => 'Reviewer', 'title' => 'Answered within 5 days?', 'escalate' => $this->_screenEsc(
                 'The post goes back to Draft',
-                'Open Marketing → Blog, read the draft and approve it there, or delete it. Its slot is free again for the next post.',
+                'Open Marketing → Blog & SMM, read the draft and approve it there, or delete it. Its slot is free again for the next post.',
                 'No email: the post shows as Draft'));
             $nodes[] = array('kind' => 'decision', 'who' => 'Reviewer', 'title' => 'Approved?', 'next' => 'Approve', 'side' => array(
                 'label' => 'Request changes',
@@ -928,7 +928,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             $review
                 ? 'Course picked (queue first) → AI researches and writes the post → approval email to the reviewers → approved? Changes: rewritten and re-sent. Approved: booked for the next Tuesday or Friday 09:00 → published → shared to LinkedIn and Facebook.'
                 : 'Course picked (queue first) → AI researches and writes the post → published at once → shared to LinkedIn and Facebook.',
-            'This workflow sends no alert to staff: the reviewers get the approval email and one reminder. An expired post shows as Draft on Marketing → Blog; a failed share is in the Execution tab.',
+            'This workflow sends no alert to staff: the reviewers get the approval email and one reminder. An expired post shows as Draft on Marketing → Blog & SMM; a failed share is in the Execution tab.',
             $nodes,
             'Blog Agentic Workflow'
         );
@@ -973,7 +973,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                     ),
                 )),
                 array('kind' => 'process', 'who' => 'This system', 'title' => '✉ Lead saved and emailed to staff', 'lines' => array(
-                    'Saved on Marketing → Leads: General Enquiry, Corporate Training, Customized Training, Franchise Enquiry',
+                    'Saved on Marketing → Lead Generation: General Enquiry, Corporate Training, Customized Training, Franchise Enquiry',
                     ($to !== '' ? 'To ' . $to : 'To the store\'s lead mailbox') . ($cc ? '; Cc ' . implode(', ', $cc) : ''),
                     'UTAP and SFEC claim kit requests also go to the enquiry mailbox',
                 )),

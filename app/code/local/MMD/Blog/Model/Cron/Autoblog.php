@@ -144,7 +144,7 @@ class MMD_Blog_Model_Cron_Autoblog
                     : ' | review email NOT sent (see log) — approve from the admin editor';
                 $steps['review'] = $sent
                     ? array('ok', 'Emailed to ' . implode(', ', Mage::helper('mmd_marketing/blastguard')->reviewers()))
-                    : array('error', 'The approval email could not be sent: approve the post on Marketing → Blog');
+                    : array('error', 'The approval email could not be sent: approve the post on Marketing → Blog & SMM');
                 if ($sent) { $steps['answer'] = array('wait', 'Waiting for a reviewer'); }
             } elseif ($publish) {
                 $share = $this->shareEverywhere($post);
