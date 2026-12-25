@@ -1169,6 +1169,33 @@ button.lcd-mark-btn:hover{background:var(--d4, #334155) !important;color:#fff !i
 .cwa-empty{font-size:13px;color:var(--t4);margin:0}
 .cwa-error{font-size:12px;color:var(--red);margin:8px 0 0}
 @media (max-width:640px){.cwa-panel{flex-direction:column;align-items:center;text-align:center}.cwa-actions{justify-content:center}}
+/* Software Download card (courses/software-download.phtml) */
+.csd-empty{font-size:13px;color:var(--t4);margin:0}
+.csd-item{border:1px solid var(--b2);border-radius:10px;background:var(--d3)}
+.csd-item + .csd-item{margin-top:12px}
+.csd-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;padding:12px 16px}
+.csd-name{font-size:15px;font-weight:700;color:var(--t1)}
+.csd-about{font-size:13px;color:var(--blue);text-decoration:underline}
+.csd-row{display:flex;align-items:center;gap:16px;padding:12px 16px;border-top:1px solid var(--b1)}
+.csd-row-body{flex:1;min-width:0}
+.csd-platform{font-size:13px;font-weight:600;color:var(--t1)}
+.csd-note{font-size:13px;color:var(--t3);margin-top:2px;line-height:1.5}
+.csd-file{font-size:12px;color:var(--t4);margin-top:2px;overflow-wrap:anywhere}
+.csd-row > a{box-sizing:border-box}
+@media (max-width:640px){.csd-row{flex-direction:column;align-items:stretch;gap:10px}.csd-row > a{justify-content:center;text-align:center}}
+/* Software Download setting (courses/software-setting.phtml) */
+.css-item{margin-top:12px;padding:12px;border:1px solid var(--b2);border-radius:8px}
+.css-top{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.css-row{display:grid;grid-template-columns:1fr 2fr 2fr auto;gap:10px;align-items:end;margin-top:12px;padding-top:12px;border-top:1px solid var(--b1)}
+.css-field{display:block;min-width:0;font-size:12px;color:var(--t4)}
+.css-field > span{display:block;margin-bottom:4px}
+.css-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:12px}
+.css-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.css-msg{font-size:12px;margin:8px 0 0}
+.css-msg.is-ok{color:var(--green)}
+.css-msg.is-err{color:var(--red)}
+.css-next{margin-top:16px;padding-top:16px;border-top:1px solid var(--b1)}
+@media (max-width:900px){.css-top,.css-row{grid-template-columns:1fr}}
 .lcd-empty-title{font-size:14px;font-weight:700;color:var(--t2, #cbd5e1)}
 .lcd-cert-box{background:var(--d4, #334155);border:1px solid var(--b2, #475569);border-radius:10px;padding:30px 20px;text-align:center;color:var(--t4, #94a3b8)}
 .lcd-cert-title{font-size:15px;font-weight:700;color:var(--t2, #cbd5e1);margin:12px 0 6px}

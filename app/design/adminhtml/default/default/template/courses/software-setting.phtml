@@ -1,0 +1,126 @@
+<?php
+/**
+ * Software Download setting (Edit Course > Lesson Details > Course Settings): the software this
+ * course uses, with a download link per kind of computer. Rendered by dashboard/index.phtml with
+ * setProductId(). Saves straight away over AJAX (adminhtml/coursesave/software): the inputs carry
+ * no name, so they are not part of the Save Course POST.
+ * Port of ai-lms-tms components/developer/CourseSoftwareDownloadSetting.tsx.
+ */
+$_cssCfg = array(
+    'productId'     => (int) $this->getProductId(),
+    'software'      => Mage::helper('courses/software')->getForCourse((int) $this->getProductId()),
+    'maxSoftware'   => MMD_Courses_Helper_Software::MAX_SOFTWARE,
+    'maxInstallers' => MMD_Courses_Helper_Software::MAX_INSTALLERS,
+    'saveUrl'       => Mage::helper('adminhtml')->getUrl('adminhtml/coursesave/software'),
+    'formKey'       => Mage::getSingleton('core/session')->getFormKey(),
+);
+?>
+<div id="css-setting">
+    <div class="dcf-toggle-label">Software Download</div>
+    <div class="dcf-toggle-sub">Software learners install for this course. It shows on the class page after WhatsApp Group.</div>
+    <div id="css-list"></div>
+    <div class="css-actions">
+        <button type="button" class="mm-btn mm-btn-sm" id="css-add">Add software</button>
+        <button type="button" class="mm-btn-primary mm-btn-sm" id="css-save">Save software</button>
+    </div>
+    <p id="css-msg" class="css-msg" role="status" hidden></p>
+</div>
+<script type="text/javascript">
+(function () {
+    var cfg = <?php echo json_encode($_cssCfg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    var list = document.getElementById('css-list'), addBtn = document.getElementById('css-add'),
+        saveBtn = document.getElementById('css-save'), msg = document.getElementById('css-msg');
+    if (!list) return;
+    var items = cfg.software, saved = '', busy = false;
+
+    function snapshot() { return JSON.stringify(items); }
+    function say(text, ok) { msg.hidden = !text; msg.textContent = text || ''; msg.className = 'css-msg ' + (ok ? 'is-ok' : 'is-err'); }
+    function sync() {
+        saveBtn.disabled = busy || snapshot() === saved;
+        saveBtn.textContent = busy ? 'Saving…' : 'Save software';
+        addBtn.disabled = busy || items.length >= cfg.maxSoftware;
+    }
+    function el(tag, cls, text) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text != null) n.appendChild(document.createTextNode(text));
+        return n;
+    }
+    function field(label, obj, key, placeholder, type) {
+        var l = el('label', 'css-field');
+        l.appendChild(el('span', null, label));
+        var i = el('input', 'dcf-input');
+        i.type = type || 'text'; i.value = obj[key] || ''; i.placeholder = placeholder || '';
+        i.oninput = function () { obj[key] = i.value; say(''); sync(); };
+        l.appendChild(i);
+        return l;
+    }
+    function btn(text, label, onClick) {
+        var b = el('button', 'mm-btn mm-btn-sm', text);
+        b.type = 'button';
+        if (label) b.setAttribute('aria-label', label);
+        b.onclick = function () { say(''); onClick(); render(); };
+        return b;
+    }
+    function row(item, inst, r) {
+        var d = el('div', 'css-row');
+        d.appendChild(field('Computer', inst, 'platform', 'Mac, M1 or newer'));
+        d.appendChild(field('Download link', inst, 'url', 'https://', 'url'));
+        d.appendChild(field('How to install (optional)', inst, 'note'));
+        d.appendChild(btn('Remove', 'Remove the ' + (inst.platform || 'empty') + ' download', function () { item.installers.splice(r, 1); }));
+        return d;
+    }
+    function render() {
+        list.innerHTML = '';
+        for (var i = 0; i < items.length; i++) (function (item, i) {
+            var card = el('div', 'css-item'), top = el('div', 'css-top'), foot = el('div', 'css-foot');
+            top.appendChild(field('Software name', item, 'name'));
+            top.appendChild(field('Website (optional)', item, 'website', 'https://', 'url'));
+            card.appendChild(top);
+            for (var r = 0; r < item.installers.length; r++) card.appendChild(row(item, item.installers[r], r));
+            var add = btn('Add download', null, function () { item.installers.push({ platform: '', url: '', note: '' }); });
+            add.disabled = item.installers.length >= cfg.maxInstallers;
+            foot.appendChild(add);
+            foot.appendChild(btn('Remove software', null, function () { items.splice(i, 1); }));
+            card.appendChild(foot);
+            list.appendChild(card);
+        })(items[i], i);
+        sync();
+    }
+    function save() {
+        // A Mac / Windows row whose link was left empty is not a download.
+        var out = [], i, r, rows;
+        for (i = 0; i < items.length; i++) {
+            rows = [];
+            for (r = 0; r < items[i].installers.length; r++) {
+                if ((items[i].installers[r].url + items[i].installers[r].note).trim()) rows.push(items[i].installers[r]);
+            }
+            out.push({ name: items[i].name, website: items[i].website, installers: rows });
+        }
+        var fd = new FormData();
+        fd.append('product_id', cfg.productId);
+        fd.append('software', JSON.stringify(out));
+        fd.append('form_key', cfg.formKey);
+        busy = true; say(''); sync();
+        fetch(cfg.saveUrl, { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function (res) { return res.text(); })
+            .then(function (t) {
+                var d;
+                try { d = JSON.parse(t); } catch (e) { d = { success: false, message: 'Your session has expired. Reload the page and try again.' }; }
+                busy = false;
+                if (!d.success) { say(d.message || 'Could not save.', false); sync(); return; }
+                items = d.software; saved = snapshot(); render();
+                say('Saved. Learners and trainers see it on every class of this course.', true);
+            })
+            .catch(function () { busy = false; say('Network error. Please try again.', false); sync(); });
+    }
+    addBtn.onclick = function () {
+        say('');
+        items.push({ name: '', website: '', installers: [{ platform: 'Mac', url: '', note: '' }, { platform: 'Windows', url: '', note: '' }] });
+        render();
+    };
+    saveBtn.onclick = save;
+    saved = snapshot();
+    render();
+})();
+</script>

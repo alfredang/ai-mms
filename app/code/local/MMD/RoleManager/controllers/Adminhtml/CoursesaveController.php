@@ -1161,6 +1161,35 @@ class MMD_RoleManager_Adminhtml_CoursesaveController extends Mage_Adminhtml_Cont
     }
 
     /**
+     * Save a course's Software Download list (MMD_Courses_Helper_Software), called from Edit
+     * Course > Course Settings (template courses/software-setting.phtml).
+     * POST product_id, software (JSON list, [] clears it), form_key. Staff only, not trainers.
+     */
+    public function softwareAction()
+    {
+        try {
+            $helper = Mage::helper('courses/software');
+            $req    = $this->getRequest();
+            // _validateFormKey() below accepts everything, so the key is checked here.
+            if (!$req->isPost()
+                || !hash_equals((string) Mage::getSingleton('core/session')->getFormKey(), (string) $req->getPost('form_key'))) {
+                throw new Exception('Your session has expired. Reload the page and try again.');
+            }
+            if (!Mage::helper('mmd_rolemanager')->isRoleAllowed($helper->staffRoles())) {
+                throw new Exception('Only staff can change the software list.');
+            }
+            $productId = (int) $req->getPost('product_id');
+            if ($productId <= 0 || !Mage::getResourceModel('catalog/product')->getProductsSku(array($productId))) {
+                throw new Exception('Course not found.');
+            }
+            $software = $helper->setForCourse($productId, json_decode((string) $req->getPost('software'), true));
+            $this->_sendJson(array('success' => true, 'software' => $software));
+        } catch (Exception $e) {
+            $this->_sendJson(array('success' => false, 'message' => $e->getMessage()));
+        }
+    }
+
+    /**
      * Related Articles by URL: link $url to the course. Returns '' on success,
      * else a short reason for the admin. A post on this site's own blog is
      * linked through mmd_blog_post_product; any other article is stored in

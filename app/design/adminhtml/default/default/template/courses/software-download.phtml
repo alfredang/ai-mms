@@ -1,0 +1,37 @@
+<?php
+/**
+ * Software Download card on the class page (dashboard "View Course": learner, trainer, developer
+ * and staff), after WhatsApp Group: the software this course uses, one row per kind of computer.
+ * Rendered by dashboard/index.phtml with setProductId() / setCanEdit(). Always shown; a course
+ * with none says so. Rule and storage: MMD_Courses_Helper_Software.
+ * Port of ai-lms-tms components/SoftwareDownloadPanel.tsx.
+ */
+$_csdH     = Mage::helper('courses/software');
+$_csdItems = $_csdH->getForCourse((int) $this->getProductId());
+?>
+<div class="lcd-section" id="software-download">
+    <div class="lcd-section-title">Software Download</div>
+    <?php if (!$_csdItems): ?>
+    <p class="csd-empty">No software has been added for this course yet.<?php if ($this->getCanEdit()): ?> Add it in Edit Course, under Course Settings.<?php endif; ?></p>
+    <?php endif; ?>
+    <?php foreach ($_csdItems as $_csdItem): ?>
+    <div class="csd-item">
+        <div class="csd-head">
+            <span class="csd-name"><?php echo $this->escapeHtml($_csdItem['name']) ?></span>
+            <?php if ($_csdItem['website'] !== ''): ?>
+            <a class="csd-about" href="<?php echo $this->escapeHtml($_csdItem['website']) ?>" target="_blank" rel="noopener noreferrer">About this software</a>
+            <?php endif; ?>
+        </div>
+        <?php foreach ($_csdItem['installers'] as $_csdRow): ?>
+        <div class="csd-row">
+            <div class="csd-row-body">
+                <div class="csd-platform"><?php echo $this->escapeHtml($_csdRow['platform']) ?></div>
+                <?php if ($_csdRow['note'] !== ''): ?><div class="csd-note"><?php echo $this->escapeHtml($_csdRow['note']) ?></div><?php endif; ?>
+                <div class="csd-file"><?php echo $this->escapeHtml($_csdH->fileName($_csdRow['url'])) ?></div>
+            </div>
+            <a class="mm-btn-primary" href="<?php echo $this->escapeHtml($_csdRow['url']) ?>" target="_blank" rel="noopener noreferrer" aria-label="Download <?php echo $this->escapeHtml($_csdItem['name'] . ' for ' . $_csdRow['platform']) ?>">Download</a>
+        </div>
+        <?php endforeach; ?>
+    </div>
+    <?php endforeach; ?>
+</div>
