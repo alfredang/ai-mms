@@ -1066,8 +1066,14 @@ class MMD_Marketing_Helper_Flyer extends Mage_Core_Helper_Abstract
         $brandHtml = 'Tertiary Courses <b style="font-weight:800;">Singapore</b>';
         $pill      = 'WSQ &middot; SkillsFuture Funded';
         $cur       = 'S$';
+        // Real links in a light colour: a mail app turns a bare address, phone or
+        // email into its own dark blue link, unreadable on the dark bands (2026-12-25).
+        $darkLink  = function ($href, $text) use ($h) {
+            return '<a href="' . $h($href) . '" style="color:#dbe6ff;text-decoration:underline;"><span style="color:#dbe6ff;">' . $h($text) . '</span></a>';
+        };
+        $telLink   = function ($no) use ($darkLink) { return $darkLink('tel:' . preg_replace('/[^0-9+]/', '', (string) $no), $no); };
         $taxHtml   = '<small style="font:600 11px ' . $sans . ';color:#7c8aa3;margin-left:2px;">+GST</small>';
-        $footHtml  = 'Tertiary Infotech Academy Pte Ltd &middot; UEN 201200696W<br>+65 6100 0613 &middot; enquiry@tertiaryinfotech.com';
+        $footHtml  = 'Tertiary Infotech Academy Pte Ltd &middot; UEN 201200696W<br>' . $telLink('+65 6100 0613') . ' &middot; ' . $darkLink('mailto:enquiry@tertiaryinfotech.com', 'enquiry@tertiaryinfotech.com');
         if ($partner) {
             $brand     = $this->_brandName();
             $brandHtml = preg_replace('/(\S+)$/', '<b style="font-weight:800;">$1</b>', $h($brand));
@@ -1076,8 +1082,10 @@ class MMD_Marketing_Helper_Flyer extends Mage_Core_Helper_Abstract
             $curMap    = array('MYR' => 'RM', 'GHS' => 'GH&#8373;', 'USD' => 'US$', 'SGD' => 'S$');
             $cur       = isset($curMap[$curCode]) ? $curMap[$curCode] : $h($curCode) . ' ';
             $taxHtml   = '';
-            $footHtml  = $h($brand) . '<br>' . $h(Mage::getStoreConfig('general/store_information/phone'))
-                . ' &middot; ' . $h(Mage::getStoreConfig('trans_email/ident_general/email'));
+            $phone     = trim((string) Mage::getStoreConfig('general/store_information/phone'));
+            $mail      = trim((string) Mage::getStoreConfig('trans_email/ident_general/email'));
+            $footHtml  = $h($brand) . '<br>' . ($phone !== '' ? $telLink($phone) : '')
+                . ' &middot; ' . ($mail !== '' ? $darkLink('mailto:' . $mail, $mail) : '');
         }
 
         // Persuasive hook — real per-course marketing copy. Flagship SKUs get a
@@ -1476,7 +1484,7 @@ class MMD_Marketing_Helper_Flyer extends Mage_Core_Helper_Abstract
         .       '<div style="font:800 22px ' . $sans . ';color:#fff;margin-top:6px;">Scan to register</div>'
         .       '<div style="font:400 13px/1.5 ' . $sans . ';color:#aebbd8;margin-top:8px;max-width:34ch;">Point your phone camera at the code, or visit the course page.</div>'
         .       '<a href="' . $h($c['url']) . '" style="display:inline-block;margin-top:16px;background:' . $accent . ';color:#fff;text-decoration:none;font:700 14px ' . $sans . ';padding:11px 20px;border-radius:10px;">Register now &rarr;</a>'
-        .       '<div style="font:400 12px ' . $mono . ';color:#8fa1c6;margin-top:12px;">' . $h($host) . '</div>'
+        .       '<div style="font:400 12px ' . $mono . ';color:#dbe6ff;margin-top:12px;">' . $darkLink($c['url'], $host) . '</div>'
         .     '</td>'
         .     '<td width="154" align="right" valign="middle" class="fl-stack fl-qr"><table role="presentation" style="background:#fff;border-radius:14px;"><tr><td style="padding:12px;" align="center"><img src="' . $h($qr) . '" width="130" height="130" alt="Scan to register" style="display:block;border-radius:6px;"><div style="font:400 10px ' . $mono . ';letter-spacing:.6px;color:#64748b;margin-top:8px;">' . $h($c['sku']) . '</div></td></tr></table></td>'
         .   '</tr></table>'
