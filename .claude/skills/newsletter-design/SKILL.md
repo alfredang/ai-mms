@@ -106,7 +106,11 @@ pitch, change the colour/logo, or run the improvement loop.
    hook is cut mid-word ("after the co…") when a brief has many points: replace it with a hand-written
    hook. (c) TGS- intakes print 9:00am: patch to the course's real time. (d) The AI-subscription band says
    "keep building your agents" on every course and never says it is redeemed after the course: patch it.
-   Render to PNG and look before sending. (#101/#102, 2026-12-11.)
+   (e) Compare each intake's START date with the full Course Date label and the LMS run status (a Cancelled run
+   still shows). A row patch fixes the email only: the LinkedIn / Facebook post fired by Approve rebuilds its
+   dates from `courseData()`, so print `_defaultCommentary()` too and fix the code or data before approval.
+   (f) A selling point the admin names that is not in the deck, LG or course page gets flagged before approval.
+   Render to PNG and look before sending. (#101/#102, 2026-12-11; #105/#106, 2026-12-25.)
 
 ## Copy philosophy — make the pitch appealing
 

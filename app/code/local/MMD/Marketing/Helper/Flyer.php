@@ -230,8 +230,9 @@ class MMD_Marketing_Helper_Flyer extends Mage_Core_Helper_Abstract
         $all = array();
         $seen = array();
         foreach ($titles as $t) {
-            // Take the leading "<day>[/<day2>] <Mon> <Year>" — first day of a range.
-            if (!preg_match('/(\d{1,2})(?:\s*\/\s*\d{1,2})?\s+([A-Za-z]{3,})\s+(\d{4})/', (string) $t, $m)) { continue; }
+            // Take the leading "<day>[/<day2>...|-<dayN>] <Mon> <Year>" — first day of a
+            // range ("9/10/16/17 Jan 2027" -> 9 Jan, "22-25 Dec 2026" -> 22 Dec).
+            if (!preg_match('/(\d{1,2})(?:\s*[\/-]\s*\d{1,2})*\s+([A-Za-z]{3,})\s+(\d{4})/', (string) $t, $m)) { continue; }
             $ts = strtotime($m[1] . ' ' . $m[2] . ' ' . $m[3]);
             if (!$ts || $ts < $today) { continue; }
             $date = date('Y-m-d', $ts);
