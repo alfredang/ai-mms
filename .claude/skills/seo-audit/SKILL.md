@@ -232,9 +232,18 @@ Reindex with `Mage::getSingleton('index/indexer')->getProcessByCode(...)->reinde
 is not in the partner image. Also check the sitemap lists `/`, not `/home`: `web/default/cms_home_page` must be the bare
 identifier (`home`), because `home|15` does not match the page row.
 
+**Find slugs with no DB row (MY 2026-12-24, 266 paths):** neither the 1,000-row export nor `dead_redirects.sql` shows an old slug
+that has no rewrite row. List them from `https://web.archive.org/cdx/search/cdx?url=<host>/&matchType=prefix&fl=original&collapse=urlkey`
+plus every older export zip in `.playwright-mcp/`, crawl one URL per unique path, and map the `0 404` rows (step 4).
+
 **Deep URLs of retired courses (GH 2026-12-21, 3,652 rows):** after a `-retired` rename the `catalog_url` reindex points every
 `category/<slug>.html` at `category/<slug>-retired.html`, a disabled course = 301 -> 404. The bare slug is fixed by step 5, the
 deep ones are not. Run `scripts/gsc/repair_deep.sql` after EVERY such reindex, reindex once more, and confirm the row count holds.
+
+**Nested category paths and the access log (GH 2026-12-24, 897 rows):** `dead_redirects.sql` only audits rows that exist, so an old
+`parent/child.html` path of a live category with no row at all is missed, and one such URL fails the whole validation. Before validating,
+run `scripts/gsc/nested_paths.py` (every category under its current and historical root names; set `ROOTS` per site) and collect Googlebot
+404s: `docker logs <web> | grep -i googlebot | grep '" 404 '`. Map the log slugs by hand; never bulk-copy SG's redirects.
 
 **Soft 404 from empty live categories (GH 2026-12-21, 49 pages):** a live category without courses answers 200 + INDEX. DB-only fix:
 category `custom_layout_update` = `<reference name="head"><action method="setRobots"><robots>NOINDEX,FOLLOW</robots></action></reference>`
