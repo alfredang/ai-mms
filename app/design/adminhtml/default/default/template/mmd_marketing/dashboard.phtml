@@ -232,23 +232,23 @@ $_mktEditUrl = function ($route) { return Mage::helper('adminhtml')->getUrl($rou
          Leads/Blogs tiles are live (sourced from mmd_lead / mmd_blog_post). -->
     <div class="mmd-mkt-kpis">
         <div class="mmd-mkt-kpi">
-            <div class="mmd-mkt-kpi-label"><?php echo $_nlProvider ?> Subscribers (<?php echo $this->escapeHtml($_nlProvider === 'Reach' ? $_nlSite : 'SG') ?>)</div>
+            <div class="mmd-mkt-kpi-label">Newsletter Subscribers (<?php echo $this->escapeHtml($_nlProvider === 'Reach' ? $_nlSite : 'SG') ?>)</div>
             <?php if ($_mlSubsSG !== null): ?>
                 <div class="mmd-mkt-kpi-value"><?php echo number_format((int)$_mlSubsSG) ?></div>
                 <div class="mmd-mkt-kpi-sub"><?php echo $this->escapeHtml($nl->audienceLabel()) ?></div>
             <?php else: ?>
                 <div class="mmd-mkt-kpi-value mmd-mkt-kpi-pending">—</div>
-                <div class="mmd-mkt-kpi-sub"><?php echo $_mlConfigured ? 'API error — see ' . $_nlLog : 'Set MailerLite key in Credentials' ?></div>
+                <div class="mmd-mkt-kpi-sub"><?php echo $_mlConfigured ? 'API error — see ' . $_nlLog : 'Newsletter sending is not set up on this site' ?></div>
             <?php endif; ?>
         </div>
         <div class="mmd-mkt-kpi">
             <div class="mmd-mkt-kpi-label">Campaigns Sent (30 Days)</div>
             <?php if ($_mlCampSent !== null): ?>
                 <div class="mmd-mkt-kpi-value"><?php echo number_format((int)$_mlCampSent) ?></div>
-                <div class="mmd-mkt-kpi-sub"><?php echo $_nlProvider === 'Reach' ? 'Reach and MailerLite sends' : 'Across all MailerLite lists' ?></div>
+                <div class="mmd-mkt-kpi-sub"><?php echo 'All newsletters sent' ?></div>
             <?php else: ?>
                 <div class="mmd-mkt-kpi-value mmd-mkt-kpi-pending">—</div>
-                <div class="mmd-mkt-kpi-sub"><?php echo $_mlConfigured ? 'API error — see ' . $_nlLog : 'Set MailerLite key in Credentials' ?></div>
+                <div class="mmd-mkt-kpi-sub"><?php echo $_mlConfigured ? 'API error — see ' . $_nlLog : 'Newsletter sending is not set up on this site' ?></div>
             <?php endif; ?>
         </div>
         <div class="mmd-mkt-kpi">
@@ -305,7 +305,7 @@ $_mktEditUrl = function ($route) { return Mage::helper('adminhtml')->getUrl($rou
           <?php foreach ($_mlSent as $_i => $c): $_pend = empty($c['has_stats']); ?>
             <tr data-r<?php echo $_mktHide($_i) ?>>
               <td class="strong" title="<?php echo $this->escapeHtml($c['name']) ?>"><?php echo $this->escapeHtml($c['name']) ?></td>
-              <td class="muted"><?php echo $this->escapeHtml(isset($c['provider']) ? $c['provider'] : 'MailerLite') ?></td>
+              <td class="muted"><?php echo $this->escapeHtml(isset($c['provider']) && $c['provider'] === 'Reach' ? 'Reach' : 'Before Reach') ?></td>
               <?php if ($_pend): ?>
               <td class="num muted" colspan="9">statistics arrive within minutes of the send</td>
               <?php else: ?>
@@ -336,7 +336,7 @@ $_mktEditUrl = function ($route) { return Mage::helper('adminhtml')->getUrl($rou
           <?php foreach ($_mlScheduled as $c): ?>
             <tr>
               <td class="strong"><?php echo $this->escapeHtml($c['name']) ?></td>
-              <td class="muted"><?php echo $this->escapeHtml(isset($c['provider']) ? $c['provider'] : 'MailerLite') ?></td>
+              <td class="muted"><?php echo $this->escapeHtml(isset($c['provider']) && $c['provider'] === 'Reach' ? 'Reach' : 'Before Reach') ?></td>
               <td class="muted"><?php echo $this->escapeHtml($c['subject']) ?></td>
               <td><?php echo $c['scheduled_for'] ? date('D, j M Y g:ia', strtotime($c['scheduled_for'].' UTC')) : '—' ?></td>
             </tr>
@@ -379,7 +379,7 @@ $_mktEditUrl = function ($route) { return Mage::helper('adminhtml')->getUrl($rou
               if (!empty($_g['estimated'])) { $_gEst = true; }
           } ?>
     <div class="mmd-mkt-chart-card" id="mkt-growth-card">
-        <div class="mmd-mkt-chart-head mkt-head"><span><?php echo $_nlProvider === 'Reach' ? 'Newsletter Subscriber Growth — ' . $this->escapeHtml($_nlSite) . ' (MailerLite history, then Reach; by month)' : 'MailerLite Subscriber Growth — Singapore (by month)' ?></span><?php if (count($_gPoints) > 2) { echo $_mktSlider('months', 12, count($_gPoints), array('Last', 'months'), 'Months of subscriber growth to show', 2); } ?></div>
+        <div class="mmd-mkt-chart-head mkt-head"><span><?php echo 'Newsletter Subscriber Growth — ' . $this->escapeHtml($_nlSite) . ' (by month)' ?></span><?php if (count($_gPoints) > 2) { echo $_mktSlider('months', 12, count($_gPoints), array('Last', 'months'), 'Months of subscriber growth to show', 2); } ?></div>
         <?php if (!empty($_gEst)): ?>
         <div class="mmd-mkt-chart-note" data-est-note>Lighter bars are reconstructed from subscriber signup dates — daily snapshots only began 13 Jul 2026. They exclude anyone who has since unsubscribed, so early months read slightly low.</div>
         <?php endif; ?>
@@ -409,7 +409,7 @@ $_mktEditUrl = function ($route) { return Mage::helper('adminhtml')->getUrl($rou
         <?php elseif (count($_gPoints) === 1): ?>
             <div class="mmd-mkt-chart-empty"><?php echo htmlspecialchars($_gPoints[0]['d']) ?> closed at <b><?php echo number_format($_gPoints[0]['c']) ?></b> subscribers. The month-by-month chart appears once a second month is recorded.</div>
         <?php else: ?>
-            <div class="mmd-mkt-chart-empty"><?php echo $_mlConfigured ? 'Snapshots start recording from today — the monthly growth chart builds up one bar per month.' : 'Set the MailerLite key to start tracking subscriber growth.' ?></div>
+            <div class="mmd-mkt-chart-empty"><?php echo $_mlConfigured ? 'Snapshots start recording from today — the monthly growth chart builds up one bar per month.' : 'Subscriber growth appears once newsletter sending is set up on this site.' ?></div>
         <?php endif; ?>
     </div>
 

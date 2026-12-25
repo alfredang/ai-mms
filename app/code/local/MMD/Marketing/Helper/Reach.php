@@ -112,6 +112,28 @@ class MMD_Marketing_Helper_Reach extends Mage_Core_Helper_Abstract
         return isset($res['count']) ? (int) $res['count'] : (isset($res['data']['count']) ? (int) $res['data']['count'] : null);
     }
 
+    /**
+     * Still-subscribed contacts that bounced in one campaign. Reach's "bounced"
+     * filter is a preview: it stores nothing. @return array(uuid => email)
+     */
+    public function bouncedSubscribers($campaignUuid)
+    {
+        $out  = array();
+        $body = array('logic' => 'AND', 'conditions' => array(
+            array('attribute' => 'campaigns', 'operator' => 'bounced', 'value' => (string) $campaignUuid),
+            array('attribute' => 'subscription_status', 'operator' => 'equals', 'value' => 'subscribed'),
+        ));
+        for ($page = 1; $page <= 50; $page++) {
+            $res  = $this->_request('POST', $this->_p('/segmentation/filters/contacts?per_page=100&page=' . $page), $body);
+            $rows = $this->_data($res);
+            foreach ($rows as $c) {
+                if ((string) $c['subscription_status'] === 'subscribed') { $out[(string) $c['uuid']] = (string) $c['email']; }
+            }
+            if (count($rows) < 100) { break; }
+        }
+        return $out;
+    }
+
     public function updateContact($uuid, array $body)
     {
         return $this->_request('PATCH', $this->_p('/contacts/' . rawurlencode($uuid)), $body);

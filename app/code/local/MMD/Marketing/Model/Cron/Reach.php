@@ -381,6 +381,58 @@ class MMD_Marketing_Model_Cron_Reach
         return count($done);
     }
 
+    /** Days after a send that its hard bounces are still collected. */
+    const BOUNCE_DAYS    = 14;
+    const BOUNCE_MAX_RUN = 1000;
+
+    /**
+     * Daily: unsubscribe every address that hard-bounced in one of this site's
+     * recent newsletters (user request 2026-12-25). Reach itself keeps a bounced
+     * address subscribed and sends to it again. Unsubscribed, not deleted, so
+     * nothing can add it back as subscribed. Soft bounces (full mailbox, server
+     * down) stay on the list: a campaign whose filter returns more contacts than
+     * its hard-bounce count is left for staff. Only where Reach is the primary
+     * sender, so a local copy with the live token never changes a contact.
+     * @return int contacts unsubscribed
+     */
+    public function unsubscribeBounced()
+    {
+        $reach = $this->_reach();
+        if (!$reach->isPrimary()) { return 0; }
+        $uuids = $this->_db()->fetchCol('SELECT campaign_uuid FROM ' . $this->_tbl()
+            . " WHERE status = 'sent' AND campaign_uuid IS NOT NULL AND sent_at >= ? ORDER BY sent_at",
+            array($this->_now('-' . self::BOUNCE_DAYS . ' days')));
+        $done = 0; $failed = 0;
+        foreach ($uuids as $uuid) {
+            try {
+                $found = $reach->bouncedSubscribers($uuid);
+                if (!$found) { continue; }
+                $s = $reach->getStatistics($uuid);
+                if (count($found) > (isset($s['bounced_count']) ? (int) $s['bounced_count'] : 0)) {
+                    $reach->_log('unsubscribeBounced: campaign ' . $uuid . ' skipped, ' . count($found)
+                        . ' contacts but fewer hard bounces reported');
+                    continue;
+                }
+            } catch (Exception $e) {
+                $failed++;
+                $reach->_log('unsubscribeBounced: campaign ' . $uuid . ' not read: ' . $e->getMessage());
+                continue;
+            }
+            foreach (array_keys($found) as $contact) {
+                if ($done + $failed >= self::BOUNCE_MAX_RUN) { break 2; }
+                try {
+                    $reach->updateContact($contact, array('subscription_status' => 'unsubscribed'));
+                    $done++;
+                } catch (Exception $e) {
+                    $failed++; // still subscribed, so tomorrow's run finds it again
+                }
+            }
+        }
+        $reach->_log('unsubscribeBounced: ' . $done . ' hard-bounced contacts unsubscribed'
+            . ($failed ? ", $failed failed (retried next run)" : ''));
+        return $done;
+    }
+
     /** Cache Reach statistics for copies sent in the last 30 days (max 5 a run). */
     public function refreshStats()
     {

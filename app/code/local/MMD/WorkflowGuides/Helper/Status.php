@@ -121,6 +121,7 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                         'mmd_marketing_flyer_ensureslot' => $this->__('Send day check (Sunday and Wednesday 10:00)'),
                         'mmd_marketing_flyer_followup'   => $this->__('Reminders and expiry (hourly)'),
                         'mmd_marketing_reach_senddue'    => $this->__('Send booked newsletters (every 5 minutes)'),
+                        'mmd_marketing_reach_unsubscribebounced' => $this->__('Unsubscribe hard-bounced addresses (daily)'),
                     ),
                     Mage::helper('mmd_marketing/blastguard')->isEnabled() ? '' : $this->__('The newsletter is switched off on this site: no flyer is proposed or sent.'));
             case 'blog':

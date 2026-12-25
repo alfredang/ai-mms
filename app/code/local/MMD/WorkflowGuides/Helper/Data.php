@@ -835,11 +835,12 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 array('kind' => 'end', 'who' => 'This system', 'title' => 'Sent', 'lines' => array(
                     'The flyer\'s card shows Blasted on Marketing → Email Marketing',
                     'Opens and clicks on the Marketing Dashboard',
+                    'Every day, addresses that hard-bounced are unsubscribed, so no later newsletter goes to them',
                 )),
             ),
             'Newsletter Agentic Workflow'
         );
-        $guide['flow']['updated'] = '22 Dec 2026';
+        $guide['flow']['updated'] = '25 Dec 2026';
         return $guide;
     }
 

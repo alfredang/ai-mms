@@ -118,6 +118,12 @@
                 <schedule><cron_expr>30 3 * * *</cron_expr></schedule>
                 <run><model>mmd_marketing/cron_reach::cleanupJunk</model></run>
             </mmd_marketing_reach_cleanupjunk>
+            <!-- Daily 03:50: unsubscribe addresses that hard-bounced in this site's
+                 recent newsletters (Reach keeps them subscribed by itself). -->
+            <mmd_marketing_reach_unsubscribebounced>
+                <schedule><cron_expr>50 3 * * *</cron_expr></schedule>
+                <run><model>mmd_marketing/cron_reach::unsubscribeBounced</model></run>
+            </mmd_marketing_reach_unsubscribebounced>
             <!-- Daily 04:00 — push new order emails into this site's own
                  MailerLite subscriber group. Every parameter (API key, group,
                  store, on/off) is a Company Setting so each franchisee points

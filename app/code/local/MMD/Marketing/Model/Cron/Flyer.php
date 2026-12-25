@@ -1037,7 +1037,7 @@ class MMD_Marketing_Model_Cron_Flyer
             $reject  = $base . '/newsletter-review/index/decide/id/' . $newsletterId . '/d/changes/e/'  . rawurlencode($email) . '/t/' . $tok;
 
             $html = '<div style="font-family:-apple-system,Segoe UI,Arial,sans-serif;max-width:660px;margin:0 auto;">'
-                . '<p style="font-size:15px;color:#0a1020;">Hi — a new course flyer is ready for your approval. If approved, it will be scheduled to MailerLite for the next blast on <b>' . $slotTxt . '</b> (max 2 campaigns/week).</p>'
+                . '<p style="font-size:15px;color:#0a1020;">Hi — a new course flyer is ready for your approval. If approved, it will be scheduled in Reach for the next blast on <b>' . $slotTxt . '</b> (max 2 campaigns/week).</p>'
                 . '<table role="presentation" style="margin:18px 0;"><tr>'
                 . '<td style="padding-right:10px;"><a href="' . htmlspecialchars($approve) . '" style="background:#059669;color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 22px;border-radius:8px;display:inline-block;">✓ Approve &amp; schedule</a></td>'
                 . '<td><a href="' . htmlspecialchars($reject) . '" style="background:#e2e8f0;color:#0a1020;text-decoration:none;font-weight:700;font-size:14px;padding:11px 22px;border-radius:8px;display:inline-block;">✎ Request changes</a></td>'

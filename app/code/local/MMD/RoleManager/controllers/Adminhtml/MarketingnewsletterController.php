@@ -469,7 +469,7 @@ class MMD_RoleManager_Adminhtml_MarketingnewsletterController extends Mage_Admin
             $result['success']       = true;
             $result['newsletter_id'] = $nid;
             $result['message']       = 'Queued for approval — approval email sent to the managers. '
-                . 'It schedules to MailerLite once either manager approves (max 2 flyers/week).';
+                . 'It is scheduled in Reach once either manager approves (max 2 flyers/week).';
         } catch (Exception $e) {
             $result['message'] = $e->getMessage();
         }

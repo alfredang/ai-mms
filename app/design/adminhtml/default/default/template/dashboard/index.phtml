@@ -16058,7 +16058,7 @@ $_mnBlastStats = array();
 <div class="mn-wrap">
     <div class="mn-head">
         <div class="mn-head-title">Newsletters
-            <span class="mn-head-sub"><?php echo htmlspecialchars($_mnCountry) ?> · build with Claude, push to MailerLite as a draft</span>
+            <span class="mn-head-sub"><?php echo htmlspecialchars($_mnCountry) ?> · designed with Claude, approved by a reviewer, sent through Hostinger Reach</span>
         </div>
     </div>
 
@@ -16182,7 +16182,7 @@ $_mnBlastStats = array();
                 <tbody id="mn-queue-list"></tbody>
             </table>
             <p style="margin:12px 2px 0;font:400 12px/1.6 -apple-system,Segoe UI,Arial,sans-serif;color:var(--t5, #64748b);">
-                Each row has its own <b style="color:var(--t2, #cbd5e1);">&#9654; Run Now</b> &mdash; it runs the pipeline for <b>that</b> course: <b>1. Design</b> the flyer &rarr; <b>2.</b> email the managers Approve / Request-changes &rarr; <b>3. Schedule</b> to MailerLite once a manager approves. As soon as a flow reaches <b>Scheduled</b>, the <b>next</b> course in the queue auto-starts on its own (no click needed). The Mon &amp; Thu cron also runs the top course automatically. Max <b>2 flyers per week</b>.<br>
+                Each row has its own <b style="color:var(--t2, #cbd5e1);">&#9654; Run Now</b> &mdash; it runs the pipeline for <b>that</b> course: <b>1. Design</b> the flyer &rarr; <b>2.</b> email the managers Approve / Request-changes &rarr; <b>3. Schedule</b> in Reach once a manager approves. As soon as a flow reaches <b>Scheduled</b>, the <b>next</b> course in the queue auto-starts on its own (no click needed). The Mon &amp; Thu cron also runs the top course automatically. Max <b>2 flyers per week</b>.<br>
                 Drag &#8942;&#8942; to reorder &middot; &#9654; run &middot; &#9998; design brief (special instructions + intake) &middot; &#128065; preview &middot; &times; remove.
             </p>
         </div>
@@ -16444,7 +16444,7 @@ window.mnPerf = function(id) {
     var body = document.getElementById('mn-perf-body');
     var s = d && d.stats;
     if (!s) {
-        body.innerHTML = '<div style="font:500 13px/1.6 -apple-system,Segoe UI,Arial,sans-serif;color:var(--t4, #94a3b8);background:var(--d1, #0d1730);border:1px solid var(--b1, #24324a);border-radius:10px;padding:16px;">Stats are still syncing from MailerLite. They refresh automatically within ~10 minutes of the blast — check back shortly.</div>';
+        body.innerHTML = '<div style="font:500 13px/1.6 -apple-system,Segoe UI,Arial,sans-serif;color:var(--t4, #94a3b8);background:var(--d1, #0d1730);border:1px solid var(--b1, #24324a);border-radius:10px;padding:16px;">Stats are still syncing from Reach. They refresh automatically within ~10 minutes of the blast — check back shortly.</div>';
     } else {
         var pc = function(k){ var v = s[k] != null ? parseFloat(s[k]) : 0; return (v*100).toFixed(2) + '%'; };
         var n  = function(k){ var v = s[k] != null ? parseInt(s[k],10) : 0; return v.toLocaleString(); };
@@ -16762,7 +16762,7 @@ window.mnFlyerQueueBrief = function(row, tr) {
 // send for approval, then remove it from the queue. Same pipeline the Mon/Thu
 // cron and autoStartNext use, guarded by the 2/week cap server-side.
 window.mnFlyerQueueRun = function(qid, pid, name) {
-    if (!confirm('Run the pipeline now for "' + (name || pid) + '"?\n\nStep 1 designs the flyer, step 2 emails the managers for approval. It schedules to MailerLite once a manager approves (max 2 flyers per week).')) return;
+    if (!confirm('Run the pipeline now for "' + (name || pid) + '"?\n\nStep 1 designs the flyer, step 2 emails the managers for approval. It is scheduled in Reach once a manager approves (max 2 flyers per week).')) return;
     // Order matters: queueApproval FIRST (the server reads this row's design
     // brief — special instructions + pinned intake — while the row still
     // exists), THEN remove the row, and only on success (a failed run used to
@@ -16844,13 +16844,13 @@ window.mnPreviewPicked = function() {
     .catch(function (e) { if (load) load.textContent = 'Network error — ' + e; });
 };
 
-// --- Queue an Agentic flyer for manager approval (the ONLY path to MailerLite) ---
-// Never pushes to MailerLite directly — it creates a proposal that both managers
+// --- Queue an Agentic flyer for manager approval (the ONLY path to a send) ---
+// Never sends directly — it creates a proposal that both managers
 // must approve, then the guarded pipeline schedules it (hard cap: 2 flyers/week).
 // --- Agentic flyer: manager approve / request-changes (human in the loop) ---
 window.mnReview = function(id, decision) {
     if (decision === 'changes') { mnOpenChangesBox(id); return; }   // styled box, not prompt()
-    if (!confirm('Approve this flyer?\n\nOne designated manager approval schedules it to MailerLite (max 2 campaigns/week).')) return;
+    if (!confirm('Approve this flyer?\n\nOne designated manager approval schedules it in Reach (max 2 campaigns/week).')) return;
     mnSubmitReview(id, 'approve', '');
 };
 

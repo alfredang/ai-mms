@@ -94,7 +94,7 @@ class MMD_Marketing_IndexController extends Mage_Core_Controller_Front_Action
         list($ok, $msg) = Mage::getModel('mmd_marketing/cron_flyer')->scheduleApproved($id);
         if ($ok) {
             return $this->_page('Approved & scheduled ✓',
-                '<p style="color:#475569;">Approved. The flyer is scheduled to MailerLite: <b>' . htmlspecialchars($msg) . '</b>.</p>', '#059669');
+                '<p style="color:#475569;">Approved. The flyer is scheduled in Reach: <b>' . htmlspecialchars($msg) . '</b>.</p>', '#059669');
         }
         return $this->_page('Approved — scheduling held',
             '<p style="color:#475569;">Your approval is recorded, but it could not be scheduled yet: ' . htmlspecialchars($msg) . '</p>', '#f59e0b');
