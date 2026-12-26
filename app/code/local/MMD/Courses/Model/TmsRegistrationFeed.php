@@ -546,7 +546,7 @@ class MMD_Courses_Model_TmsRegistrationFeed
             foreach ($contact as $field=>$value) if (empty($company[$field]) && $value!=='') $company[$field]=mb_substr($value,0,200);
         }
         $learner=null;
-        if (trim((string)($tpg['mmd_learner_nric']??''))!=='') $learner=array(
+        if (trim((string)($tpg['mmd_learner_nric']??''))!=='' && strpos($tpg['mmd_learner_nric'],'*')===false) $learner=array(   // not a masked one (Data Sanitisation)
             'nric'=>(string)$tpg['mmd_learner_nric'],'dateOfBirth'=>(string)$tpg['mmd_learner_dob'],
             'nationality'=>(string)$tpg['mmd_learner_nationality'],'educationLevel'=>(string)$tpg['mmd_learner_education']);
         // "Will you use SkillsFuture Credit?" at step 2 (2026-12-20): No lets the LMS enrol at once; Yes

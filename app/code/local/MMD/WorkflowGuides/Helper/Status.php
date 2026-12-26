@@ -115,6 +115,9 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
             case 'reach-subscriber':
                 return $this->_scheduled(array('mmd_marketing_reach_syncorders' => $this->__('New registrations to Hostinger Reach (hourly)')),
                     Mage::helper('mmd_marketing/reach')->isEnabled() ? '' : $this->__('Hostinger Reach is off on this site: no email is added to the list.'));
+            case 'data-sanitisation':
+                return $this->_scheduled(array('mmd_workflowguides_data_sanitisation' => $this->__('Data sanitisation (Sunday 02:00)')),
+                    Mage::getModel('mmd_workflowguides/dataSanitisation')->isEnabled() ? '' : $this->__('Data Sanitisation is switched off on this site: nothing is masked.'));
             case 'newsletter':
                 return $this->_scheduled(array(
                         'mmd_marketing_flyer_propose'    => $this->__('Flyer proposal (Monday and Thursday 10:00)'),

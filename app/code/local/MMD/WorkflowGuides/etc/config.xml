@@ -43,8 +43,36 @@
                 <schedule><cron_expr>*/5 * * * *</cron_expr></schedule>
                 <run><model>mmd_workflowguides/execution::run</model></run>
             </mmd_workflowguides_execution_check>
+            <!-- Security → Data Sanitisation, Sunday 02:00 (site time): masks the NRIC, phone and date of
+                 birth of orders older than 6 months. See Model/DataSanitisation.php. -->
+            <mmd_workflowguides_data_sanitisation>
+                <schedule><cron_expr>0 2 * * 0</cron_expr></schedule>
+                <run><model>mmd_workflowguides/dataSanitisation::run</model></run>
+            </mmd_workflowguides_data_sanitisation>
         </jobs>
     </crontab>
+
+    <frontend>
+        <events>
+            <eav_collection_abstract_load_before>
+                <observers>
+                    <mmd_workflowguides_hide_masked_addresses>
+                        <class>mmd_workflowguides/dataSanitisation</class>
+                        <method>hideMaskedAddresses</method>
+                    </mmd_workflowguides_hide_masked_addresses>
+                </observers>
+            </eav_collection_abstract_load_before>
+        </events>
+    </frontend>
+
+    <default>
+        <mmd>
+            <data_sanitisation>
+                <enabled>1</enabled>
+                <months>6</months>
+            </data_sanitisation>
+        </mmd>
+    </default>
 
     <admin>
         <routers>

@@ -1540,7 +1540,7 @@ class MMD_Attendance_Helper_Data extends Mage_Core_Helper_Abstract
             $read = $res->getConnection('core_read');
             $row  = array_filter(array_map('strval', (array) $read->fetchRow($sql . 'run_id = ? LIMIT 1', array($email, (int) $runId))), 'strlen');
             if (!$this->hrdDetailsComplete($row)) {
-                $prev = array_filter(array_map('strval', (array) $read->fetchRow($sql . "run_id <> ? AND learner_employer <> '' AND learner_nric <> ''"
+                $prev = array_filter(array_map('strval', (array) $read->fetchRow($sql . "run_id <> ? AND learner_employer <> '' AND learner_nric <> '' AND learner_nric NOT LIKE '%*%'"
                     . " AND learner_citizenship <> '' AND learner_sex <> '' ORDER BY run_id DESC LIMIT 1", array($email, (int) $runId))), 'strlen');
                 $row += $prev;
             }

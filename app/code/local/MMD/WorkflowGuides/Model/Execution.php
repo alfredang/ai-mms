@@ -174,6 +174,12 @@ class MMD_WorkflowGuides_Model_Execution
                 'send'   => 'Send the email to Hostinger Reach',
                 'end'    => 'On the subscriber list',
             )),
+            'data-sanitisation' => array('unit' => 'One weekly run', 'steps' => array(
+                'switch' => 'Data Sanitisation switched on?',
+                'cutoff' => 'Find the old orders',
+            ) + array_map(function ($target) { return $target[2]; }, Mage::getModel('mmd_workflowguides/dataSanitisation')->targets()) + array(
+                'end'    => 'Run recorded',
+            )),
         );
     }
 

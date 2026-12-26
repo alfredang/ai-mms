@@ -23,7 +23,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
      * Returns the workflow categories for a given role code, or an empty array if the role has none.
      *
      * Shape: array of
-     *   'id'    => category slug ('admin' | 'training' | 'wsq' | 'finance' | 'marketing'), the ?category= value
+     *   'id'    => category slug ('admin' | 'training' | 'wsq' | 'finance' | 'marketing' | 'security'), the ?category= value
      *   'label' => category label
      *   'description' => one line shown on the category card
      *   'icon'  => emoji, mapped to an SVG by the template
@@ -104,6 +104,11 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             'description' => 'The newsletter, the blog and every enquiry: AI drafts each piece, a reviewer approves it, and every registration and enquiry joins this site\'s newsletter list.',
             'guides' => array($this->_newsletterGuide(), $this->_blogGuide(), $this->_leadCaptureGuide(), $this->_reachSubscriberGuide()));
 
+        // Security (user request 2026-12-26), every site, as on ai-lms-tms.
+        $staff[] = array('id' => 'security', 'label' => 'Security', 'icon' => '🛡️',
+            'description' => 'Personal data is not kept longer than needed: the NRIC, phone number and date of birth of old orders are masked every week.',
+            'guides' => array($this->_dataSanitisationGuide()));
+
         return array(
             'admin' => $staff,
             'training_provider' => $staff,
@@ -153,6 +158,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             'blog'                       => '✍️',
             'lead-capture'               => '🎯',
             'reach-subscriber'           => '📣',
+            'data-sanitisation'          => '🛡️',
         );
         return isset($icons[$id]) ? $icons[$id] : '📄';
     }
@@ -175,6 +181,61 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 'nodes' => $nodes,
             ),
         );
+    }
+
+    /**
+     * Security → Data Sanitisation (user request 2026-12-26), the twin of ai-lms-tms
+     * securityFlowPhases.ts. Code: Model/DataSanitisation.php; change both together.
+     */
+    protected function _dataSanitisationGuide()
+    {
+        $model  = Mage::getModel('mmd_workflowguides/dataSanitisation');
+        $months = $model->months();
+        $guide  = $this->_guide('data-sanitisation', 'Data Sanitisation',
+            'Every Sunday 2 AM: the NRIC, phone number and date of birth of every order older than ' . $months . ' months are masked.',
+            'Automatic flow',
+            'Every Sunday 2 AM: every order placed more than ' . $months . ' months ago keeps only the last 4 characters of an NRIC (S1234567D → ****567D) and of a phone number (91234567 → ****4567), and only the year of a date of birth (15/03/1985 → 1985). Trainers and staff are never masked. Cannot be undone.',
+            'This workflow has no escalation and sends no email.',
+            array(
+                array('kind' => 'timer', 'who' => 'Scheduler', 'title' => 'Every Sunday, 2 AM', 'lines' => array(
+                    'Checks every order again, so each one is masked in the week it passes ' . $months . ' months',
+                )),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'Data Sanitisation switched on?', 'next' => 'Yes', 'side' => array(
+                    'label' => 'No',
+                    'title' => 'Nothing is masked',
+                    'lines' => array('The run is recorded as skipped'),
+                )),
+                array('kind' => 'process', 'who' => 'This system', 'title' => 'Find the orders older than ' . $months . ' months', 'lines' => array(
+                    'Counted from the day the order was placed, WSQ and non-WSQ',
+                    'Class rosters: from the last day of the class',
+                )),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'Has the class finished?', 'next' => 'Yes', 'side' => array(
+                    'label' => 'No',
+                    'title' => 'Left for a later run',
+                    'lines' => array('An old order for a class still to come keeps its details until the class is over'),
+                )),
+                array('kind' => 'process', 'who' => 'This system', 'title' => 'Mask the personal data', 'lines' => array(
+                    'NRIC / FIN: S1234567D → ****567D',
+                    'Phone: 91234567 or +65 9123 4567 → ****4567',
+                    'Date of birth: the year only, 15/03/1985 → 1985',
+                    'Also an NRIC or phone number typed in a name or message box of the order',
+                    'Already masked values are left as they are; it cannot be undone',
+                )),
+                array('kind' => 'process', 'who' => 'This system', 'title' => 'Mask the copies too', 'lines' => array(
+                    'Class rosters; reschedule, withdrawal, refund and appeal requests; affiliate referrals; old wish lists',
+                    'The learner\'s own address book, LMS account and app profile, only when they have no newer order or class',
+                    'A returning learner types their phone number again at checkout',
+                    'Never masked: trainers, staff and website enquiries',
+                )),
+                array('kind' => 'end', 'who' => 'This system', 'title' => 'Run recorded', 'lines' => array(
+                    'The Execution tab shows how many records each run sanitised',
+                    'A part that failed shows this workflow as Stopped; the next run carries on',
+                )),
+            ),
+            'Data Sanitisation Agentic Flow'
+        );
+        $guide['flow']['updated'] = '26 Dec 2026';
+        return $guide;
     }
 
     /** Shared by the two SWDA form flows: the node drawn when the LMS did not take the form over. */
