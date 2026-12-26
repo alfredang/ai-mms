@@ -372,9 +372,6 @@ class MMD_RoleManager_Model_Observer
             'adminhtml_roleswitch',
             // Own account
             'adminhtml_system_account',
-            // CMS WYSIWYG ajax (variables, widgets, image browser)
-            'adminhtml_cms_wysiwyg_images',
-            'adminhtml_cms_wysiwyg',
             // Magento housekeeping JSON endpoints used across roles
             'adminhtml_ajax',
             'adminhtml_notification',
@@ -407,8 +404,18 @@ class MMD_RoleManager_Model_Observer
         $reportRoles  = array('admin', 'trainer', 'training_provider');
         $sysDevRoles  = array('admin', 'developer', 'training_provider');
         $superOnly    = array('training_provider');
+        $editorRoles  = array('admin', 'developer', 'marketing', 'trainer', 'training_provider', 'franchise_admin');
 
         return array(
+            // Editor ajax (variables, widgets, image browser): staff who edit content, never learners
+            'adminhtml_cms_wysiwyg_images'        => $editorRoles,
+            'adminhtml_cms_wysiwyg'               => $editorRoles,
+            // Mail set-up and stored credentials
+            'adminhtml_maildiagnose'              => array('admin', 'training_provider'),
+            // Import / export profiles read and write server files
+            'adminhtml_system_convert_gui'        => $superOnly,
+            'adminhtml_system_convert_profile'    => $superOnly,
+
             // Catalog — heavy admin
             'adminhtml_catalog_category'          => $catalogAdmin,
             'adminhtml_catalog_product'           => $catalogAdmin,

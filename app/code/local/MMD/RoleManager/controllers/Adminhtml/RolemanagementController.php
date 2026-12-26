@@ -24,12 +24,18 @@ class MMD_RoleManager_Adminhtml_RolemanagementController extends Mage_Adminhtml_
     public function saveAction()
     {
         $result = array('success' => false);
-        if (!$this->getRequest()->isPost()) {
+        if (!$this->_validPost()) {
+            $result['message'] = 'Reload the page and try again.';
             return $this->_sendJson($result);
         }
 
         $userId          = (int) $this->getRequest()->getParam('user_id');
         $roles           = $this->getRequest()->getParam('roles', array());
+        $roles           = is_array($roles) ? array_values(array_unique(array_filter($roles, 'is_string'))) : array();
+        if ($refusal = $this->_refusal($userId, $roles)) {
+            $result['message'] = $refusal;
+            return $this->_sendJson($result);
+        }
         $isActive        = (int) $this->getRequest()->getParam('is_active', 1);
         $firstname       = trim((string) $this->getRequest()->getParam('firstname', ''));
         $lastname        = trim((string) $this->getRequest()->getParam('lastname', ''));
@@ -175,6 +181,36 @@ class MMD_RoleManager_Adminhtml_RolemanagementController extends Mage_Adminhtml_
         }
     }
 
+    /** POST with this session's form key, so another site cannot send it for a signed-in user. */
+    protected function _validPost()
+    {
+        return $this->getRequest()->isPost() && $this->_validateFormKey();
+    }
+
+    /**
+     * Only a Training Provider (Super Admin) may give the Training Provider role or
+     * change an account that has it. Returns the reason, or '' when allowed.
+     */
+    protected function _refusal($userId, array $roles = array())
+    {
+        $helper = Mage::helper('mmd_rolemanager');
+        foreach ($roles as $code) {
+            if (!array_key_exists($code, $helper->getAllRoles())) {
+                return 'Unknown role.';
+            }
+        }
+        $super = array(
+            MMD_RoleManager_Helper_Data::ROLE_TRAINING_PROVIDER,
+            MMD_RoleManager_Helper_Data::ROLE_FRANCHISE_ADMIN,
+        );
+        if ($helper->getActiveRoleCode() === MMD_RoleManager_Helper_Data::ROLE_TRAINING_PROVIDER) {
+            return '';
+        }
+        $current = $userId ? $helper->getUserRolesFromDb($userId) : array();
+        return array_intersect($super, array_merge($roles, $current))
+            ? 'Only a Training Provider can change a Training Provider account.' : '';
+    }
+
     /**
      * AJAX: Toggle user active/disabled
      */
@@ -182,6 +218,10 @@ class MMD_RoleManager_Adminhtml_RolemanagementController extends Mage_Adminhtml_
     {
         $result = array('success' => false);
         $userId = (int) $this->getRequest()->getParam('user_id');
+        if (!$this->_validPost() || ($refusal = $this->_refusal($userId))) {
+            $result['message'] = empty($refusal) ? 'Reload the page and try again.' : $refusal;
+            return $this->_sendJson($result);
+        }
         $currentUserId = Mage::getSingleton('admin/session')->getUser()->getId();
 
         if (!$userId || $userId == $currentUserId) {
@@ -214,6 +254,10 @@ class MMD_RoleManager_Adminhtml_RolemanagementController extends Mage_Adminhtml_
     {
         $result = array('success' => false);
         $userId = (int) $this->getRequest()->getParam('user_id');
+        if (!$this->_validPost() || ($refusal = $this->_refusal($userId))) {
+            $result['message'] = empty($refusal) ? 'Reload the page and try again.' : $refusal;
+            return $this->_sendJson($result);
+        }
         $currentUserId = Mage::getSingleton('admin/session')->getUser()->getId();
 
         if (!$userId || $userId == $currentUserId) {

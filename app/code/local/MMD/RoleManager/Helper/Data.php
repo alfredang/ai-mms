@@ -93,7 +93,15 @@ class MMD_RoleManager_Helper_Data extends Mage_Core_Helper_Abstract
     {
         $session = Mage::getSingleton('admin/session');
         $code = $session->getActiveRoleCode();
-        return $code ? $code : self::ROLE_ADMIN;
+        if ($code) {
+            return $code;
+        }
+        if (!$session->isLoggedIn()) {
+            return self::ROLE_ADMIN; // cron / shell context, no signed-in user
+        }
+        // Signed in, no role picked yet: never more than the least of the user's own roles.
+        $roles = $this->getUserRoles();
+        return $roles ? reset($roles) : self::ROLE_LEARNER;
     }
 
     /**
@@ -318,7 +326,13 @@ class MMD_RoleManager_Helper_Data extends Mage_Core_Helper_Abstract
     {
         $session = Mage::getSingleton('admin/session');
         $roles = $session->getUserRoles();
-        return is_array($roles) ? $roles : array(self::ROLE_ADMIN);
+        if (is_array($roles)) {
+            return $roles;
+        }
+        if (!$session->isLoggedIn() || !$session->getUser()) {
+            return array(self::ROLE_ADMIN); // cron / shell context
+        }
+        return $this->getUserRolesFromDb($session->getUser()->getId());
     }
 
     public function getUserRolesFromDb($userId)
@@ -326,7 +340,7 @@ class MMD_RoleManager_Helper_Data extends Mage_Core_Helper_Abstract
         try {
             $model = Mage::getModel('mmd_rolemanager/role_map');
             if (!$model) {
-                return array(self::ROLE_ADMIN);
+                return $this->_rolesWithoutMap($userId);
             }
             $collection = $model->getCollection()
                 ->addFieldToFilter('user_id', $userId);
@@ -337,7 +351,7 @@ class MMD_RoleManager_Helper_Data extends Mage_Core_Helper_Abstract
             }
 
             if (empty($roles)) {
-                return array(self::ROLE_ADMIN);
+                return $this->_rolesWithoutMap($userId);
             }
 
             $priorities = $this->_rolePriority;
@@ -349,8 +363,25 @@ class MMD_RoleManager_Helper_Data extends Mage_Core_Helper_Abstract
 
             return $roles;
         } catch (Exception $e) {
-            return array(self::ROLE_ADMIN);
+            Mage::logException($e);
+            return array(self::ROLE_LEARNER);
         }
+    }
+
+    /**
+     * Roles of an account with no row in mmd_user_role_map: Admin only when it
+     * was put in Magento's own Administrators group, otherwise Learner.
+     */
+    protected function _rolesWithoutMap($userId)
+    {
+        $resource = Mage::getSingleton('core/resource');
+        $table    = $resource->getTableName('admin/role');
+        $group    = $resource->getConnection('core_read')->fetchOne(
+            "SELECT g.role_name FROM {$table} u JOIN {$table} g ON g.role_id = u.parent_id AND g.role_type = 'G'"
+            . " WHERE u.role_type = 'U' AND u.user_id = ? LIMIT 1",
+            array((int) $userId)
+        );
+        return array($group === 'Administrators' ? self::ROLE_ADMIN : self::ROLE_LEARNER);
     }
 
     /**

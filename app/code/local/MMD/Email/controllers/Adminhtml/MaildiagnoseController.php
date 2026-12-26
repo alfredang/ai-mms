@@ -14,7 +14,17 @@ class MMD_Email_Adminhtml_MaildiagnoseController extends Mage_Adminhtml_Controll
 {
     protected function _isAllowed()
     {
-        return true;
+        return Mage::helper('mmd_rolemanager')->isRoleAllowed(array('training_provider', 'admin'));
+    }
+
+    /** Writes and secrets: POST with this session's form key only. */
+    protected function _requireValidPost()
+    {
+        if ($this->getRequest()->isPost() && $this->_validateFormKey()) {
+            return true;
+        }
+        $this->_emit(['error' => 'POST with a valid form key is required.']);
+        return false;
     }
 
     /**
@@ -443,6 +453,9 @@ class MMD_Email_Adminhtml_MaildiagnoseController extends Mage_Adminhtml_Controll
      */
     public function setcredsAction()
     {
+        if (!$this->_requireValidPost()) {
+            return;
+        }
         $username = trim((string) $this->getRequest()->getParam('username'));
         $password = (string) $this->getRequest()->getParam('password');
         // Optional — change the SMTP relay host too. Needed when migrating
@@ -546,6 +559,9 @@ class MMD_Email_Adminhtml_MaildiagnoseController extends Mage_Adminhtml_Controll
      */
     public function setgmailAction()
     {
+        if (!$this->_requireValidPost()) {
+            return;
+        }
         $user         = trim((string) $this->getRequest()->getParam('user'));
         $clientId     = trim((string) $this->getRequest()->getParam('client_id'));
         $clientSecret = trim((string) $this->getRequest()->getParam('client_secret'));
@@ -610,6 +626,9 @@ class MMD_Email_Adminhtml_MaildiagnoseController extends Mage_Adminhtml_Controll
      */
     public function setgmailsaAction()
     {
+        if (!$this->_requireValidPost()) {
+            return;
+        }
         if (!$this->getRequest()->isPost()) {
             $this->_emit(['error' => 'POST required — send the key JSON as sa_json=<...> (or clear=1).']);
             return;
