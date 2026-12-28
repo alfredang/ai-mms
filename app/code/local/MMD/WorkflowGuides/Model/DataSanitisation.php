@@ -9,7 +9,8 @@
  *   Date of birth           1985-03-15    → the date is cleared, its year kept in <column>_year
  *
  * An order counts from the day it was placed. Left alone until a later run: an old order whose class has
- * not finished yet (_openOrders). Never masked: trainers, staff, enquiries (not orders).
+ * not finished yet (_openOrders). A class date more than FAR_YEARS ahead is a typing mistake ("21 Dec 2916"),
+ * not a class still to come, and holds nothing back. Never masked: trainers, staff, enquiries (not orders).
  *
  * It cannot be undone and nothing is copied anywhere first: that is the point. A masked value is left as
  * it is, so a run can be repeated. Rows are written one by one with only the masked columns; a column
@@ -24,6 +25,7 @@ class MMD_WorkflowGuides_Model_DataSanitisation
     const BATCH    = 1000;
     const LOG_FILE = 'data-sanitisation.log';
     const FRONT    = '****';
+    const FAR_YEARS = 3;
 
     /** A Singapore NRIC / FIN, or a Malaysian IC with its dashes, standing alone in any text (not in an email address). */
     const ID_IN_TEXT = '/(?<![A-Za-z0-9_.@*])(?:[STFGM]\d{7}[A-Z]|\d{6}-\d{2}-\d{4})(?![A-Za-z0-9_@])/i';
@@ -157,8 +159,8 @@ class MMD_WorkflowGuides_Model_DataSanitisation
 
     /**
      * Every copy to mask: table, key, label, columns (name => nric | phone | text | options | dob), and which
-     * rows are old enough. In 'where': :cut = the cutoff as a UTC time, :day = as a date, {open} = the old
-     * orders whose class has not finished. t is the table itself.
+     * rows are old enough. In 'where': :cut = the cutoff as a UTC time, :day = as a date, :far = a class date
+     * after it is a typing mistake, {open} = the old orders whose class has not finished. t is the table itself.
      */
     public function targets()
     {
@@ -167,29 +169,42 @@ class MMD_WorkflowGuides_Model_DataSanitisation
         $idle = function ($email) {
             return "NOT EXISTS (SELECT 1 FROM {{sales_flat_order}} o WHERE o.customer_email = $email AND (o.created_at >= :cut OR o.entity_id IN ({open})))"
                 . " AND NOT EXISTS (SELECT 1 FROM {{course_run_enrolments}} e JOIN {{course_runs}} r ON r.run_id = e.run_id"
-                . " WHERE e.learner_email = $email AND COALESCE(r.course_end_date, r.course_start_date) >= :day)";
+                . " WHERE e.learner_email = $email AND COALESCE(r.course_end_date, r.course_start_date) BETWEEN :day AND :far)";
         };
+        // An address book entry or a customer's name: neither the account nor anything ordered with its email is newer.
+        $idleCustomer = 'c.created_at < :cut AND NOT EXISTS (SELECT 1 FROM {{sales_flat_order}} o'
+            . ' WHERE o.customer_id = c.entity_id AND (o.created_at >= :cut OR o.entity_id IN ({open}))) AND ' . $idle('c.email');
         return array(
             'items' => array('sales_flat_order_item', 'item_id', 'Course details of old orders', array('product_options' => 'options'),
                 'JOIN {{sales_flat_order}} o ON o.entity_id = t.order_id', $oldOrder),
             'address' => array('sales_flat_order_address', 'entity_id', 'Phone numbers of old orders',
-                array('telephone' => 'phone', 'fax' => 'phone', 'firstname' => 'text', 'lastname' => 'text', 'company' => 'text'),
+                array('telephone' => 'phone', 'fax' => 'phone', 'firstname' => 'text', 'lastname' => 'text', 'company' => 'text', 'postcode' => 'text'),
                 'JOIN {{sales_flat_order}} o ON o.entity_id = t.parent_id', $oldOrder),
             'orders' => array('sales_flat_order', 'entity_id', 'Learner details of old orders',
-                array('mmd_learner_nric' => 'nric', 'mmd_learner_dob' => 'dob', 'customer_firstname' => 'text', 'customer_lastname' => 'text'),
+                array('mmd_learner_nric' => 'nric', 'mmd_learner_dob' => 'dob', 'customer_firstname' => 'text', 'customer_lastname' => 'text',
+                    'remote_ip' => 'text'),   // one order of Apr 2026 holds an NRIC there
                 '', str_replace('o.', 't.', $oldOrder)),
             'grid' => array('sales_flat_order_grid', 'entity_id', 'Order list', array('billing_name' => 'text', 'shipping_name' => 'text'),
                 'JOIN {{sales_flat_order}} o ON o.entity_id = t.entity_id', $oldOrder),
             'roster' => array('course_run_enrolments', 'enrolment_id', 'Class rosters',
                 array('learner_nric' => 'nric', 'learner_phone' => 'phone', 'learner_name' => 'text'),
                 'LEFT JOIN {{course_runs}} r ON r.run_id = t.run_id',
-                't.created_at < :cut AND COALESCE(r.course_end_date, r.course_start_date, DATE(t.created_at)) < :day'),
+                't.created_at < :cut AND (COALESCE(r.course_end_date, r.course_start_date, DATE(t.created_at)) < :day'
+                    . ' OR COALESCE(r.course_end_date, r.course_start_date) > :far)'),
             'customers' => array('customer_address_entity_varchar', 'value_id', 'Address book of learners with no newer order',
                 array('value' => 'phone'),
                 "JOIN {{eav_attribute}} ea ON ea.attribute_id = t.attribute_id AND ea.attribute_code IN ('telephone', 'fax')"
                     . ' JOIN {{customer_address_entity}} a ON a.entity_id = t.entity_id JOIN {{customer_entity}} c ON c.entity_id = a.parent_id',
-                'c.created_at < :cut AND a.updated_at < :cut AND NOT EXISTS (SELECT 1 FROM {{sales_flat_order}} o'
-                    . ' WHERE o.customer_id = c.entity_id AND (o.created_at >= :cut OR o.entity_id IN ({open})))'),
+                'a.updated_at < :cut AND ' . $idleCustomer),
+            'address_names' => array('customer_address_entity_varchar', 'value_id', 'NRICs typed as a name in the address book',
+                array('value' => 'text'),
+                "JOIN {{eav_attribute}} ea ON ea.attribute_id = t.attribute_id AND ea.attribute_code IN ('firstname', 'lastname', 'company', 'postcode')"
+                    . ' JOIN {{customer_address_entity}} a ON a.entity_id = t.entity_id JOIN {{customer_entity}} c ON c.entity_id = a.parent_id',
+                'a.updated_at < :cut AND ' . $idleCustomer),
+            'customer_names' => array('customer_entity_varchar', 'value_id', 'NRICs typed as a customer name',
+                array('value' => 'text'),
+                "JOIN {{eav_attribute}} ea ON ea.attribute_id = t.attribute_id AND ea.attribute_code IN ('firstname', 'middlename', 'lastname')"
+                    . ' JOIN {{customer_entity}} c ON c.entity_id = t.entity_id', $idleCustomer),
             'accounts' => array('admin_user', 'user_id', 'LMS accounts of learners with no newer order (never trainers or staff)',
                 array('nric_fin' => 'nric', 'tel' => 'phone', 'dob' => 'dob'), '',
                 "t.created < :cut AND EXISTS (SELECT 1 FROM {{mmd_user_role_map}} m WHERE m.user_id = t.user_id AND m.role_code = 'learner')"
@@ -247,7 +262,8 @@ class MMD_WorkflowGuides_Model_DataSanitisation
         $steps['cutoff'] = array('ok', 'Orders placed before ' . $date->date('j M Y', $cutUtc)
             . ($open ? ' · ' . count($open) . ' left for a later run: their class has not finished' : ''));
 
-        $map = array(':cut' => $this->_db()->quote($cutUtc), ':day' => $this->_db()->quote($out['cutoff']), '{open}' => implode(',', $open ?: array(0)));
+        $map = array(':cut' => $this->_db()->quote($cutUtc), ':day' => $this->_db()->quote($out['cutoff']),
+            ':far' => $this->_db()->quote(self::farDate($today)), '{open}' => implode(',', $open ?: array(0)));
         foreach ($this->targets() as $key => $target) {
             $row = array('label' => $target[2], 'checked' => 0, 'masked' => 0);
             try {
@@ -294,8 +310,9 @@ class MMD_WorkflowGuides_Model_DataSanitisation
                 $last = $row['item_id'];
                 $data = @unserialize((string) $row['product_options'], array('allowed_classes' => false));
                 foreach (is_array($data) && isset($data['options']) && is_array($data['options']) ? $data['options'] : array() as $option) {
-                    if (stripos(isset($option['label']) ? $option['label'] : '', 'course date') !== false
-                        && self::classEnd(isset($option['value']) ? $option['value'] : '') >= $today) {
+                    if (stripos(isset($option['label']) ? $option['label'] : '', 'course date') === false) continue;
+                    $end = self::classEnd(isset($option['value']) ? $option['value'] : '');
+                    if ($end >= $today && $end <= self::farDate($today)) {
                         $open[(int) $row['order_id']] = (int) $row['order_id'];
                     }
                 }
@@ -303,10 +320,16 @@ class MMD_WorkflowGuides_Model_DataSanitisation
         } while (count($rows) === self::BATCH);
         $moved = $this->_db()->fetchCol('SELECT DISTINCT o.entity_id FROM ' . $this->_t('course_runs') . ' r JOIN ' . $this->_t('course_run_enrolments')
             . ' e ON e.run_id = r.run_id JOIN ' . $this->_t('sales_flat_order') . ' o ON o.customer_email = e.learner_email JOIN ' . $this->_t('sales_flat_order_item')
-            . ' i ON i.order_id = o.entity_id AND i.product_id = r.product_id WHERE COALESCE(r.course_end_date, r.course_start_date) >= ? AND o.created_at < ?',
-            array($today, $cutUtc));
+            . ' i ON i.order_id = o.entity_id AND i.product_id = r.product_id WHERE COALESCE(r.course_end_date, r.course_start_date) BETWEEN ? AND ? AND o.created_at < ?',
+            array($today, self::farDate($today), $cutUtc));
         foreach ($moved as $id) $open[(int) $id] = (int) $id;
         return array_values($open);
+    }
+
+    /** The latest date a real class can have; a later one is a mistyped year. */
+    public static function farDate($today)
+    {
+        return ((int) substr($today, 0, 4) + self::FAR_YEARS) . '-12-31';
     }
 
     /** The last day named in a Course Date ("28 Jul 2026 - 4 Aug 2026 …") as Y-m-d; the end of its year when only a year can be read; '' when none. */

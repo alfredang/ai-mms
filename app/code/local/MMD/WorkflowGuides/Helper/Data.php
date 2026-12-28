@@ -212,7 +212,8 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 array('kind' => 'decision', 'who' => 'This system', 'title' => 'Has the class finished?', 'next' => 'Yes', 'side' => array(
                     'label' => 'No',
                     'title' => 'Left for a later run',
-                    'lines' => array('An old order for a class still to come keeps its details until the class is over'),
+                    'lines' => array('An old order for a class still to come keeps its details until the class is over',
+                        'A class date with a mistyped year (2916) holds nothing back'),
                 )),
                 array('kind' => 'process', 'who' => 'This system', 'title' => 'Mask the personal data', 'lines' => array(
                     'NRIC / FIN: S1234567D → ****567D',
@@ -223,7 +224,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 )),
                 array('kind' => 'process', 'who' => 'This system', 'title' => 'Mask the copies too', 'lines' => array(
                     'Class rosters; reschedule, withdrawal, refund and appeal requests; affiliate referrals; old wish lists',
-                    'The learner\'s own address book, LMS account and app profile, only when they have no newer order or class',
+                    'The learner\'s own name, address book, LMS account and app profile, only when they have no newer order or class',
                     'A returning learner types their phone number again at checkout',
                     'Never masked: trainers, staff and website enquiries',
                 )),
@@ -234,7 +235,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             ),
             'Data Sanitisation Agentic Flow'
         );
-        $guide['flow']['updated'] = '26 Dec 2026';
+        $guide['flow']['updated'] = '29 Dec 2026';
         return $guide;
     }
 
