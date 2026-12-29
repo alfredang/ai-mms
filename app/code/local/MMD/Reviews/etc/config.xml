@@ -3,8 +3,9 @@
   MMD_Reviews — featured course reviews as storefront testimonials.
 
   Data:      `review.is_featured` (migration 897) — a flag on the stock review
-             table, NOT a parallel testimonial table. Admins pick which
-             approved reviews are marketing-worthy from the All Reviews grid.
+             table, NOT a parallel testimonial table. The Testimonials workflow
+             (Model/Testimonials.php) adds good reviews by itself; admins add or
+             remove any other from the All Reviews grid.
   Frontend:  homepage "What our learners say" strip (4 random featured reviews,
              rendered in `postscript` immediately after the blog strip) and
              /testimonials listing every featured review.
@@ -54,6 +55,26 @@
             </mmd_reviews>
         </models>
     </global>
+
+    <!-- Testimonials workflow: a good review with a meaningful comment is added to the testimonials
+         by itself. Hourly: WSQ reviews come from the LMS in the evening, non-WSQ ones are published
+         at 18:30 and 22:30. See Model/Testimonials.php. -->
+    <crontab>
+        <jobs>
+            <mmd_reviews_testimonials>
+                <schedule><cron_expr>40 * * * *</cron_expr></schedule>
+                <run><model>mmd_reviews/testimonials::run</model></run>
+            </mmd_reviews_testimonials>
+        </jobs>
+    </crontab>
+
+    <default>
+        <mmd_reviews>
+            <testimonials>
+                <enabled>1</enabled>
+            </testimonials>
+        </mmd_reviews>
+    </default>
 
     <frontend>
         <routers>

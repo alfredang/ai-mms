@@ -49,11 +49,7 @@ class MMD_Reviews_Adminhtml_FeaturedController extends Mage_Adminhtml_Controller
         try {
             $write = Mage::getSingleton('core/resource')->getConnection('core_write');
             $table = Mage::getSingleton('core/resource')->getTableName('review/review');
-            $count = $write->update(
-                $table,
-                array('is_featured' => (int) $flag),
-                $write->quoteInto('review_id IN (?)', $reviewIds)
-            );
+            $count = Mage::getModel('mmd_reviews/testimonials')->setFeatured($reviewIds, $flag);
 
             $session->addSuccess($flag
                 ? $this->__('%d review(s) marked as featured.', $count)

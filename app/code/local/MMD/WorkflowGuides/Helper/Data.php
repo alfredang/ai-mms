@@ -99,10 +99,10 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         }
 
         // Marketing (user request 2026-12-21), every site: each site feeds its own Hostinger Reach list.
-        // Newsletter, Blog and Lead Capture added 2026-12-22 (user request).
+        // Newsletter, Blog and Lead Capture added 2026-12-22, Testimonials 2026-12-29 (user requests).
         $staff[] = array('id' => 'marketing', 'label' => 'Marketing', 'icon' => '📣',
-            'description' => 'The newsletter, the blog and every enquiry: AI drafts each piece, a reviewer approves it, and every registration and enquiry joins this site\'s newsletter list.',
-            'guides' => array($this->_newsletterGuide(), $this->_blogGuide(), $this->_leadCaptureGuide(), $this->_reachSubscriberGuide()));
+            'description' => 'The newsletter, the blog, the testimonials and every enquiry: AI drafts each piece, a reviewer approves it, good learner reviews become testimonials, and every registration and enquiry joins this site\'s newsletter list.',
+            'guides' => array($this->_newsletterGuide(), $this->_blogGuide(), $this->_testimonialsGuide(), $this->_leadCaptureGuide(), $this->_reachSubscriberGuide()));
 
         // Security (user request 2026-12-26), every site, as on ai-lms-tms.
         $staff[] = array('id' => 'security', 'label' => 'Security', 'icon' => '🛡️',
@@ -156,6 +156,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             'invoice-request'            => '🧾',
             'newsletter'                 => '📰',
             'blog'                       => '✍️',
+            'testimonials'               => '💬',
             'lead-capture'               => '🎯',
             'reach-subscriber'           => '📣',
             'data-sanitisation'          => '🛡️',
@@ -1000,6 +1001,65 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
     }
 
     /**
+     * Marketing → Testimonials (user request 2026-12-29), every site. Code:
+     * Reviews/Model/Testimonials.php (hourly job); change both together.
+     */
+    protected function _testimonialsGuide()
+    {
+        $m = 'MMD_Reviews_Model_Testimonials';
+        $chars = $m::MIN_CHARS;
+        $guide = $this->_guide('testimonials', 'Testimonials',
+            'Every hour: a learner review with good ratings and a meaningful comment of several lines is added to the testimonials on the website.',
+            'Automatic flow',
+            'Learner review published → every hour: ratings of ' . $m::MIN_STAR . ' and 5 only? → comment of several lines? → AI reads it: real praise and no complaint? → on the homepage and the Testimonials page, in the learner\'s own words.',
+            'This workflow has no escalation and sends no email. A comment the AI could not read shows as Failed in the Execution tab and is tried again every hour for ' . $m::DAYS_BACK . ' days.',
+            array(
+                array('kind' => 'start', 'who' => 'Learner', 'title' => 'A learner review is on the website', 'lines' => array(
+                    'WSQ classes: the course feedback given on the LMS, sent here in the evening',
+                    'Non-WSQ classes: the class feedback, published by the Class Evaluation Subflow',
+                    'A review written on the course page, once staff approve it',
+                )),
+                array('kind' => 'timer', 'who' => 'This system', 'title' => 'Every hour', 'lines' => array(
+                    'Checks the new reviews that have a comment, each one once',
+                )),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'Good ratings?', 'next' => 'Yes', 'side' => array(
+                    'label' => 'No',
+                    'title' => 'Stays on the course page only',
+                    'lines' => array('Every rating must be ' . $m::MIN_STAR . ' or 5 stars, with an average of ' . $m::MIN_AVERAGE . ' or more'),
+                )),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'Meaningful comment of several lines?', 'next' => 'Yes', 'side' => array(
+                    'label' => 'No',
+                    'title' => 'Stays on the course page only',
+                    'lines' => array(
+                        'At least ' . $m::MIN_SENTENCES . ' sentences and ' . $chars . ' characters',
+                        'No link, email address, phone number or NRIC in it',
+                        'Not the same words as a testimonial of the course, and the course is still on the website',
+                    ),
+                )),
+                array('kind' => 'decision', 'who' => 'AI', 'title' => 'AI reads it: real praise?', 'next' => 'Yes', 'side' => array(
+                    'label' => 'No',
+                    'title' => 'Stays on the course page only',
+                    'lines' => array(
+                        'A complaint, a suggestion or a request, however polite',
+                        'General praise that tells a future learner nothing',
+                    ),
+                )),
+                array('kind' => 'process', 'who' => 'This system', 'title' => 'Added to the testimonials', 'lines' => array(
+                    'The learner\'s words, name, ratings and date are not changed',
+                    'The heading is a short phrase from the learner\'s own words',
+                )),
+                array('kind' => 'end', 'who' => 'Visitor', 'title' => 'On the homepage and the Testimonials page', 'lines' => array(
+                    'The newest testimonial is always first on the homepage; the other three change on every visit',
+                    'Staff can take one off in Course Reviews → Featured Reviews: it is never added again',
+                )),
+            ),
+            'Testimonials Agentic Workflow'
+        );
+        $guide['flow']['updated'] = '29 Dec 2026';
+        return $guide;
+    }
+
+    /**
      * Marketing → Lead Capture (user request 2026-12-22), every site: an enquiry form is saved, emailed to
      * staff and acknowledged; its email joins the Reach list; for Contact Us, Corporate, Customised and
      * Franchise leads an AI drafts a personal reply that a reviewer approves before it is sent.
@@ -1436,6 +1496,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 array('kind' => 'process', 'who' => 'This system', 'title' => 'Added to the website reviews', 'lines' => array(
                     'In the same run, the class\'s feedback is published as reviews on the course page, and the course\'s star rating is updated',
                     'Late feedback is published at the next run; reviews written on the course page itself still wait for staff approval',
+                    'A good review with a meaningful comment is then added to the testimonials too (Marketing → Testimonials)',
                 )),
                 array('kind' => 'end', 'who' => 'This system', 'title' => 'Reviews on the course page', 'opens' => 'trainer-ranking-subflow', 'lines' => array(
                     'The review scores rank the trainer for the next invitations (Ranking Subflow)',

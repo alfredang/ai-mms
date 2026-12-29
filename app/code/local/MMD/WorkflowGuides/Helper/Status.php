@@ -133,6 +133,9 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                         'mmd_blog_publish_due' => $this->__('Publish and share (every 10 minutes)'),
                     ),
                     Mage::getStoreConfigFlag('mmd_blog/autoblog/enabled') ? '' : $this->__('The blog writer is switched off on this site: posts are written by hand only.'));
+            case 'testimonials':
+                return $this->_scheduled(array('mmd_reviews_testimonials' => $this->__('Testimonials (hourly)')),
+                    Mage::getModel('mmd_reviews/testimonials')->isEnabled() ? '' : $this->__('The Testimonials workflow is switched off on this site: staff add testimonials by hand.'));
             case 'lead-capture':
                 $draftsOn = Mage::getStoreConfigFlag('mmd_leads/draft_review/enabled') && Mage::helper('mmd_leads')->getDraftReviewers()
                     && ($this->isSg() || Mage::getStoreConfigFlag('mmd_leads/draft_review/allow_local_review_email'));

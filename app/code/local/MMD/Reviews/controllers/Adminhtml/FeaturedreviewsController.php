@@ -43,12 +43,7 @@ class MMD_Reviews_Adminhtml_FeaturedreviewsController extends Mage_Adminhtml_Con
         }
 
         try {
-            $write = Mage::getSingleton('core/resource')->getConnection('core_write');
-            $write->update(
-                Mage::getSingleton('core/resource')->getTableName('review/review'),
-                array('is_featured' => 0),
-                $write->quoteInto('review_id = ?', $id)
-            );
+            Mage::getModel('mmd_reviews/testimonials')->setFeatured(array($id), 0);
             $session->addSuccess($this->__('Review removed from featured.'));
         } catch (Exception $e) {
             $session->addError($e->getMessage());

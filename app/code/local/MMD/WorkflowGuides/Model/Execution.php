@@ -160,6 +160,13 @@ class MMD_WorkflowGuides_Model_Execution
                 'publish'  => 'Published on the blog',
                 'share'    => 'Share on social media',
             )),
+            'testimonials' => array('unit' => 'One learner review with a comment', 'steps' => $job + array(
+                'review'  => 'A learner review is on the website',
+                'rating'  => 'Good ratings?',
+                'comment' => 'Meaningful comment of several lines?',
+                'ai'      => 'AI reads it: real praise?',
+                'add'     => 'Added to the testimonials',
+            )),
             'lead-capture' => array('unit' => 'One enquiry', 'steps' => array(
                 'arrive' => 'A visitor sends an enquiry form',
                 'staff'  => 'Lead saved and emailed to staff',
@@ -522,6 +529,7 @@ class MMD_WorkflowGuides_Model_Execution
             'mmd_marketing_flyer_propose'                 => array('newsletter', 'Flyer proposal (Monday and Thursday 10:00)'),
             'mmd_marketing_flyer_ensureslot'              => array('newsletter', 'Send day check (Sunday and Wednesday 10:00)'),
             'mmd_blog_autoblog'                           => array('blog', 'New blog post (daily 09:00)'),
+            'mmd_reviews_testimonials'                    => array('testimonials', 'Testimonials (hourly)'),
             'mmd_leads_draft_review'                      => array('lead-capture', 'AI reply drafts (every 5 minutes)'),
         );
         $rows = $this->_db()->fetchAll('SELECT schedule_id, job_code, messages, executed_at FROM `' . $this->_t('cron_schedule')

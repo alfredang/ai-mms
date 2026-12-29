@@ -27,12 +27,7 @@ class MMD_Reviews_Model_Observer
             return $this;
         }
 
-        $write = Mage::getSingleton('core/resource')->getConnection('core_write');
-        $write->update(
-            Mage::getSingleton('core/resource')->getTableName('review/review'),
-            array('is_featured' => $review->getData('is_featured') ? 1 : 0),
-            $write->quoteInto('review_id = ?', (int) $review->getId())
-        );
+        Mage::getModel('mmd_reviews/testimonials')->setFeatured(array($review->getId()), (bool) $review->getData('is_featured'));
 
         return $this;
     }
