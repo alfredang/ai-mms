@@ -82,6 +82,11 @@ class MMD_RoleManager_Model_ClassCalendar
                 if (empty($s['date'])) continue;
                 $sessions[] = array('date' => (string) $s['date'], 'start' => $this->_hm($s['start_time'] ?? ''), 'end' => $this->_hm($s['end_time'] ?? ''));
             }
+            if (!$sessions && !empty($r['rescheduled_days'])) {
+                foreach (Mage::helper('mmd_attendance')->classDaysForRun($r) as $date) {
+                    $sessions[] = array('date' => $date, 'start' => $this->_hm($r['course_start_time']), 'end' => $this->_hm($r['course_end_time']));
+                }
+            }
             if (!$sessions) {
                 $ts = strtotime((string) $r['course_start_date']);
                 $te = strtotime((string) ($r['course_end_date'] ?: $r['course_start_date']));
@@ -325,7 +330,7 @@ class MMD_RoleManager_Model_ClassCalendar
         $rows = $read->fetchAll("
             SELECT cr.run_id, cr.class_id, cr.product_id,
                    COALESCE(NULLIF(TRIM(pe.sku), ''), cr.course_sku) AS course_sku,
-                   cr.course_start_date, cr.course_end_date,
+                   cr.course_start_date, cr.course_end_date, cr.rescheduled_days,
                    cr.course_start_time, cr.course_end_time,
                    cr.trainer_option_id, cr.trainer_user_id,
                    cr.mode_of_training, cr.virtual_link, cr.room,

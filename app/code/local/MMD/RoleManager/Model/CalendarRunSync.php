@@ -317,6 +317,11 @@ class MMD_RoleManager_Model_CalendarRunSync extends MMD_RoleManager_Model_Cron_G
                 if ($owned && $owned['calendar_id']!==$this->_calendarId) throw new RuntimeException('MMS class belongs to another Calendar.');
                 if (!$owned && !empty($fresh['gcal_event_id']) && !isset($group['refs'][$fresh['gcal_event_id']])) throw new RuntimeException('MMS class is linked to a different event; identify its full class explicitly.');
                 if (!$overlap) {
+                    // A silent Admin edit must survive subsequent reads of the old Google dates.
+                    if (!empty($fresh['rescheduled_days']) && json_decode($fresh['rescheduled_days'], true)
+                        !== array_values(array_unique(array_column($sessions, 'date')))) {
+                        throw new RuntimeException('Google Calendar dates differ from the rescheduled MMS days. Review the linked events.');
+                    }
                     $old=$owned?json_decode($owned['sessions_json'],true):Mage::helper('mmd_rolemanager/handover')->sessions($id);
                     if ($owned) foreach ($old?:array() as $saved) if (!isset($group['events'][$saved['source_id']])) throw new RuntimeException('A previously linked Calendar session is missing; review before removing it from this class.');
                     // Attendance refers to session keys. Preserve keys on adoption
@@ -357,7 +362,10 @@ class MMD_RoleManager_Model_CalendarRunSync extends MMD_RoleManager_Model_Cron_G
                 $db->insert($this->table('course_runs'),$set+array('product_id'=>$product,'course_sku'=>$group['code'],
                     'class_id'=>MMD_RoleManager_Helper_Data::nextClassId($db,$this->table('course_runs'),MMD_RoleManager_Helper_Data::CLASS_ID_PREFIX),'vacancy'=>'A','created_by'=>'Google Calendar sync','created_at'=>gmdate('Y-m-d H:i:s')));
                 $id=(int)$db->lastInsertId();
-            } else $db->update($this->table('course_runs'),$set,array('run_id = ?'=>$id));
+            } else {
+                if (!empty($fresh['rescheduled_days'])) $set['rescheduled_days'] = null;
+                $db->update($this->table('course_runs'),$set,array('run_id = ?'=>$id));
+            }
             $db->insertOnDuplicate($this->table('mmd_calendar_run_link'),array('run_id'=>$id,'identity_hash'=>$identity,'calendar_id'=>$this->_calendarId,'class_key'=>$group['key'],
                 'sessions_json'=>json_encode($sessions),'state'=>$result['state'],'warnings_json'=>json_encode($warnings),'synced_at'=>gmdate('Y-m-d H:i:s')));
             foreach ($group['refs'] as $event=>$unused) $db->insertOnDuplicate($this->table('mmd_calendar_event_link'),array('identity_hash'=>$this->identity($event),'run_id'=>$id,'calendar_id'=>$this->_calendarId,'event_id'=>$event),array('event_id'));

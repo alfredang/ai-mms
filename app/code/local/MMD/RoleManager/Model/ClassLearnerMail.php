@@ -620,6 +620,22 @@ class MMD_RoleManager_Model_ClassLearnerMail
         $this->_note(sprintf('%s: trainer account %d assigned to the class', $run['class_id'], $uid));
     }
 
+    /** Manual date-change notices are private to the recipient selected at review. */
+    public function sendDayChange(array $plan, $to)
+    {
+        if (!$this->isProductionSite() || !$this->isEnabled()) {
+            throw new RuntimeException('Class email is disabled on this site.');
+        }
+        $title = htmlspecialchars($plan['title'], ENT_QUOTES, 'UTF-8');
+        $class = htmlspecialchars($plan['class'], ENT_QUOTES, 'UTF-8');
+        $new = (new DateTimeImmutable($plan['to_date']))->format('l, j M Y');
+        $old = (new DateTimeImmutable($plan['from_date']))->format('l, j M Y');
+        $html = '<p>The schedule for <strong>'.$title.'</strong> ('.$class.') has changed.</p>'
+            .'<p>Day '.(int)$plan['day'].' has moved from '.$old.' to <strong>'.$new.'</strong>.</p>'
+            .'<p>The class times and meeting arrangements remain the same. Please update your calendar.</p>';
+        $this->_send($to, 'Class date changed to '.$new.' ('.$plan['class'].')', $html, array(), array());
+    }
+
     /** Sent only from the site's own Gmail account (see site()); refuses any other sender. */
     protected function _send($to, $subject, $html, array $cc, array $bcc)
     {

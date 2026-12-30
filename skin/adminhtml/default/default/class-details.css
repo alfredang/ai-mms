@@ -20,3 +20,11 @@
 }
 .mms-class-gcal-sync { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .mms-class-gcal-note { color: var(--t4); font-size: 12px; }
+.mms-day-change { margin-top: 14px; scroll-margin-top: calc(var(--mms-class-header-height, 64px) + 14px); }
+.mms-day-change form { margin-top: 14px; }
+.mms-day-change form[hidden] { display: none; }
+.mms-day-change .mms-class-fields { max-width: 580px; }
+.mms-day-change .mms-class-fields label { display: grid; gap: 6px; min-width: 0; }
+.mms-day-change select, .mms-day-change input[type=date] { width: 100%; min-width: 0; box-sizing: border-box; }
+.mms-day-options { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-bottom: 10px; }
+.mms-day-options label { display: flex; gap: 6px; align-items: center; }

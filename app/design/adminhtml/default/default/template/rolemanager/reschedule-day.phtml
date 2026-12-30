@@ -1,0 +1,68 @@
+<?php
+$details = $this->getDetails();
+$run = $details['run'];
+$move = Mage::getModel('mmd_rolemanager/rescheduleDay');
+if (!preg_match('/^C[0-9]/', $run['course_sku']) || $run['course_start_date'] < $move->tomorrow($details)) return;
+$days = $move->days($details);
+$review = $this->getDayReview();
+$params = array('run_id' => (int)$run['run_id'], 'bucket' => 'upcoming');
+$fmt = function ($date) { return date('D, j M Y', strtotime($date)); };
+if (!$days): ?>
+<p class="mms-class-gcal-note"><?php echo $this->__('Rescheduling requires an active MMS class with known teaching days.'); ?></p>
+<?php return; endif; ?>
+<div class="mms-day-change" id="mms-day-change">
+    <?php if (!$review): ?>
+    <button type="button" class="mm-btn mm-btn-sm" id="mms-day-open" aria-controls="mms-day-form" aria-expanded="false"><?php echo $this->__('Reschedule Day'); ?></button>
+    <?php endif; ?>
+    <form method="post" id="mms-day-form" action="<?php echo $this->escapeHtml($this->getUrl('adminhtml/classes/rescheduleDay', $params)); ?>#mms-day-change"<?php if (!$review): ?> hidden<?php endif; ?>>
+        <input type="hidden" name="form_key" value="<?php echo $this->escapeHtml(Mage::getSingleton('core/session')->getFormKey()); ?>">
+        <?php if ($review): $plan = $review['plan']; ?>
+        <input type="hidden" name="step" value="confirm">
+        <input type="hidden" name="confirmation" value="<?php echo $this->escapeHtml($review['token']); ?>">
+        <h4><?php echo $this->__('Confirm reschedule for %s', $this->escapeHtml($run['class_id'])); ?></h4>
+        <p><?php echo $this->__('Move Day %s from %s to %s?', $plan['day'], $fmt($plan['from_date']), $fmt($plan['to_date'])); ?></p>
+        <p><?php echo $plan['sync'] ? $this->__('Update %s linked Google Calendar event(s). Google may reset guest replies.', count($plan['events'])) : $this->__('Google Calendar will stay unchanged.'); ?></p>
+        <p><?php echo $this->__('Email notifications to %s learner(s) and %s trainer(s).', count($plan['learners']), count($plan['trainers'])); ?></p>
+        <?php else: ?>
+        <input type="hidden" name="step" value="review">
+        <div class="mms-class-fields">
+            <label><?php echo $this->__('Current date'); ?>
+                <select name="from_date" required>
+                    <?php foreach ($days as $i => $date): ?>
+                    <option value="<?php echo $this->escapeHtml($date); ?>"><?php echo $this->__('Day %s · %s', $i + 1, $fmt($date)); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+            <label><?php echo $this->__('New date'); ?>
+                <input type="date" name="to_date" min="<?php echo $move->tomorrow($details); ?>" required>
+            </label>
+        </div>
+        <div class="mms-day-options">
+            <label><input type="checkbox" name="sync" value="1"> <?php echo $this->__('Sync linked Google Calendar events'); ?></label>
+            <?php foreach (array('learners' => 'Email learners', 'trainers' => 'Email assigned trainers') as $group => $label):
+                $count = count($move->recipients($details, $group)); ?>
+            <label><input type="checkbox" name="<?php echo $group; ?>" value="1"<?php if (!$count): ?> disabled<?php endif; ?>> <?php echo $this->__($label); ?> (<?php echo $count; ?>)</label>
+            <?php endforeach; ?>
+        </div>
+        <?php endif; ?>
+        <p class="mms-class-gcal-note"><?php echo $this->__('All sessions on this day move together. Times and roster stay the same. New bookings still use the original storefront dates.'); ?></p>
+        <div class="mms-class-link-actions">
+            <button class="mm-btn mm-btn-primary" type="submit"><?php echo $review ? $this->__('Confirm and Save') : $this->__('Review Change'); ?></button>
+            <a class="mm-btn mm-btn-sm" href="<?php echo $this->escapeHtml($this->getUrl('adminhtml/classes/view', $params)); ?>#mms-day-change"><?php echo $this->__('Cancel'); ?></a>
+        </div>
+    </form>
+</div>
+<script>
+(function () {
+    var toggle = document.getElementById('mms-day-open');
+    var form = document.getElementById('mms-day-form');
+    if (toggle) toggle.addEventListener('click', function () {
+        form.hidden = !form.hidden;
+        toggle.setAttribute('aria-expanded', String(!form.hidden));
+        if (!form.hidden) form.elements.from_date.focus();
+    });
+    form.addEventListener('submit', function () {
+        form.querySelector('button[type="submit"]').disabled = true;
+    });
+})();
+</script>

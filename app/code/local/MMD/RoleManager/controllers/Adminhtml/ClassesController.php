@@ -27,14 +27,68 @@ class MMD_RoleManager_Adminhtml_ClassesController extends Mage_Adminhtml_Control
             $this->getResponse()->setHttpResponseCode(404)->setBody($this->__('Class not found.'));
             return;
         }
+        $this->_showClass($details);
+    }
+
+    protected function _showClass(array $details, $review = null)
+    {
         $this->loadLayout();
         $this->_initLayoutMessages('adminhtml/session');
         $this->_setActiveMenu('catalog');
         $this->_title($this->__('Class Details'));
         $this->getLayout()->getBlock('head')->addCss('class-details.css');
         $block = $this->getLayout()->createBlock('mmd_rolemanager/adminhtml_classDetails')->setDetails($details);
+        $block->setChild('reschedule_day', $this->getLayout()->createBlock('adminhtml/template')
+            ->setTemplate('rolemanager/reschedule-day.phtml')->setDetails($details)->setDayReview($review));
         $this->getLayout()->getBlock('content')->append($block);
         $this->renderLayout();
+    }
+
+    public function rescheduleDayAction()
+    {
+        $this->getResponse()->setHeader('Cache-Control', 'private, no-store', true);
+        $request = $this->getRequest();
+        $id = (int)$request->getParam('run_id');
+        $session = Mage::getSingleton('adminhtml/session');
+        if (!$request->isPost() || !$this->_validateFormKey() || !$id) {
+            $this->getResponse()->setHttpResponseCode(400)->setBody($this->__('Invalid request.'));
+            return;
+        }
+        $return = array('run_id' => $id, 'bucket' => 'upcoming');
+        $model = Mage::getModel('mmd_rolemanager/rescheduleDay');
+        try {
+            $details = Mage::getModel('mmd_rolemanager/classDetails')->loadDetails($id);
+            if (!$details) Mage::throwException('Class not found.');
+            $key = 'mms_day_review_'.$id;
+            if ($request->getPost('step') === 'review') {
+                $session->unsetData($key);
+                $plan = $model->plan($details, $request->getPost());
+                $review = array('plan' => $plan, 'token' => bin2hex(random_bytes(24)), 'expires' => time() + 900);
+                $session->setData($key, $review);
+                $this->_showClass($details, $review);
+                return;
+            }
+            $review = $session->getData($key);
+            if (!$review || $request->getPost('step') !== 'confirm' || $review['expires'] < time()
+                || !is_string($request->getPost('confirmation')) || !hash_equals($review['token'], $request->getPost('confirmation'))) {
+                Mage::throwException('Review the date change again before saving.');
+            }
+            $session->unsetData($key);
+            $plan = $review['plan'];
+            $warnings = $model->saveDay($plan);
+            $session->addSuccess($this->__('Day %s moved to %s in MMS. The storefront date is unchanged.',
+                $plan['day'], date('j M Y', strtotime($plan['to_date']))));
+            foreach ($warnings as $warning) $session->addNotice($this->__($warning));
+            Mage::log(sprintf('Admin %d moved run %d from %s to %s. Calendar %d, learners %d, trainers %d, warnings %d.',
+                Mage::getSingleton('admin/session')->getUser()->getId(), $id, $plan['from_date'], $plan['to_date'],
+                $plan['sync'], count($plan['learners']), count($plan['trainers']), count($warnings)), Zend_Log::INFO, 'class-day-changes.log', true);
+        } catch (Mage_Core_Exception $e) {
+            $session->addError(Mage::helper('core')->escapeHtml($e->getMessage()));
+        } catch (Throwable $e) {
+            Mage::logException($e);
+            $session->addError($this->__('Could not verify the change. Check the current class dates before retrying.'));
+        }
+        $this->_redirect('*/*/view', $return);
     }
 
     /**

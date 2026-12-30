@@ -412,16 +412,28 @@ class MMD_AgentApi_Model_Schedule extends MMD_AgentApi_Model_Abstract
             $this->_err('no_explicit_sessions', 'This class has no individually stored MMS sessions.', 422);
         }
 
+        return $this->_planTeachingDay($run, $link, $from, $to, $lock, false);
+    }
+
+    /** Shared date and attendance guards. The external API retains its first-day restriction. */
+    protected function _planTeachingDay(array $run, array $link, $from, $to, $lock, $allowFirst)
+    {
+        $resource = Mage::getSingleton('core/resource');
+        $db = $resource->getConnection('core_write');
+        $classId = $run['class_id'];
+        $sku = $run['course_sku'];
+        $runId = (int) $run['run_id'];
+        $sessions = json_decode($link['sessions_json'], true);
         $days = array_values(array_unique(array_column($sessions, 'date')));
         sort($days, SORT_STRING);
         $day = array_search($from, $days, true);
         $lastDay = count($days) - 1;
-        if ($day === false || $day === 0 || $days[0] !== $run['course_start_date'] || $days[$lastDay] !== $run['course_end_date']
-            || $to <= $days[$day - 1] || ($day < $lastDay && $to >= $days[$day + 1])) {
-            $this->_err('session_date_conflict', 'Choose an existing later teaching day and keep it between the same neighbouring class days.', 409);
+        if ($day === false || (!$allowFirst && $day === 0) || $days[0] !== $run['course_start_date'] || $days[$lastDay] !== ($run['course_end_date'] ?: $run['course_start_date'])
+            || ($day > 0 && $to <= $days[$day - 1]) || ($day < $lastDay && $to >= $days[$day + 1])) {
+            $this->_err('session_date_conflict', 'Choose a teaching day and keep it in the same order, without overlapping another day.', 409);
         }
         $endDate = $day === $lastDay ? $to : $run['course_end_date'];
-        $this->_assertSpanSane($run['course_start_date'], $endDate);
+        $this->_assertSpanSane($day === 0 ? $to : $run['course_start_date'], $endDate);
 
         $keys = array('d' . ($day + 1) . 'am', 'd' . ($day + 1) . 'pm', 'd' . ($day + 1) . 'ev');
         foreach ($sessions as &$session) {
@@ -465,9 +477,10 @@ class MMD_AgentApi_Model_Schedule extends MMD_AgentApi_Model_Abstract
                 $this->_err('stale_preview', 'The class schedule changed after the preview.', 409);
             }
             $where = array('run_id = ?' => $change['run_id']);
-            if ($change['end_date'] !== $change['old_end_date']) {
-                $db->update($resource->getTableName('course_runs'), array('course_end_date' => $change['end_date']), $where);
-            }
+            $dates = array_values(array_unique(array_column($change['sessions'], 'date')));
+            sort($dates);
+            $db->update($resource->getTableName('course_runs'), array('course_end_date' => $change['end_date'],
+                'rescheduled_days' => json_encode($dates)), $where);
             // This is a local schedule edit. The Google event references and the last Google read stay intact.
             $db->update($resource->getTableName('mmd_calendar_run_link'), array(
                 'sessions_json' => json_encode($change['sessions'], JSON_THROW_ON_ERROR), 'state' => 'needs_review',

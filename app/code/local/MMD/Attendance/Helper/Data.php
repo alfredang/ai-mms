@@ -89,6 +89,10 @@ class MMD_Attendance_Helper_Data extends Mage_Core_Helper_Abstract
     {
         $imported = Mage::helper('mmd_rolemanager/handover')->sessions(isset($run['run_id']) ? $run['run_id'] : 0);
         if ($imported) return array_values(array_unique(array_column($imported, 'date')));
+        if (!empty($run['rescheduled_days'])) {
+            $days = json_decode($run['rescheduled_days'], true);
+            if ($days && reset($days) === $run['course_start_date'] && end($days) === $run['course_end_date']) return $days;
+        }
         $productId = (int) (isset($run['product_id']) ? $run['product_id'] : 0);
         $startYmd  = isset($run['course_start_date']) ? (string) $run['course_start_date'] : '';
         if ($productId <= 0 || $startYmd === '' || $startYmd === '0000-00-00') {

@@ -320,6 +320,20 @@ Use `class_id`, `course_sku`, `from_date`, and `to_date` to move an explicitly s
 
 Preview and commit through `POST /agent/api_classes`. The MMS Admin Calendar reflects the new date from the same record. Google Calendar changes and notifications require a separate action.
 
+For staff, **Upcoming Classes → Class Details → Schedule / Sessions → Reschedule Day**
+also supports moving the first day of an upcoming C-course and moving a single-day
+class. Choose the current and new dates, review, then select **Confirm and Save**.
+Move one day at a time, keeping the days in order. When moving a whole class
+earlier, start with Day 1. When moving it later, start with the last day.
+
+The admin action leaves storefront Course Date options and schedule templates
+unchanged. New bookings can therefore still use the original dates. The action
+has three independent options, initially off. Google sync updates the times of
+existing linked events without sending Google invitations. Google can reset
+guest replies. Learner and assigned trainer emails are sent separately after
+the MMS save. A warning about sync or email means the MMS change was saved
+and the external result needs checking. There is no SSG call.
+
 ### op: remove_class
 Fields: `class_id` (req), `force?`.
 
