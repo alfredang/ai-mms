@@ -44,6 +44,7 @@ $_wfgUrl = function (array $params = array()) {
  */
 $_wfgCategoryIcon = function ($emoji) {
     $map = array(
+        '🎧' => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14v-2a9 9 0 0 1 18 0v5a4 4 0 0 1-4 4h-4"/><rect x="3" y="12" width="4" height="7" rx="2"/><rect x="17" y="12" width="4" height="7" rx="2"/></svg>',
         // 📘 Courses (single book)
         "\xF0\x9F\x93\x98" => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
         // 📚 Lesson Delivery (stack of books)
@@ -386,7 +387,7 @@ $_wfgCategoryIcon = function ($emoji) {
                     <?php foreach (array('' => $this->__('All'), 'success' => $this->__('Completed'), 'waiting' => $this->__('Processing'), 'error' => $this->__('Failed')) as $_s => $_l): ?>
                     <button type="button" class="wfx-filter<?php echo $_s === '' ? ' is-on' : '' ?>" data-status="<?php echo $_s ?>" aria-pressed="<?php echo $_s === '' ? 'true' : 'false' ?>"><?php echo $_l ?> (<i>0</i>)</button>
                     <?php endforeach; ?>
-                    <input type="search" class="input-text" id="wfx-search" placeholder="<?php echo $this->__('Search name, order or class') ?>" aria-label="<?php echo $this->__('Search the executions') ?>" />
+                    <input type="search" class="input-text" id="wfx-search" placeholder="<?php echo $activeGuide['id'] === 'cert-request' ? $this->__('Search code, route or result') : $this->__('Search name, order or class') ?>" aria-label="<?php echo $this->__('Search the executions') ?>" />
                     <button type="button" class="mm-btn mm-btn-ghost" id="wfx-refresh"><?php echo $this->__('Refresh') ?></button>
                 </div>
                 <div class="wfx-card">

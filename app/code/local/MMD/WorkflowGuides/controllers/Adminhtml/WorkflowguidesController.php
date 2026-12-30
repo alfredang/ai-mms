@@ -23,14 +23,17 @@ class MMD_WorkflowGuides_Adminhtml_WorkflowguidesController extends Mage_Adminht
         $out   = array('ok' => false);
         $guide = (string) $this->getRequest()->getParam('guide');
         $plans = MMD_WorkflowGuides_Model_Execution::plans();
-        if (isset($plans[$guide]) && Mage::helper('mmd_rolemanager')->isRoleAllowed(array('admin', 'training_provider'))) {
+        if (isset($plans[$guide]) && Mage::helper('mmd_rolemanager')->isRoleAllowed(array('admin', 'training_provider'))
+            && ($guide !== 'cert-request' || Mage::helper('mmd_workflowguides/status')->isSg())) {
             $model = Mage::getModel('mmd_workflowguides/execution');
             if ($this->getRequest()->getParam('sync')) {
                 $model->refresh($guide);
             }
+            $search = trim(mb_substr((string) $this->getRequest()->getParam('q'), 0, 100));
+            if ($guide === 'cert-request') $search = preg_replace('/^C-(?=\d)/i', 'C', $search);
             $out = array('ok' => true, 'unit' => $plans[$guide]['unit'], 'keep_days' => MMD_WorkflowGuides_Model_Execution::KEEP_DAYS)
                 + $model->page($guide, (string) $this->getRequest()->getParam('status'), (string) $this->getRequest()->getParam('before'), 50,
-                    trim(mb_substr((string) $this->getRequest()->getParam('q'), 0, 100)));
+                    $search);
         }
         $this->getResponse()->setHeader('Content-Type', 'application/json', true)->setBody(json_encode($out));
     }

@@ -103,7 +103,7 @@ class MMD_Certificate_Helper_Request extends Mage_Core_Helper_Abstract
         return null;
     }
 
-    public function send(array $learner, $action)
+    public function send(array $learner, $action, &$prepared = null)
     {
         if ($action === 'links' && $learner['status'] === 'links') {
             $code = 'Certificate Request - Non-funded Courses';
@@ -115,12 +115,16 @@ class MMD_Certificate_Helper_Request extends Mage_Core_Helper_Abstract
         $id = Mage::getModel('core/email_template')->loadByCode($code)->getId();
         if (!$id) return false;
         if ($action === 'links') {
+            $prepared = array('existing' => count($learner['tokens']), 'issued' => 0, 'pending' => count($learner['pending']));
             foreach ($learner['pending'] as $runId) {
                 try {
                     $pair = $this->eligible($runId, $learner['email'], $learner['courseCode']);
                     if (!$pair) continue;
                     $token = Mage::helper('mmd_certificate')->issueForRequest($pair[0], $pair[1]);
-                    if ($token && preg_match('/^[a-f0-9]{16,64}$/iD', $token)) $learner['tokens'][] = $token;
+                    if ($token && preg_match('/^[a-f0-9]{16,64}$/iD', $token)) {
+                        $learner['tokens'][] = $token;
+                        $prepared['issued']++;
+                    }
                 } catch (Throwable $e) {
                     Mage::log('Certificate request generation failed for run ' . (int)$runId, Zend_Log::ERR, 'certificates.log');
                 }

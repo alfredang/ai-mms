@@ -10,6 +10,10 @@ $pdo->exec("USE `$schema`");
 register_shutdown_function(function() use ($pdo,$schema) { $pdo->exec("DROP DATABASE `$schema`"); });
 $pdo->exec("CREATE TABLE core_email_template(template_id int primary key auto_increment,template_code varchar(150) unique,template_text text,template_type int,template_subject varchar(200),added_at datetime,modified_at datetime)");
 $migrations='migrations/';
+$pdo->exec(file_get_contents($migrations.'2044-workflow-execution-log.sql'));
+require 'app/code/local/MMD/WorkflowGuides/Model/Execution.php';
+require 'app/code/local/MMD/WorkflowGuides/Model/DataSanitisation.php';
+class Zend_Log { const ERR=3, WARN=4; }
 $migrate = function($path)use($pdo){foreach(preg_split('/;\s*$/m',file_get_contents($path)) as $stmt)if(trim($stmt)!=='') $pdo->exec($stmt);};
 $change=$migrations.'2053-sg-certificate-request-routing.sql';
 $template=$migrations.'2051-sg-certificate-request-emails.sql';
@@ -44,13 +48,14 @@ class FixtureIssuer extends MMD_Certificate_Helper_Data {
  function attendanceThresholdPct(){return 60;}
  function formatDates($start,$end){return 'September';}
  function buildCertHtml($name,$course,$dates){return 'Sample';}
- function renderPdf($html){return '%PDF-fixture';}
+ function renderPdf($html){if(!empty($GLOBALS['failPdf']))throw new Exception('Fixture PDF error');return '%PDF-fixture';}
  protected function _emailCertificate($toEmail,$toName,array $run,$token,$pdfBytes){throw new Error('unexpected attachment');}
 }
 class Mage{
  static $messages=[];
  static function app(){return new self;}
- static function getModel($name){return new self;}
+ static function getModel($name){return $name==='mmd_workflowguides/dataSanitisation' ? new MMD_WorkflowGuides_Model_DataSanitisation : new self;}
+ static function log(...$args){}
  static function getStoreConfig($key){return 'general';}
  static function helper($name){if($name==='mmd_certificate')return new FixtureIssuer;return $name==='mmd_certificate/request'? new MMD_Certificate_Helper_Request:new self;}
  static function getBaseUrl($type,$secure){return 'https://fixture.test/';}
@@ -59,6 +64,11 @@ class Mage{
  function getConnection($name){return $this;}
  function fetchAll($sql,$args){global $pdo;$stmt=$pdo->prepare($sql);$stmt->execute($args);return $stmt->fetchAll(PDO::FETCH_ASSOC);}
  function fetchCol($sql,$args){return array_map('current',$this->fetchAll($sql,$args));}
+ function fetchPairs($sql,$args){return $this->query($sql,$args)->fetchAll(PDO::FETCH_KEY_PAIR);}
+ function insertOnDuplicate($table,$values,$fields){
+    assert($table==='mmd_workflow_execution');
+    return $this->query("INSERT INTO $table (".implode(',',array_keys($values)).") VALUES (".implode(',',array_fill(0,count($values),'?')).")",array_values($values));
+ }
  function query($sql,$args=[]){global $pdo;$stmt=$pdo->prepare($sql);$stmt->execute($args);return $stmt;}
  function fetchOne($sql,$args){return $this->query($sql,$args)->fetchColumn();}
  function fetchRow($sql,$args){return $this->query($sql,$args)->fetch(PDO::FETCH_ASSOC);}
@@ -90,7 +100,7 @@ class Mage{
    foreach($vars as $key=>$value)$text=str_replace('{{var '.$key.'}}',$value,$text);
    self::$messages[]=[$email,$text];
  }
- function getSentSuccess(){return true;}
+ function getSentSuccess(){return empty($GLOBALS['failMail']);}
  function getCode(){return 'singapore';}
  function isConfigured(){return false;}
  function getRemoteIp(){return '127.0.0.1';}
@@ -129,7 +139,7 @@ else {
 function curl_init($url){assert($url==='https://fixture.test/api/external/certificates/request');return true;}
 function curl_setopt_array($ch,$opts){global $payload;$payload=json_decode($opts[CURLOPT_POSTFIELDS],true);assert(strlen($payload['source'])===64);assert(!isset($payload['to']));assert($opts[CURLOPT_HTTPHEADER][0]==='x-api-key: secret');}
 function curl_exec($ch){global $action;return json_encode(['accepted'=>true,'mmsDelivery'=>$action]);}
-function curl_getinfo(...$args){return 202;}
+function curl_getinfo(...$args){return $GLOBALS['tmsStatus']??202;}
 function curl_close(...$args){}
 }
 require 'app/code/local/MMD/Courses/controllers/CertificateController.php';
@@ -170,4 +180,59 @@ $issued=$pdo->query("SELECT * FROM mmd_course_run_certificate WHERE run_id>=8")-
 assert(count($issued)===1 && $issued[0]['run_id']==8 && $issued[0]['pdf_blob']==='%PDF-fixture');
 assert(Mage::$messages[2][0]==='graduate@example.test' && str_contains(Mage::$messages[2][1],$issued[0]['token']));
 assert($h->withinLimit('sample',1) && !$h->withinLimit('sample',1));
+
+// A run is a valid request, not each log write, each certificate or each system.
+$monitor=new MMD_WorkflowGuides_Model_Execution();
+$page=$monitor->page('cert-request');
+assert($page['counts']===[''=>9,'success'=>9,'waiting'=>0,'error'=>0]);
+$runs=array_reverse($page['runs']);
+assert(str_contains($runs[0]['subject'],'TMS accepted') && count($runs[0]['steps'])===3);
+assert(str_contains($runs[1]['subject'],'TGS-123'));
+assert(str_contains($runs[2]['steps'][2]['message'],'1 of 1 pending'));
+assert(str_contains($runs[3]['subject'],'skipped by request limit'));
+assert(str_contains($runs[4]['subject'],'C123') && !str_contains($runs[4]['subject'],'TMS'));
+assert(str_contains($runs[5]['subject'],'MMS + TMS') && count($runs[5]['steps'])===6);
+assert(str_contains($runs[6]['subject'],'no-record reply sent'));
+assert(str_contains($runs[7]['subject'],'No matching learner'));
+assert(str_contains($runs[8]['subject'],'No unique registered address'));
+assert($monitor->page('cert-request','success','',50,'C123')['total']===1);
+assert($monitor->page('cert-request','','',2)['more']);
+assert(!preg_match('/example\.test|Full Name|Other Name|127\.0\.0\.1|[a-f0-9]{32}|token=|secret/i',json_encode($page)));
+
+// An internal email failure must still produce the same privacy-safe receipt.
+$failMail=true;
+$_POST=['identity'=>'Pending Learner','form_key'=>'test-key','nonFunded'=>'1'];
+$c=new MMD_Courses_CertificateController(); $c->requestAction();
+assert($c->code===202 && json_decode($c->result,true)===['accepted'=>true]);
+assert(str_contains($monitor->page('cert-request','error')['runs'][0]['subject'],'MMS reply failed'));
+$failMail=false;
+$_POST=['identity'=>'Full Name','form_key'=>'test-key','funded'=>'1'];
+foreach ([429=>429,500=>503] as $tmsStatus=>$expected) {
+    $c=new MMD_Courses_CertificateController(); $c->requestAction();
+    assert($c->code===$expected);
+}
+assert($monitor->page('cert-request','error')['total']===3);
+assert($monitor->page('certificate')['total']===0);
+MMD_WorkflowGuides_Model_Execution::log('cert-request',['ref'=>'stale','started'=>microtime(true)-650,'subject'=>'TMS · Contacting TMS'],['result'=>['wait','Contacting TMS']]);
+assert($monitor->page('cert-request','waiting')['total']===1);
+$monitor->refresh('cert-request');
+assert($monitor->page('cert-request','error','',50,'Outcome unknown')['total']===1);
+// Existing links can still go out when one pending PDF cannot be made.
+$pdo->exec("INSERT INTO mmd_course_run_attendance VALUES (8,'partial@example.test','Sample',1,'am',3),(8,'partial@example.test','Sample',1,'pm',3)");
+$pdo->exec("INSERT INTO mmd_course_run_certificate(run_id,course_sku,learner_email,learner_name,token,status)
+    VALUES(7,'C777','partial@example.test','Sample',REPEAT('a',48),'sent')");
+$failPdf=true;
+$_POST=['identity'=>'partial@example.test','form_key'=>'test-key','nonFunded'=>'1'];
+$before=count(Mage::$messages);
+$c=new MMD_Courses_CertificateController(); $c->requestAction();
+assert($c->code===202 && count(Mage::$messages)===$before+1);
+$partial=$monitor->page('cert-request','error')['runs'][0];
+assert(str_contains($partial['subject'],'missing certificates'));
+assert($partial['steps'][2]['state']==='error' && $partial['steps'][3]['state']==='ok');
+$pdo->exec('DROP TABLE mmd_workflow_execution');
+$_POST=['identity'=>'Full Name','form_key'=>'test-key','funded'=>'1'];
+$tmsStatus=202;
+$c=new MMD_Courses_CertificateController(); $c->requestAction();
+assert($c->code===202);
+echo "Certificate workflow steps, filters, privacy, timeouts and monitor outage passed.\n";
 echo "Funded, C-only, mixed, restricted issuance, rate limit and generic receipt passed.\n";
