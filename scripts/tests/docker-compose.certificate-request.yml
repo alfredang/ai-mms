@@ -1,0 +1,40 @@
+# From ai-mms, run docker compose -p cert-request -f scripts/tests/docker-compose.certificate-request.yml up --exit-code-from test
+# Then run docker compose -p cert-request -f scripts/tests/docker-compose.certificate-request.yml down
+services:
+  mysql:
+    image: mysql:5.7
+    environment:
+      MYSQL_ROOT_PASSWORD: fixture-only
+      MYSQL_DATABASE: certfixture
+    tmpfs: [/var/lib/mysql]
+    healthcheck:
+      test: [CMD, mysqladmin, ping, -h, 127.0.0.1, -pfixture-only]
+      interval: 2s
+      retries: 40
+    networks: [fixture]
+  test:
+    image: ai-mms-web:latest
+    entrypoint: [php]
+    command:
+      - -d
+      - zend.assertions=1
+      - -d
+      - assert.exception=1
+      - -d
+      - disable_functions=curl_init,curl_setopt_array,curl_exec,curl_getinfo,curl_close
+      - scripts/tests/certificate-request.php
+    environment:
+      CERT_REQUEST_FIXTURE: "1"
+      CERT_REQUEST_TEST_PASSWORD: fixture-only
+    working_dir: /fixture
+    volumes:
+      - ../../app/code/local/MMD:/fixture/app/code/local/MMD:ro
+      - ../../migrations:/fixture/migrations:ro
+      - ./certificate-request.php:/fixture/scripts/tests/certificate-request.php:ro
+    networks: [fixture]
+    depends_on:
+      mysql:
+        condition: service_healthy
+networks:
+  fixture:
+    internal: true

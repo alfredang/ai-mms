@@ -7,7 +7,15 @@ $captcha = Mage::helper('magentocaptcha/turnstile');
 #cert-request .cr-head{background:#1a2a4a;color:#fff;display:flex;align-items:center;gap:18px;padding:22px 6%}
 #cert-request svg{flex:none;color:#fff}
 #cert-request h2{color:inherit;font:600 22px/1.3 Arial,sans-serif;margin:0 0 3px;text-transform:none}
-#cert-request form,#cert-request .cr-done{padding:24px 6%;margin:0}
+#cert-request form,#cert-request .cr-done,#cert-request .cr-portals{padding:22px 6%;margin:0}
+#cert-request .cr-portals{background:#f4f8fa;border-bottom:1px solid #d1dce4}
+#cert-request h3{display:flex;align-items:center;gap:10px;margin:0 0 8px;font:600 18px/1.35 Arial,sans-serif;color:#1a2a4a;text-transform:none}
+#cert-request h3 span{display:grid;place-items:center;background:#1a2a4a;color:white;border-radius:50%;width:26px;height:26px;flex:none;font-size:15px}
+#cert-request p{margin:0 0 14px}
+#cert-request .cr-logins{display:flex;gap:12px;flex-wrap:wrap}
+#cert-request .cr-logins a{flex:1 1 175px;display:block;color:#075e57;background:white;border:1px solid #adcbc8;border-radius:6px;padding:12px 14px;font-weight:bold;text-decoration:underline;text-underline-offset:3px}
+#cert-request .cr-logins a:hover{border-color:#08776c;background:#f0fdfa}
+#cert-request .cr-logins small{margin:4px 0 0;font-weight:normal}
 #cert-request label{font-weight:bold;display:block;margin:0 0 6px}
 #cert-request fieldset{padding:0;margin:0;border:0;min-width:0}
 #cert-request legend{display:block;position:static;float:none;width:auto;height:auto;margin:0;padding:0;font:inherit;font-weight:bold;color:inherit;text-indent:0}
@@ -30,9 +38,19 @@ $captcha = Mage::helper('magentocaptcha/turnstile');
       <rect x="3" y="6" width="47" height="34" rx="3"/><path d="M12 15h29M12 22h16M12 29h10"/>
       <path fill="#08776c" d="M31 37l-3 14 8-5 7 5-2-14"/><circle cx="36" cy="33" r="9" fill="#08776c"/><path d="M32 33l3 3 5-6"/>
     </svg>
-    <div><h2 id="cr-title">Request certificate links</h2>We’ll send the links to your registered email address.</div>
+    <div><h2 id="cr-title">Couldn’t locate your certificate email?</h2>No worries. Here are two ways to get your certificate.</div>
+  </div>
+  <div class="cr-portals">
+    <h3><span>1</span> Download from the LMS portal</h3>
+    <p>Choose the login for your course code. Open your courseware page and scroll to the bottom to download your certificate.</p>
+    <div class="cr-logins">
+      <a href="https://lms-tms.tertiaryinfotech.com/">WSQ funded course login<small>Course code TGS-xxxxxxxxxx</small></a>
+      <a href="https://www.tertiarycourses.com.sg/learnerlogin/">Non-funded course login<small>Course code C-xxx</small></a>
+    </div>
   </div>
   <form method="post" action="<?= $this->escapeHtml(Mage::getUrl('courses/certificate/request', array('_secure' => Mage::app()->getStore()->isCurrentlySecure(), '_nosid' => true))) ?>">
+    <h3><span>2</span> Request links by email</h3>
+    <p>Fill in the form below and we’ll send the available certificate links to your registered email address.</p>
     <input type="hidden" name="form_key" value="<?= $this->escapeHtml(Mage::getSingleton('core/session')->getFormKey()) ?>">
     <label for="cr-identity">Name as in NRIC or registered email address</label>
     <input type="text" id="cr-identity" name="identity" required maxlength="254" aria-describedby="cr-help">
@@ -40,7 +58,7 @@ $captcha = Mage::helper('magentocaptcha/turnstile');
     <fieldset aria-describedby="cr-types-help">
       <legend>Course type</legend>
       <div class="cr-types">
-        <label><input type="checkbox" name="funded" value="1" checked> Funded Courses</label>
+        <label><input type="checkbox" name="funded" value="1" checked> WSQ Funded Courses</label>
         <label><input type="checkbox" name="nonFunded" value="1" checked> Non-funded Courses</label>
       </div>
       <small id="cr-types-help">Choose one or both. Non-funded certificates may arrive in a separate email.</small>
@@ -52,7 +70,7 @@ $captcha = Mage::helper('magentocaptcha/turnstile');
       <div class="cf-turnstile" data-size="flexible" data-sitekey="<?= $this->escapeHtml($captcha->getSiteKey()) ?>"></div>
       <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
     <?php endif ?>
-    <button type="submit">Email certificate links</button>
+    <button type="submit">Submit Request</button>
     <div role="alert"></div>
   </form>
   <div class="cr-done" hidden tabindex="-1" role="status">
@@ -73,6 +91,13 @@ $captcha = Mage::helper('magentocaptcha/turnstile');
     if (!form.elements.funded.checked && !form.elements.nonFunded.checked) {
       error.textContent = 'Select at least one course type.';
       form.elements.funded.focus();
+      return;
+    }
+    var code = form.elements.courseCode.value.trim();
+    if ((/^C-?\d/i.test(code) && !form.elements.nonFunded.checked) ||
+        (/^TGS-/i.test(code) && !form.elements.funded.checked)) {
+      error.textContent = 'Select the course type that matches your course code.';
+      form.elements.courseCode.focus();
       return;
     }
     button.disabled = true;
@@ -96,7 +121,7 @@ $captcha = Mage::helper('magentocaptcha/turnstile');
       if (!form.hidden) {
         if (!error.textContent) error.textContent = 'We couldn’t confirm your request. Please try again later or contact support@tertiaryinfotech.com.';
         button.disabled = false;
-        button.textContent = 'Email certificate links';
+        button.textContent = 'Submit Request';
         if (window.turnstile && form.querySelector('.cf-turnstile')) window.turnstile.reset(form.querySelector('.cf-turnstile'));
       }
     }

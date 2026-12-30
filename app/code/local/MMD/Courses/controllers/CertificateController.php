@@ -1,5 +1,5 @@
 <?php
-/** SG learner support. TMS is always checked, including for historical C-course certificates. */
+/** SG learner support. A C-only request works without any TMS connection. */
 class MMD_Courses_CertificateController extends Mage_Core_Controller_Front_Action
 {
     private function reply($status)
@@ -38,20 +38,33 @@ class MMD_Courses_CertificateController extends Mage_Core_Controller_Front_Actio
             $check = $captcha->verify($request->getPost(MMD_MagentoCaptcha_Helper_Turnstile::TOKEN_FIELD), $ip);
             if (empty($check['ok'])) return $this->reply(403);
         }
-        $conn = Mage::getSingleton('courses/lmsOrderPush')->lmsConnection();
-        if (!$conn) return $this->reply(503);
-
+        $identity = trim($identity);
+        $course = preg_replace('/^C-(?=\d)/i', 'C', trim($course));
+        if (preg_match('/^C\d/i', $course)) $funded = false;
+        if (preg_match('/^TGS-/i', $course)) $nonFunded = false;
+        if (!$funded && !$nonFunded) return $this->reply(400);
         $local = array('status' => 'none');
         if ($nonFunded) {
             try {
-                $local = Mage::helper('mmd_certificate/request')->lookup(trim($identity), trim($course));
-            } catch (Exception $e) {
+                $helper = Mage::helper('mmd_certificate/request');
+                if (!$helper->withinLimit('source:' . $ip, 10)) return $this->reply(429);
+                $local = $helper->lookup($identity, $course);
+            } catch (Throwable $e) {
                 Mage::log('Certificate request lookup failed', Zend_Log::ERR, 'certificates.log');
                 $local = array('status' => 'unavailable');
             }
         }
-        // The browser cannot supply a recipient, a lookup result or a certificate token.
-        // Only the server-to-server response can authorise a local email.
+        if (!$funded) {
+            if ($local['status'] === 'unavailable') return $this->reply(503);
+            if ($local['status'] === 'links' || $local['status'] === 'empty') {
+                $this->deliverLocal($local, $local['status'] === 'links' ? 'links' : 'no_record', $course);
+            }
+            return $this->reply(202);
+        }
+
+        // For both types, TMS coordinates ambiguous identities and the single no-record reply.
+        $conn = Mage::getSingleton('courses/lmsOrderPush')->lmsConnection();
+        if (!$conn) return $this->reply(503);
         $ch = curl_init($conn['url'] . '/api/external/certificates/request');
         curl_setopt_array($ch, array(
             CURLOPT_HTTPHEADER => array('x-api-key: ' . $conn['key'], 'Content-Type: application/json'),
@@ -75,17 +88,27 @@ class MMD_Courses_CertificateController extends Mage_Core_Controller_Front_Actio
         $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
         if ($status === 202 && !empty($body['accepted'])) {
-            if (!empty($body['mmsDelivery'])) {
-                try {
-                    if (!Mage::helper('mmd_certificate/request')->send($local, $body['mmsDelivery'])) {
-                        Mage::log('Certificate request template or delivery failed', Zend_Log::ERR, 'certificates.log');
-                    }
-                } catch (Exception $e) {
-                    Mage::log('Certificate request email failed', Zend_Log::ERR, 'certificates.log');
-                }
+            if ($nonFunded && !empty($body['mmsDelivery'])) {
+                $this->deliverLocal($local, $body['mmsDelivery'], $course);
             }
             return $this->reply($local['status'] === 'unavailable' ? 503 : 202);
         }
         return $this->reply(in_array($status, array(400, 429), true) ? $status : 503);
+    }
+
+    private function deliverLocal(array $local, $action, $course)
+    {
+        if (empty($local['email'])) return;
+        try {
+            $helper = Mage::helper('mmd_certificate/request');
+            $selection = $local['email'] . ':' . strtoupper($course) . ':' . $action;
+            if (!$helper->withinLimit('selection:' . $selection, 1)
+                || !$helper->withinLimit('learner:' . $local['email'], 3)) return;
+            if (!$helper->send($local, $action)) {
+                Mage::log('Certificate request template or delivery failed', Zend_Log::ERR, 'certificates.log');
+            }
+        } catch (Throwable $e) {
+            Mage::log('Certificate request email failed', Zend_Log::ERR, 'certificates.log');
+        }
     }
 }
