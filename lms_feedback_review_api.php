@@ -15,9 +15,9 @@
  *
  *   2. Moderation — reviews are NOT unconditionally auto-approved. The average
  *      of the submitted star ratings decides:
- *          average  > 2.0  -> APPROVED, live on the storefront immediately
- *          average <= 2.0  -> PENDING, held for a human in
- *                             Catalog > Reviews and Ratings > Pending Reviews
+ *          average >= 3.0  -> APPROVED, live on the storefront immediately
+ *          average <  3.0  -> PENDING, held for a human in Course Reviews > All Reviews
+ *      (user rule 2026-12-30, was above 2.0; MMD_Reviews_Helper_Data::COURSE_PAGE_MIN_STARS)
  *      Low-scoring feedback therefore never auto-publishes; an admin reads it
  *      and approves or rejects by hand.
  *
@@ -52,6 +52,9 @@
  * unchanged (duplicate: true) instead of creating a second one. This makes the
  * LMS side safe to retry.
  *
+ * Every submission is a run of Agentic Workflows > Training > LMS Course Reviews
+ * (its Execution tab; chart in WorkflowGuides/Helper/Data.php::_lmsCourseReviewsGuide).
+ *
  * Success (HTTP 200):
  *   { "success": true, "review_id": 22863, "status": "approved"|"pending",
  *     "average_rating": 4.7, "auto_published": true|false, "duplicate": false }
@@ -65,9 +68,6 @@ $RATING_MAP = array(
     '5' => array(21, 22, 23, 24, 25),  // Q3: Training environment?     values 21-25
 );
 
-// Reviews whose average star rating is at or below this never auto-publish.
-define('LMS_REVIEW_AUTO_APPROVE_ABOVE', 2.0);
-
 // Table holding external_ref -> review_id, for idempotent retries.
 define('LMS_REVIEW_REF_TABLE', 'mmd_lms_feedback_review');
 
@@ -79,6 +79,18 @@ function lms_review_fail($status, $error, $message = '')
     echo json_encode(array('success' => false, 'error' => $error, 'message' => $message));
     exit;
 }
+
+/** Execution tab of the LMS Course Reviews workflow. Never throws; changes nothing else. */
+function lms_review_log(array $input, $subject, array $steps)
+{
+    global $lmsReviewStarted;
+    $ref = isset($input['external_ref']) ? trim((string) $input['external_ref']) : '';
+    MMD_WorkflowGuides_Model_Execution::log('lms-course-reviews', array(
+        'ref' => $ref !== '' ? 'lms-review:' . $ref : '', 'subject' => trim((string) $input['nickname']) . ' · ' . $subject,
+        'trigger' => 'Course feedback from the LMS', 'started' => $lmsReviewStarted, 'attempt' => true,
+    ), array('feedback' => array('ok', 'Received from the LMS')) + $steps);
+}
+$lmsReviewStarted = microtime(true);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     lms_review_fail(405, 'method_not_allowed', 'Method not allowed. Use POST.');
@@ -140,6 +152,7 @@ try {
         $sku       = trim((string) $input['sku']);
         $productId = (int) Mage::getModel('catalog/product')->getIdBySku($sku);
         if (!$productId) {
+            lms_review_log($input, $sku, array('course' => array('error', 'No course with the code ' . $sku . ' on this website. The LMS sends it again at its next run.')));
             lms_review_fail(404, 'not_found', "No course with sku=$sku on this site.");
         }
     }
@@ -200,7 +213,7 @@ try {
     }
 
     $average  = array_sum($validStars) / count($validStars);
-    $approved = ($average > LMS_REVIEW_AUTO_APPROVE_ABOVE);
+    $approved = ($average >= MMD_Reviews_Helper_Data::COURSE_PAGE_MIN_STARS);
     $statusId = $approved
         ? Mage_Review_Model_Review::STATUS_APPROVED
         : Mage_Review_Model_Review::STATUS_PENDING;
@@ -263,6 +276,14 @@ try {
         }
     }
 
+    $courseLabel = $product->getName() . ' (' . $product->getSku() . ')';
+    lms_review_log($input, $courseLabel, array(
+        'course' => array('ok', $courseLabel),
+        'rating' => array($approved ? 'ok' : 'skip', ($approved ? '' : 'No: ') . round($average, 1) . ' stars on average'),
+        'add'    => $approved ? array('ok', 'On the course page, star rating updated')
+            : array('skip', 'Not added: waits for staff in Course Reviews → All Reviews (Pending)'),
+    ));
+
     echo json_encode(array(
         'success'        => true,
         'duplicate'      => false,
@@ -275,11 +296,12 @@ try {
         'store_id'       => $storeId,
         'message'        => $approved
             ? 'Review created and approved'
-            : 'Review created and held for admin approval (average rating <= '
-              . LMS_REVIEW_AUTO_APPROVE_ABOVE . ')',
+            : 'Review created and held for admin approval (average rating below '
+              . MMD_Reviews_Helper_Data::COURSE_PAGE_MIN_STARS . ')',
     ));
 
 } catch (Exception $e) {
     Mage::logException($e);
+    lms_review_log($input, isset($sku) ? $sku : 'course review', array('add' => array('error', $e->getMessage())));
     lms_review_fail(500, 'internal_error', $e->getMessage());
 }

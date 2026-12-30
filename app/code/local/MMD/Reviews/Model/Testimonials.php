@@ -1,7 +1,7 @@
 <?php
 /**
  * Testimonials workflow (Agentic Workflows → Marketing → Testimonials, user request 2026-12-29):
- * a published learner review with good ratings and a meaningful comment of several lines is added to
+ * a published 5-star learner review with a meaningful comment of several lines is added to
  * the storefront testimonials by itself (review.is_featured = 1: homepage strip and /testimonials).
  *
  * Hourly job, WSQ and non-WSQ reviews alike. The rules here come first (ratings, length, contact
@@ -19,9 +19,8 @@ class MMD_Reviews_Model_Testimonials
     const TABLE         = 'mmd_review_testimonial';
     const LOG_FILE      = 'testimonials.log';
     const ENABLED_PATH  = 'mmd_reviews/testimonials/enabled';
-    /** Every rating at least this, and this on average. */
-    const MIN_STAR      = 4;
-    const MIN_AVERAGE   = 4.5;
+    /** Every rating at least this: 5-star reviews only (user rule 2026-12-30; 4 and 5 before). */
+    const MIN_STAR      = 5;
     /** A comment that fills several lines on the page. */
     const MIN_CHARS     = 150;
     const MIN_SENTENCES = 2;
@@ -130,7 +129,7 @@ class MMD_Reviews_Model_Testimonials
         $db   = $this->_db();
         $rows = $db->fetchAll(
             'SELECT r.review_id, r.entity_pk_value AS product_id, d.nickname, d.title, d.detail, e.sku,
-                    MIN(v.value) AS lowest, ROUND(AVG(v.value), 1) AS stars, AVG(v.value) AS average
+                    MIN(v.value) AS lowest, ROUND(AVG(v.value), 1) AS stars
                FROM `' . $this->_t('review') . '` r
                JOIN `' . $this->_t('review_entity') . "` t ON t.entity_id = r.entity_id AND t.entity_code = 'product'
                JOIN `" . $this->_t('review_detail') . '` d ON d.review_id = r.review_id
@@ -155,12 +154,12 @@ class MMD_Reviews_Model_Testimonials
     /** Why the rules alone say no ('' = the AI may read it); fills the steps of the Execution log. */
     protected function _ruleOut(array $r, array &$steps)
     {
-        if ((int) $r['lowest'] < self::MIN_STAR || (float) $r['average'] < self::MIN_AVERAGE) {
+        if ((int) $r['lowest'] < self::MIN_STAR) {
             $no = 'Rated ' . $r['stars'] . ' on average, lowest ' . $r['lowest'];
             $steps['rating'] = array('skip', 'No: ' . $no);
             return $no;
         }
-        $steps['rating'] = array('ok', 'Every rating is ' . self::MIN_STAR . ' or 5');
+        $steps['rating'] = array('ok', 'Every rating is ' . self::MIN_STAR . ' stars');
 
         $text      = trim($r['detail']);
         $sentences = count(array_filter(preg_split('/[.!?]+(?=\s|$)|[\r\n]+/u', $text), function ($s) {

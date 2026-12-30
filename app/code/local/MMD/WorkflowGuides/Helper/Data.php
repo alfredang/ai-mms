@@ -67,6 +67,8 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         $preClass     = $this->_preClassGuide();
         $delivery     = $this->_deliveryGuide();
         $evaluation   = $this->_classEvaluationGuide();
+        // LMS Course Reviews (user request 2026-12-30): Singapore only, where the LMS holds the WSQ classes; staff only.
+        $lmsReviews   = Mage::helper('mmd_workflowguides/status')->isSg() ? array($this->_lmsCourseReviewsGuide()) : array();
         $assignment   = $this->_trainerAssignmentGuide();
         $subflow      = $this->_assignmentSubflowGuide();
         $ranking      = $this->_rankingSubflowGuide();
@@ -79,11 +81,11 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         $admin    = array('id' => 'admin', 'label' => 'Registration', 'icon' => '🗂️',
             'description' => 'What happens after a learner registers on the website.');
         $training = array('id' => 'training', 'label' => 'Training', 'icon' => '📚',
-            'description' => 'Classes: trainer assignment and ranking, class reschedule and withdrawal, pre-class emails, delivery and attendance, class evaluation, certificates.');
+            'description' => 'Classes: trainer assignment and ranking, class reschedule and withdrawal, pre-class emails, delivery and attendance, class evaluation, course reviews, certificates.');
 
         $staff = array(
             $admin + array('guides' => $adminGuides),
-            $training + array('guides' => array($assignment, $subflow, $ranking, $reschedule, $withdrawal, $preClass, $delivery, $evaluation, $certificate)),
+            $training + array('guides' => array_merge(array($assignment, $subflow, $ranking, $reschedule, $withdrawal, $preClass, $delivery, $evaluation), $lmsReviews, array($certificate))),
         );
         // WSQ Processes (user request 2026-12-21): the SWDA Personal and Company Form Submission flows.
         // Singapore only (SWDA is Singapore's), staff only.
@@ -101,7 +103,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         // Marketing (user request 2026-12-21), every site: each site feeds its own Hostinger Reach list.
         // Newsletter, Blog and Lead Capture added 2026-12-22, Testimonials 2026-12-29 (user requests).
         $staff[] = array('id' => 'marketing', 'label' => 'Marketing', 'icon' => '📣',
-            'description' => 'The newsletter, the blog, the testimonials and every enquiry: AI drafts each piece, a reviewer approves it, good learner reviews become testimonials, and every registration and enquiry joins this site\'s newsletter list.',
+            'description' => 'The newsletter, the blog, the testimonials and every enquiry: AI drafts each piece, a reviewer approves it, 5-star learner reviews become testimonials, and every registration and enquiry joins this site\'s newsletter list.',
             'guides' => array($this->_newsletterGuide(), $this->_blogGuide(), $this->_testimonialsGuide(), $this->_leadCaptureGuide(), $this->_reachSubscriberGuide()));
 
         // Security (user request 2026-12-26), every site, as on ai-lms-tms.
@@ -150,6 +152,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             'pre-class-info'             => '📅',
             'lesson-delivery'            => '📚',
             'class-evaluation-subflow'   => '📝',
+            'lms-course-reviews'         => '🌟',
             'certificate'                => '🎓',
             'swda-personal-form'         => '👤',
             'swda-company-form'          => '🏢',
@@ -1009,23 +1012,23 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         $m = 'MMD_Reviews_Model_Testimonials';
         $chars = $m::MIN_CHARS;
         $guide = $this->_guide('testimonials', 'Testimonials',
-            'Every hour: a learner review with good ratings and a meaningful comment of several lines is added to the testimonials on the website.',
+            'Every hour: a 5-star learner review with a meaningful comment of several lines is added to the testimonials on the website.',
             'Automatic flow',
-            'Learner review published → every hour: ratings of ' . $m::MIN_STAR . ' and 5 only? → comment of several lines? → AI reads it: real praise and no complaint? → on the homepage and the Testimonials page, in the learner\'s own words.',
+            'Learner review published → every hour: ' . $m::MIN_STAR . ' stars? → comment of several lines? → AI reads it: real praise and no complaint? → on the homepage and the Testimonials page, in the learner\'s own words.',
             'This workflow has no escalation and sends no email. A comment the AI could not read shows as Failed in the Execution tab and is tried again every hour for ' . $m::DAYS_BACK . ' days.',
             array(
                 array('kind' => 'start', 'who' => 'Learner', 'title' => 'A learner review is on the website', 'lines' => array(
-                    'WSQ classes: the course feedback given on the LMS, sent here in the evening',
+                    'WSQ classes: the course feedback given on the LMS, sent here in the evening' . (Mage::helper('mmd_workflowguides/status')->isSg() ? ' (Training → LMS Course Reviews)' : ''),
                     'Non-WSQ classes: the class feedback, published by the Class Evaluation Subflow',
                     'A review written on the course page, once staff approve it',
                 )),
                 array('kind' => 'timer', 'who' => 'This system', 'title' => 'Every hour', 'lines' => array(
                     'Checks the new reviews that have a comment, each one once',
                 )),
-                array('kind' => 'decision', 'who' => 'This system', 'title' => 'Good ratings?', 'next' => 'Yes', 'side' => array(
+                array('kind' => 'decision', 'who' => 'This system', 'title' => $m::MIN_STAR . ' stars?', 'next' => 'Yes', 'side' => array(
                     'label' => 'No',
                     'title' => 'Stays on the course page only',
-                    'lines' => array('Every rating must be ' . $m::MIN_STAR . ' or 5 stars, with an average of ' . $m::MIN_AVERAGE . ' or more'),
+                    'lines' => array('Every rating must be ' . $m::MIN_STAR . ' stars: the course, the trainer and the training environment'),
                 )),
                 array('kind' => 'decision', 'who' => 'This system', 'title' => 'Meaningful comment of several lines?', 'next' => 'Yes', 'side' => array(
                     'label' => 'No',
@@ -1055,7 +1058,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             ),
             'Testimonials Agentic Workflow'
         );
-        $guide['flow']['updated'] = '29 Dec 2026';
+        $guide['flow']['updated'] = '30 Dec 2026';
         return $guide;
     }
 
@@ -1447,7 +1450,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 )),
                 array('kind' => 'subflow', 'who' => 'Trainer', 'title' => 'Class Evaluation Subflow', 'opens' => 'class-evaluation-subflow', 'lines' => array(
                     'In the evening of the class\'s last day (18:30, or 22:30 after an evening class): the learners\' feedback is emailed to the trainer, Cc ' . ($cc ? implode(', ', $cc) : 'nobody (no list for this site)'),
-                    'Then added to the course page as reviews',
+                    'Those of ' . MMD_Reviews_Helper_Data::COURSE_PAGE_MIN_STARS . ' stars or more are then added to the course page as reviews',
                 )),
                 array('kind' => 'end', 'who' => 'This system', 'title' => 'Class delivered', 'lines' => array(
                     'Attendance counts towards the certificate (Certificate workflow); the review scores rank the trainer (Ranking Subflow)',
@@ -1469,10 +1472,11 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         $digest = Mage::getModel('mmd_feedbackform/cron_digest');
         $cc     = $digest->siteCc();
         $ccText = $cc ? implode(', ', $cc) : 'nobody (no list for this site)';
-        return $this->_guide('class-evaluation-subflow', 'Class Evaluation',
-            'The learners\' class feedback: emailed to the trainer in the evening of the class\'s last day (18:30, or 22:30 after an evening class), Cc ' . $ccText . ', then added to the course page as reviews.',
+        $min    = MMD_Reviews_Helper_Data::COURSE_PAGE_MIN_STARS;
+        $guide  = $this->_guide('class-evaluation-subflow', 'Class Evaluation',
+            'The learners\' class feedback: emailed to the trainer in the evening of the class\'s last day (18:30, or 22:30 after an evening class), Cc ' . $ccText . '; those of ' . $min . ' stars or more are added to the course page as reviews.',
             'Automatic flow',
-            'Learners give feedback by the class QR → every day at 18:30 (22:30 for evening classes): classes that have ended → feedback given? → Class Evaluation email to the trainer, Cc ' . $ccText . ' → reviews added to the course page → the scores rank the trainer.',
+            'Learners give feedback by the class QR → every day at 18:30 (22:30 for evening classes): classes that have ended → feedback given? → Class Evaluation email to the trainer, Cc ' . $ccText . ' → ' . $min . ' stars or more? → review added to the course page → the scores rank the trainer.',
             'This subflow has no escalation and emails no alert: a send that fails is shown in the Execution tab and tried again at the next run (18:30 or 22:30), for 7 days after the class.',
             array(
                 array('kind' => 'start', 'who' => 'Learner', 'title' => 'Learners give class feedback', 'lines' => array(
@@ -1493,17 +1497,74 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                     'Every response with its ratings and comments; learners are shown as Learner 1, 2, … so the trainer never sees who wrote what',
                     'Once per class; feedback that comes in after it is on the class page (View All Reviews)',
                 )),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => $min . ' stars or more?', 'next' => 'Yes', 'side' => $this->_reviewHeldSide()),
                 array('kind' => 'process', 'who' => 'This system', 'title' => 'Added to the website reviews', 'lines' => array(
-                    'In the same run, the class\'s feedback is published as reviews on the course page, and the course\'s star rating is updated',
+                    'In the same run, the review is published on the course page, and the course\'s star rating is updated',
                     'Late feedback is published at the next run; reviews written on the course page itself still wait for staff approval',
-                    'A good review with a meaningful comment is then added to the testimonials too (Marketing → Testimonials)',
+                    'A 5-star review with a meaningful comment is then added to the testimonials too (Marketing → Testimonials)',
                 )),
                 array('kind' => 'end', 'who' => 'This system', 'title' => 'Reviews on the course page', 'opens' => 'trainer-ranking-subflow', 'lines' => array(
-                    'The review scores rank the trainer for the next invitations (Ranking Subflow)',
+                    'The review scores rank the trainer for the next invitations (Ranking Subflow), those not on the course page included',
                 )),
             ),
             'Class Evaluation Subflow'
         );
+        $guide['flow']['updated'] = '30 Dec 2026';
+        return $guide;
+    }
+
+    /** The "No" branch of "3 stars or more?", shared by the two course review flows. */
+    protected function _reviewHeldSide()
+    {
+        return array(
+            'label' => 'No',
+            'title' => 'Held for staff',
+            'lines' => array(
+                'The average of the learner\'s star ratings is under ' . MMD_Reviews_Helper_Data::COURSE_PAGE_MIN_STARS . ': not shown on the course page',
+                'It waits as Pending in Course Reviews → All Reviews, where staff can approve or reject it',
+            ),
+        );
+    }
+
+    /**
+     * Training → LMS Course Reviews (Singapore only, staff only; user request 2026-12-30): the LMS sends
+     * each learner's course feedback of a WSQ class, and it becomes a review on the course page.
+     * Code: lms_feedback_review_api.php; ai-lms-tms lib/feedback/postReview.ts, called by
+     * pages/api/external/auto-send-class-evaluation.ts and pages/api/feedback-form/submit.ts.
+     */
+    protected function _lmsCourseReviewsGuide()
+    {
+        $min   = MMD_Reviews_Helper_Data::COURSE_PAGE_MIN_STARS;
+        $guide = $this->_guide('lms-course-reviews', 'LMS Course Reviews',
+            'WSQ classes: the course feedback learners give on the LMS is sent here, and a review of ' . $min . ' stars or more is added to the course page.',
+            'Automatic flow',
+            'Learner gives course feedback on the LMS → the LMS emails the trainer and sends the feedback here in the evening → course found → ' . $min . ' stars or more? → review on the course page.',
+            'This workflow sends no email here. A feedback this website could not take shows as Failed in the Execution tab; the LMS sends it again at its next evening run and alerts its admin.',
+            array(
+                array('kind' => 'start', 'who' => 'Learner', 'title' => 'Learner gives course feedback on the LMS', 'lines' => array(
+                    'At the end of a WSQ class: 1 to 5 stars for the course, the trainer and the training environment, and a comment',
+                )),
+                array('kind' => 'process', 'who' => 'LMS', 'title' => 'The LMS sends the feedback here', 'lines' => array(
+                    'In the evening of the class\'s last day, with its Class Evaluation email to the trainer; late feedback goes at the next evening run',
+                    'One review per learner per class; the same feedback is never added twice',
+                )),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'Course on this website?', 'escalate' => $this->_screenEsc(
+                    'No course with that code',
+                    'Check the course code on this website and in the LMS. The LMS sends the feedback again at its next evening run.',
+                    'Shown as Failed in the Execution tab; the LMS alerts its admin')),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => $min . ' stars or more?', 'next' => 'Yes', 'side' => $this->_reviewHeldSide()),
+                array('kind' => 'process', 'who' => 'This system', 'title' => 'Added to the course page', 'lines' => array(
+                    'Published at once, and the course\'s star rating is updated',
+                    'The learner\'s words and ratings are not changed; feedback with no comment is added with its stars',
+                )),
+                array('kind' => 'end', 'who' => 'Visitor', 'title' => 'Review on the course page', 'opens' => 'testimonials', 'lines' => array(
+                    'A 5-star review with a meaningful comment is then added to the testimonials too',
+                )),
+            ),
+            'LMS Course Reviews Agentic Workflow'
+        );
+        $guide['flow']['updated'] = '30 Dec 2026';
+        return $guide;
     }
 
     /**

@@ -143,6 +143,10 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                     $draftsOn ? '' : $this->__('AI reply drafts are off on this site: each enquiry is still saved, emailed to staff and added to the newsletter list, and staff reply by hand.'));
             case 'class-evaluation-subflow':
                 return $this->_scheduled(array('mmd_feedbackform_digest' => $this->__('Class Evaluation email and reviews (daily 18:30 and 22:30)')), '');
+            case 'lms-course-reviews':
+                return (string) Mage::getStoreConfig('mmd_company/api/kael_review_key', 0) !== '' || getenv('KAEL_REVIEW_API_KEY')
+                    ? $this->_make('active', 'ok', $this->__('Runs the moment the LMS sends a learner\'s course feedback. It has no scheduled job here.'), null)
+                    : $this->_make('inactive', 'off', $this->__('The key the LMS uses to send reviews is not set on this site.'), null);
             case 'swda-personal-form':
             case 'swda-company-form':
                 return Mage::helper('mmd_swdaform/lms')->enabled() && Mage::getSingleton('courses/lmsOrderPush')->lmsConnection()

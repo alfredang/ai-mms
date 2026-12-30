@@ -8,6 +8,13 @@
  */
 class MMD_Reviews_Helper_Data extends Mage_Core_Helper_Abstract
 {
+    /**
+     * A learner's class feedback goes on the course page by itself from this average star rating
+     * (user rule 2026-12-30); a lower one stays Pending for staff to read. Used by the class
+     * feedback (FeedbackForm/Model/Cron/Digest.php) and the LMS (lms_feedback_review_api.php).
+     */
+    const COURSE_PAGE_MIN_STARS = 3;
+
     /** Homepage strip size. */
     const HOME_LIMIT = 4;
 

@@ -61,17 +61,22 @@ live:
 
 | Average | Status | Visible on the storefront? |
 |---|---|---|
-| **> 2.0** | `APPROVED` (1) | Yes, immediately |
-| **≤ 2.0** | `PENDING` (2) | **No** — held for a human |
+| **≥ 3.0** | `APPROVED` (1) | Yes, immediately |
+| **< 3.0** | `PENDING` (2) | **No** — held for a human |
 
-A held review waits in **Catalog → Reviews and Ratings → Pending Reviews** for
+A held review waits as Pending in **Course Reviews → All Reviews** for
 an admin to read and approve or reject. Magento aggregates only *approved*
 reviews, so a pending one does not move the product's public star average;
 approving it later re-aggregates automatically.
 
-This matches the threshold applied retroactively by migration
-`898-low-rated-reviews-to-pending.sql`, so historical and new reviews are
-moderated by the same rule.
+The limit is `MMD_Reviews_Helper_Data::COURSE_PAGE_MIN_STARS` (user rule
+2026-12-30), shared with the non-WSQ class feedback
+(`MMD_FeedbackForm_Model_Cron_Digest::publishReviews`). It was "above 2.0"
+before; reviews already published were left as they are.
+
+Every submission is a run in **Agentic Workflows → Training → LMS Course
+Reviews → Execution**: received, course found, stars, added or held. A course
+code that is not on the site shows as Failed there.
 
 ## Idempotency
 
@@ -133,9 +138,10 @@ curl -X POST 'https://www.tertiarycourses.com.sg/lms_feedback_review_api.php' \
 
 ## LMS caller
 
-`lib/feedback/postReview.ts` in the ai-lms-tms repo, invoked from
-`pages/api/feedback-form/submit.ts` after the response row is written. It needs
-two env vars:
+`lib/feedback/postReview.ts` in the ai-lms-tms repo, called by the evening Class
+Evaluation job (`pages/api/external/auto-send-class-evaluation.ts`), and by
+`pages/api/feedback-form/submit.ts` at once for a class that is only on the
+calendar. It needs two env vars:
 
 ```
 STOREFRONT_REVIEW_API_URL=https://www.tertiarycourses.com.sg/lms_feedback_review_api.php

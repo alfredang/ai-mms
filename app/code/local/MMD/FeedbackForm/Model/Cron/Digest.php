@@ -15,7 +15,8 @@
  *
  * The same job publishes the reviews: a QR / app submission is saved PENDING
  * and goes live on the course page at 18:30 on the class's last day (a late
- * response goes live at the next 18:30). See publishReviews().
+ * response goes live at the next 18:30) when it is 3 stars or more on average
+ * (user rule 2026-12-30). See publishReviews().
  */
 class MMD_FeedbackForm_Model_Cron_Digest
 {
@@ -83,8 +84,9 @@ class MMD_FeedbackForm_Model_Cron_Digest
     {
         $t0 = microtime(true);
         try {
-            $n = $this->publishReviews();
-            $published = $n ? array('ok', $n . ' review(s) added') : array('skip', 'No new review');
+            list($n, $held) = $this->publishReviews();
+            $published = array($n ? 'ok' : 'skip', ($n ? $n . ' review(s) added' : 'No new review')
+                . ($held ? '; ' . $held . ' under ' . MMD_Reviews_Helper_Data::COURSE_PAGE_MIN_STARS . ' stars wait for staff in Course Reviews' : ''));
         } catch (Exception $e) {
             Mage::log('Class review publish error: ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
             $published = array('error', $e->getMessage());
@@ -160,12 +162,14 @@ class MMD_FeedbackForm_Model_Cron_Digest
     }
 
     /**
-     * Approve every pending class-feedback review whose class has reached its
-     * last day (site-local date), then refresh the product rating summaries
-     * and the course page cache. Reviews from the storefront "Write Your Own
-     * Review" form are not linked to a class and are left for moderation.
+     * Approve every pending class-feedback review of 3 stars or more on average
+     * whose class has reached its last day (site-local date), then refresh the
+     * product rating summaries and the course page cache. A lower one stays
+     * Pending for staff (it is still in the trainer's email). Reviews from the
+     * storefront "Write Your Own Review" form are not linked to a class and are
+     * left for moderation.
      *
-     * @return int number of reviews published
+     * @return int[] reviews published, reviews waiting for staff
      */
     public function publishReviews()
     {
@@ -175,7 +179,8 @@ class MMD_FeedbackForm_Model_Cron_Digest
         $today    = Mage::getModel('core/date')->date('Y-m-d');
 
         $rows = $read->fetchAll(
-            "SELECT r.review_id, r.entity_pk_value AS product_id
+            "SELECT r.review_id, r.entity_pk_value AS product_id,
+                    (SELECT AVG(v.value) FROM `" . $resource->getTableName('rating_option_vote') . "` v WHERE v.review_id = r.review_id) AS average
                FROM `" . $resource->getTableName('mmd_feedback_review_run') . "` l
                JOIN `" . $resource->getTableName('review') . "` r ON r.review_id = l.review_id
                JOIN `" . $resource->getTableName('course_runs') . "` cr ON cr.run_id = l.run_id
@@ -184,7 +189,10 @@ class MMD_FeedbackForm_Model_Cron_Digest
                 AND " . $this->_endedSql($today),
             array(Mage_Review_Model_Review::STATUS_PENDING, $today)
         );
-        if (!$rows) return 0;
+        $waiting = count($rows);
+        $rows    = array_filter($rows, function ($r) { return (float) $r['average'] >= MMD_Reviews_Helper_Data::COURSE_PAGE_MIN_STARS; });
+        $waiting -= count($rows);
+        if (!$rows) return array(0, $waiting);
 
         $ids = array_map('intval', array_column($rows, 'review_id'));
         $write->update(
@@ -201,7 +209,7 @@ class MMD_FeedbackForm_Model_Cron_Digest
         }
 
         Mage::log(sprintf('Class reviews published — reviews:%d courses:%d', count($ids), count($byProduct)), Zend_Log::INFO, self::LOG_FILE);
-        return count($ids);
+        return array(count($ids), $waiting);
     }
 
     /**

@@ -114,6 +114,12 @@ class MMD_WorkflowGuides_Model_Execution
                 'check'   => 'Learners gave feedback?',
                 'email'   => 'Class Evaluation email to the trainer',
             )),
+            'lms-course-reviews' => array('unit' => 'One learner\'s course feedback', 'steps' => array(
+                'feedback' => 'Course feedback given on the LMS',
+                'course'   => 'Course on this website?',
+                'rating'   => '3 stars or more?',
+                'add'      => 'Added to the course page',
+            )),
             'certificate' => array('unit' => 'One certificate, or one daily run with none due', 'steps' => $job + array(
                 'ended'    => 'The class has ended',
                 'eligible' => 'Attendance enough?',
@@ -162,7 +168,7 @@ class MMD_WorkflowGuides_Model_Execution
             )),
             'testimonials' => array('unit' => 'One learner review with a comment', 'steps' => $job + array(
                 'review'  => 'A learner review is on the website',
-                'rating'  => 'Good ratings?',
+                'rating'  => '5 stars?',
                 'comment' => 'Meaningful comment of several lines?',
                 'ai'      => 'AI reads it: real praise?',
                 'add'     => 'Added to the testimonials',
