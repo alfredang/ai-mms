@@ -1125,7 +1125,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             ),
             'Testimonials Agentic Workflow'
         );
-        $guide['flow']['updated'] = '1 Jan 2027';
+        $guide['flow']['updated'] = '2 Jan 2027';
         return $guide;
     }
 

@@ -22,7 +22,7 @@ class MMD_Reviews_Model_Testimonials
     /** Every rating at least this: 5-star reviews only (user rule 2026-12-30; 4 and 5 before). */
     const MIN_STAR      = 5;
     /** A comment that fills several lines on the page. */
-    const MIN_CHARS     = 150;
+    const MIN_CHARS     = 100;
     const MIN_SENTENCES = 2;
     /** Two comments on one course this alike (percent) are the same testimonial. */
     const SAME_PERCENT  = 85;
