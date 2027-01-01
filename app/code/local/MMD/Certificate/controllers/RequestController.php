@@ -10,7 +10,8 @@ class MMD_Certificate_RequestController extends Mage_Core_Controller_Front_Actio
     public function preDispatch()
     {
         parent::preDispatch();
-        if (!Mage::helper('mmd_workflowguides/status')->isSg()) {
+        // The forward comes back through this controller: let noRoute itself run, or it never ends.
+        if (!Mage::helper('mmd_workflowguides/status')->isSg() && strtolower($this->getRequest()->getActionName()) !== 'noroute') {
             $this->setFlag('', self::FLAG_NO_DISPATCH, true);
             $this->_forward('noRoute');
         }
