@@ -16,8 +16,12 @@
  *   Non-WSQ (C code): done and recorded here. The learner's roster row is removed; a class with nobody
  *     left is removed (so it leaves the Admin Calendar) with its Google Calendar events.
  *   Both: an alert To the Finance team, Cc the Operations team, with whether a refund is needed, the
- *     refund amount, what the order says and the class details; a confirmation to the learner once
- *     they are off the class. No money moves here: Finance makes the refund.
+ *     refund amount, what the order says and the class details; one email to the learner once they are
+ *     off the class. No money moves here: Finance makes the refund.
+ *   The learner's email (user request 2027-01-02): for a WSQ class the LMS sends it when its answer says
+ *     learnerEmail = tms, because only the LMS knows every number it cancelled (enrolment ID, invoices,
+ *     grant, SkillsFuture Credit claim). Otherwise, and for every non-WSQ class, this site sends
+ *     CONFIRM_TEMPLATE, so the learner gets exactly one email whichever system is deployed first.
  *
  * Google is never called from the learner's request: the calendar work is noted on the row
  * (gcal_cleanup) and the every-minute job does it, always with sendUpdates=none (Google emails nobody).
@@ -152,8 +156,13 @@ class MMD_Refund_Model_Service extends MMD_Reschedule_Model_Service
         }
         Mage::log('request ' . $lead->getId() . ' ' . $lead->getCourseCode() . ' ' . $lead->getEmail() . ': '
             . $status . ' - ' . $lead->getResultNote(), null, self::LOG_FILE);
-        $confirmed = $status === 'success' ? (bool) $this->sendConfirmation($lead) : null;
-        $this->_execution($lead, $this->_outcomeSteps($lead, $confirmed), $t0);
+        $byLms     = $status === 'success' && $lead->getEmailedByLms();
+        $confirmed = $status === 'success' && !$byLms ? (bool) $this->sendConfirmation($lead) : null;
+        $steps     = $this->_outcomeSteps($lead, $confirmed);
+        if ($byLms) {
+            $steps['confirm'] = array('ok', 'Sent by the LMS, with everything that was cancelled and its number');
+        }
+        $this->_execution($lead, $steps, $t0);
         return $status;
     }
 
@@ -207,7 +216,7 @@ class MMD_Refund_Model_Service extends MMD_Reschedule_Model_Service
     /** WSQ: the LMS takes the learner off the class, cancels an emptied class and keeps the record. */
     protected function _withdrawWsq(Mage_Core_Model_Abstract $lead)
     {
-        $answer = $this->_lms('POST', array('dryRun' => false, 'request' => array(
+        $answer = $this->_lms('POST', array('dryRun' => false, 'tmsEmailsLearner' => true, 'request' => array(
             'sourceSite'          => (string) $lead->getStoreCode(),
             'sourceId'            => (int) $lead->getId(),
             'learnerName'         => (string) $lead->getName(),
@@ -235,6 +244,8 @@ class MMD_Refund_Model_Service extends MMD_Reschedule_Model_Service
             $lead->setLmsStatus('pushed');
             $summary = isset($json['summary']) ? (string) $json['summary'] : '';
             if (!empty($json['removed'])) {
+                // Not a column: read by process() in this same request.
+                $lead->setEmailedByLms(isset($json['learnerEmail']) && $json['learnerEmail'] === 'tms');
                 return $this->_record($lead, 'success', $summary !== '' ? $summary : 'Removed from the class in the LMS.');
             }
             // Recorded in the LMS, nobody taken off a class (the learner typed the course details).
@@ -255,7 +266,25 @@ class MMD_Refund_Model_Service extends MMD_Reschedule_Model_Service
 
     /* ------------------------------------------------------------------ emails */
 
-    /** The learner's confirmation once they are off the class. */
+    /** The course's page on this site, for a learner who wants another date; '' when it is not on sale. */
+    protected function _courseUrl($sku)
+    {
+        try {
+            $store = Mage::app()->getDefaultStoreView();
+            $id    = (int) Mage::getModel('catalog/product')->getIdBySku(trim((string) $sku));
+            if (!$id || !$store) return '';
+            $product = Mage::getModel('catalog/product')->setStoreId($store->getId())->load($id);
+            if ((int) $product->getStatus() !== Mage_Catalog_Model_Product_Status::STATUS_ENABLED || !$product->getUrlKey()) return '';
+            // The request path, not getProductUrl(): this also runs from the admin and from cron.
+            $path = Mage::getResourceModel('core/url_rewrite')->getRequestPathByIdPath('product/' . $id, $store);
+            return $path ? $store->getBaseUrl(Mage_Core_Model_Store::URL_TYPE_LINK) . ltrim($path, '/') : '';
+        } catch (Exception $e) {
+            Mage::logException($e);
+            return '';
+        }
+    }
+
+    /** The learner's confirmation once they are off the class, when the LMS does not send it. */
     public function sendConfirmation(Mage_Core_Model_Abstract $lead)
     {
         try {
@@ -274,6 +303,10 @@ class MMD_Refund_Model_Service extends MMD_Reschedule_Model_Service
                     'course_title' => $esc->escapeHtml((string) $lead->getCourse()),
                     'course_code'  => $esc->escapeHtml((string) $lead->getCourseCode()),
                     'class_date'   => $esc->escapeHtml($this->dateRange($lead->getCourseStartDate(), $lead->getCourseEndDate())),
+                    'class_id'     => $esc->escapeHtml((string) ($lead->getClassRef() ?: $lead->getRunId())),
+                    'order_ref'    => $esc->escapeHtml((string) $lead->getOrderRef()),
+                    'paid_text'    => $esc->escapeHtml((string) $lead->getNetAmountPaid()),
+                    'course_url'   => $esc->escapeHtml($this->_courseUrl($lead->getCourseCode())),
                     'refund_text'  => $esc->escapeHtml($this->refundNeeded($lead->getRefundAmount()) ? (string) $lead->getRefundAmount() : 'None'),
                     'store_name'   => $esc->escapeHtml((string) Mage::getStoreConfig('general/store_information/name')),
                 ));

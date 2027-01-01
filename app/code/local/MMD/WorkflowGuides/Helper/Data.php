@@ -527,7 +527,8 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                     'TPGateway refuses the cancel: the withdrawal goes on and What Happened says so; staff cancel it in the LMS',
                     'A learner marked present, or a class that has started, is not changed: the request is Failed and staff decide',
                     'The LMS does not answer: the request is Pending and sent again every hour (24 times at most)',
-                    'Then the same alert, confirmation email and status Success as below',
+                    'The LMS then cancels the learner\'s SkillsFuture Credit claim and the net fee, grant and SkillsFuture Credit invoices, and sends the learner one email with every number, the refund requested, other dates and the course link',
+                    'Then the same alert and status Success as below. This website sends its own confirmation only when the LMS says it will not',
                 ),
             ));
         }
@@ -559,7 +560,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             $fin, $ops
         ));
         $nodes[] = array('kind' => 'process', 'who' => 'Learner', 'title' => '✉ Withdrawal confirmation to the learner', 'lines' => array(
-            'Course title, course code, class date and the refund requested',
+            'Course title, course code, class ID, class date, order number, the amount paid, the refund requested and the course link for another date',
             'Finance replies about any refund within 7 working days',
         ));
         $nodes[] = array('kind' => 'end', 'who' => 'This system', 'title' => 'Status: Success', 'lines' => array(
@@ -571,12 +572,12 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             'Automatic flow',
             'Learner asks on the website → request recorded → '
             . ($isSg ? 'WSQ (TGS-) class? Yes: the LMS takes the learner off the class and keeps the record. No: ' : '')
-            . 'taken off the class here → class has no learner left: cancelled, removed from the Admin Calendar and Google Calendar (no Google email) → alert To Finance, Cc Operations, with the refund amount and class details → confirmation to the learner → status Success.',
+            . 'taken off the class here → class has no learner left: cancelled, removed from the Admin Calendar and Google Calendar (no Google email) → alert To Finance, Cc Operations, with the refund amount and class details → one email to the learner → status Success.',
             'Every withdrawal emails the Finance team, Cc the Operations team. The escalation is that same email when the withdrawal was not completed. The teams are set in Company Setting → Teams.',
             $nodes,
             'Class Withdrawal Agentic Flow'
         );
-        $guide['flow']['updated'] = '21 Dec 2026';
+        $guide['flow']['updated'] = '2 Jan 2027';
         return $guide;
     }
 
