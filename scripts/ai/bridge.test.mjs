@@ -16,7 +16,7 @@ test('Codex SDK pins OAuth, model, sandbox, and disables non-research tools', ()
   assert.equal(Object.keys(options.config.features).length, 17);
   assert.ok(Object.values(options.config.features).every(value => value === false));
   assert.deepEqual(threadOptions('/private-session', false), {
-    model: 'gpt-5.6-sol', sandboxMode: 'read-only', workingDirectory: '/private-session',
+    model: 'gpt-5.6-luna', sandboxMode: 'read-only', workingDirectory: '/private-session',
     skipGitRepoCheck: true, approvalPolicy: 'never', webSearchMode: 'disabled',
   });
   assert.equal(threadOptions('/private-session', true).webSearchMode, 'live');

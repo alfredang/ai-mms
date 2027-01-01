@@ -40,6 +40,14 @@
              the edit form, which posts through Mage_Adminhtml's review
              controller — an observer avoids rewriting that controller). -->
         <events>
+            <review_save_before>
+                <observers>
+                    <mmd_reviews_emoji>
+                        <class>mmd_reviews/observer</class>
+                        <method>keepTextAfterEmoji</method>
+                    </mmd_reviews_emoji>
+                </observers>
+            </review_save_before>
             <review_save_after>
                 <observers>
                     <mmd_reviews_featured>

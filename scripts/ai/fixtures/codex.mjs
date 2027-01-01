@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 assert.equal(process.env.OPENAI_API_KEY, undefined);
 assert.equal(process.env.ANTHROPIC_API_KEY, undefined);
-assert.equal(args[args.indexOf('--model') + 1], 'gpt-5.6-sol');
+assert.equal(args[args.indexOf('--model') + 1], 'gpt-5.6-luna');
 assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only');
 assert.ok(args.includes('features.shell_tool=false'));
 assert.ok(args.includes('web_search="disabled"'));

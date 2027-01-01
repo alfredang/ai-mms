@@ -1082,7 +1082,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             'Every hour: a 5-star learner review with a meaningful comment of several lines is added to the testimonials on the website.',
             'Automatic flow',
             'Learner review published → every hour: ' . $m::MIN_STAR . ' stars? → comment of several lines? → AI reads it: real praise and no complaint? → on the homepage and the Testimonials page, in the learner\'s own words.',
-            'This workflow has no escalation and sends no email. A comment the AI could not read shows as Failed in the Execution tab and is tried again every hour for ' . $m::DAYS_BACK . ' days.',
+            'This workflow has no escalation and sends no email. When Claude does not answer, OpenAI reads the comment. A comment neither could read shows as Failed in the Execution tab and is tried again every hour for ' . $m::DAYS_BACK . ' days; the other reviews are still checked.',
             array(
                 array('kind' => 'start', 'who' => 'Learner', 'title' => 'A learner review is on the website', 'lines' => array(
                     'WSQ classes: the course feedback given on the LMS, sent here in the evening' . (Mage::helper('mmd_workflowguides/status')->isSg() ? ' (Training → LMS Course Reviews)' : ''),
@@ -1125,7 +1125,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             ),
             'Testimonials Agentic Workflow'
         );
-        $guide['flow']['updated'] = '30 Dec 2026';
+        $guide['flow']['updated'] = '1 Jan 2027';
         return $guide;
     }
 

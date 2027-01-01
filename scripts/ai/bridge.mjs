@@ -5,7 +5,8 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 
 // PHP supplies a private working directory and an allowlisted environment.
 // Never inherit the web application's environment into either SDK subprocess.
-// gpt-5.6-sol reaches web search only through Code Mode, so it is on for research
+// gpt-5.6-luna replaced gpt-5.6-sol, retired in Dec 2026 (newer models need a newer codex-sdk).
+// The model reaches web search only through Code Mode, so it is on for research
 // runs alone; every other run keeps it off. Shell and the sandbox stay locked either way.
 export function codexOptions(dir, webSearch = false) {
   const researchOnly = ['code_mode', 'code_mode_host'];
@@ -27,7 +28,7 @@ export function codexOptions(dir, webSearch = false) {
 
 export function threadOptions(dir, webSearch) {
   return {
-    model: 'gpt-5.6-sol', sandboxMode: 'read-only', workingDirectory: dir,
+    model: 'gpt-5.6-luna', sandboxMode: 'read-only', workingDirectory: dir,
     skipGitRepoCheck: true, approvalPolicy: 'never',
     webSearchMode: webSearch ? 'live' : 'disabled',
   };

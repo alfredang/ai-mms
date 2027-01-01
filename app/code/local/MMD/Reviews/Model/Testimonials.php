@@ -53,8 +53,9 @@ class MMD_Reviews_Model_Testimonials
     public function process($sinceUtc, array $options = array())
     {
         $options += array('dry' => false, 'limit' => self::AI_PER_RUN, 'trigger' => 'Scheduled job (hourly)', 'skip' => array());
-        $out   = array();
-        $reads = 0;
+        $out    = array();
+        $reads  = 0;
+        $aiDown = '';   // once the AI fails it is not asked again in this run; the rules still are
         foreach ($this->_reviews($sinceUtc) as $r) {
             if (in_array((int) $r['review_id'], $options['skip'], true)) continue;
             $t0    = microtime(true);
@@ -63,9 +64,10 @@ class MMD_Reviews_Model_Testimonials
             $headline = '';
             $error    = false;
             if ($no === '') {
-                if ($reads >= $options['limit']) break;
-                $reads++;
+                if ($reads >= $options['limit']) continue;
                 try {
+                    if ($aiDown !== '') throw new DomainException($aiDown);
+                    $reads++;
                     $ai = $this->_read($r);
                     $no = $ai['testimonial'] ? '' : $ai['reason'];
                     $headline    = $ai['headline'];
@@ -74,7 +76,8 @@ class MMD_Reviews_Model_Testimonials
                     $error       = true;
                     $no          = $e->getMessage();
                     $steps['ai'] = array('error', 'The AI did not answer. Tried again every hour for ' . self::DAYS_BACK . ' days.');
-                    Mage::log('Review ' . $r['review_id'] . ': ' . $no, Zend_Log::WARN, self::LOG_FILE);
+                    if ($aiDown === '') Mage::log('Review ' . $r['review_id'] . ': ' . $no, Zend_Log::WARN, self::LOG_FILE);
+                    if ($e instanceof DomainException) $aiDown = $no;   // no connection, not one odd answer
                 }
             }
             $verdict = $error ? 'error' : ($no === '' ? 'added' : 'not_added');
@@ -95,7 +98,6 @@ class MMD_Reviews_Model_Testimonials
             }
             $out[] = array('review_id' => (int) $r['review_id'], 'name' => $r['nickname'], 'sku' => $r['sku'],
                 'verdict' => $verdict, 'reason' => $no, 'headline' => $headline);
-            if ($error) break;   // the AI is down: the rest would only wait for it too
         }
         return $out;
     }
@@ -210,9 +212,7 @@ class MMD_Reviews_Model_Testimonials
             . "Headline: 3 to 9 words of praise, using only words that are in the comment, first letter a capital, no full stop, no name of a person.\n\n"
             . '{"testimonial": true or false, "reason": "one short plain sentence for staff", "headline": "..."}';
 
-        $provider = Mage::getModel('mmd_rolemanager/aiProvider');
-        $answer   = $provider->usesManagedClient() ? $provider->invoke($prompt, $system)
-            : Mage::getModel('mmd_rolemanager/aiSeo')->invokeClaude($system . "\n\n" . $prompt);
+        $answer = $this->_ask($prompt, $system);
         $json = preg_match('/\{.*\}/s', (string) $answer, $m) ? json_decode($m[0], true) : null;
         if (!is_array($json) || !is_bool($json['testimonial'] ?? null)) {
             throw new Exception('The AI answer could not be read');
@@ -222,6 +222,20 @@ class MMD_Reviews_Model_Testimonials
             'reason'      => mb_substr(trim((string) ($json['reason'] ?? '')), 0, 250) ?: ($json['testimonial'] ? 'Real praise' : 'Not a testimonial'),
             'headline'    => $this->_headline((string) ($json['headline'] ?? ''), $r['detail']),
         );
+    }
+
+    /** The site's AI; when Claude does not answer, the OpenAI login of the site (the review is public text). */
+    protected function _ask($prompt, $system)
+    {
+        $provider = Mage::getModel('mmd_rolemanager/aiProvider');
+        try {
+            return $provider->usesManagedClient() ? $provider->invoke($prompt, $system)
+                : Mage::getModel('mmd_rolemanager/aiSeo')->invokeClaude($system . "\n\n" . $prompt);
+        } catch (Exception $e) {
+            if ($provider->isOpenAi() || !$provider->hasOpenAiAuth()) throw $e;
+            Mage::log($e->getMessage() . ' OpenAI asked instead.', Zend_Log::WARN, self::LOG_FILE);
+            return $provider->invokeOpenAiOnly($prompt, $system);
+        }
     }
 
     /** The headline, or '' when it is not made of the learner's own words. */

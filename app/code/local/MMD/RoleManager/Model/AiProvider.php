@@ -4,7 +4,7 @@ class MMD_RoleManager_Model_AiProvider
 {
     const PROVIDER_PATH = 'mmd_ai/provider';
     const AUTH_PATH = 'mmd_ai/openai/oauth_encrypted';
-    const OPENAI_MODEL = 'gpt-5.6-sol';
+    const OPENAI_MODEL = 'gpt-5.6-luna';
     const CLAUDE_MODEL = 'claude-opus-5';
     const CLAUDE_AUTH_PATH = 'mmd_ai/claude/oauth_encrypted';
     const FALLBACK_PATH = 'mmd_ai/openai/fallback_claude';
