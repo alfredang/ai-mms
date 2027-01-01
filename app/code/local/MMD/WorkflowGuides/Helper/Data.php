@@ -1088,7 +1088,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             'This workflow has no escalation and sends no email. When Claude does not answer, OpenAI reads the comment. A comment neither could read shows as Failed in the Execution tab and is tried again every hour for ' . $m::DAYS_BACK . ' days; the other reviews are still checked.',
             array(
                 array('kind' => 'start', 'who' => 'Learner', 'title' => 'A learner review is on the website', 'lines' => array(
-                    'WSQ classes: the course feedback given on the LMS, sent here in the evening' . (Mage::helper('mmd_workflowguides/status')->isSg() ? ' (Training → LMS Course Reviews)' : ''),
+                    'WSQ classes: the course feedback given on the LMS, sent here the moment it is submitted' . (Mage::helper('mmd_workflowguides/status')->isSg() ? ' (Training → LMS Course Reviews)' : ''),
                     'Non-WSQ classes: the class feedback, published by the Class Evaluation Subflow',
                     'A review written on the course page, once staff approve it',
                 )),
@@ -1620,14 +1620,14 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         $guide = $this->_guide('lms-course-reviews', 'LMS Course Reviews',
             'WSQ classes: the course feedback learners give on the LMS is sent here, and a review of ' . $min . ' stars or more is added to the course page.',
             'Automatic flow',
-            'Learner gives course feedback on the LMS → the LMS emails the trainer and sends the feedback here in the evening → course found → ' . $min . ' stars or more? → review on the course page.',
+            'Learner gives course feedback on the LMS → the LMS sends it here at once (and emails the trainer at 7:30 PM) → course found → ' . $min . ' stars or more? → review on the course page.',
             'This workflow sends no email here. A feedback this website could not take shows as Failed in the Execution tab; the LMS sends it again at its next evening run and alerts its admin.',
             array(
                 array('kind' => 'start', 'who' => 'Learner', 'title' => 'Learner gives course feedback on the LMS', 'lines' => array(
                     'At the end of a WSQ class: 1 to 5 stars for the course, the trainer and the training environment, and a comment',
                 )),
                 array('kind' => 'process', 'who' => 'LMS', 'title' => 'The LMS sends the feedback here', 'lines' => array(
-                    'In the evening of the class\'s last day, with its Class Evaluation email to the trainer; late feedback goes at the next evening run',
+                    'The moment the learner submits it; one that did not get through goes again with the LMS\'s 7:30 PM run, which also emails the trainer the Class Evaluation',
                     'One review per learner per class; the same feedback is never added twice',
                 )),
                 array('kind' => 'decision', 'who' => 'This system', 'title' => 'Course on this website?', 'escalate' => $this->_screenEsc(

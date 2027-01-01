@@ -138,10 +138,11 @@ curl -X POST 'https://www.tertiarycourses.com.sg/lms_feedback_review_api.php' \
 
 ## LMS caller
 
-`lib/feedback/postReview.ts` in the ai-lms-tms repo, called by the evening Class
-Evaluation job (`pages/api/external/auto-send-class-evaluation.ts`), and by
-`pages/api/feedback-form/submit.ts` at once for a class that is only on the
-calendar. It needs two env vars:
+`lib/feedback/postReview.ts` in the ai-lms-tms repo, through
+`lib/feedback/storefrontReview.ts`: at once when the learner submits the feedback
+(`pages/api/feedback-form/submit.ts`, `pages/api/mobile/feedback.ts`), and again by
+the 7:30 PM Class Evaluation job (`pages/api/external/auto-send-class-evaluation.ts`)
+for a response that did not get through. It needs two env vars:
 
 ```
 STOREFRONT_REVIEW_API_URL=https://www.tertiarycourses.com.sg/lms_feedback_review_api.php
