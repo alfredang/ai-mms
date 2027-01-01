@@ -334,6 +334,10 @@ guest replies. Learner and assigned trainer emails are sent separately after
 the MMS save. A warning about sync or email means the MMS change was saved
 and the external result needs checking. There is no SSG call.
 
+On Singapore, once its classes are on the LMS Admin Calendar, **Reschedule Day** is not
+shown: staff change the days on the LMS Admin Calendar (**Open in LMS** on the class
+page), and `move_session_day` also sends the class to the LMS.
+
 ### op: remove_class
 Fields: `class_id` (req), `force?`.
 
@@ -406,6 +410,8 @@ Calendar event straight away (the event is created if the class had none; the Me
 event's title, time, venue and link from the class, `remove_learner` takes the learner off the
 event, and `remove_class` deletes it. Google never emails the
 learner. If Google is unreachable the op still succeeds; an admin can press **Sync to Google Calendar** on the class page.
+On Singapore (since 2026-12-29) the class goes to the LMS Admin Calendar first and the LMS writes Google Calendar; the button
+is **Sync to LMS Admin Calendar**. The ops, their fields and their answers are the same.
 
 Put a learner on a class, or take them off. On any other site you get `404 not_available`.
 

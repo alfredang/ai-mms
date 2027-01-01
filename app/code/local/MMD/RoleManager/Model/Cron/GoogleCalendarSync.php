@@ -73,6 +73,11 @@
  *    then every class reports "co-host not set: ..." and nothing else is affected.
  *
  * Kill switch: mmd/gcal_sync/enabled = 0.
+ *
+ * SINGAPORE (user request 2026-12-28): with mmd/lms_class_calendar/enabled = 1 this site writes
+ * nothing to Google Calendar. Every public method below hands the class to
+ * MMD_RoleManager_Model_LmsClassCalendar, which sends it to the LMS Admin Calendar; the LMS writes
+ * Google Calendar from there. Malaysia and Ghana keep writing Google themselves.
  */
 class MMD_RoleManager_Model_Cron_GoogleCalendarSync
 {
@@ -90,6 +95,16 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
     protected $_tz;
     protected $_meetToken;       // null = not asked yet, false = refused (asked once per process)
     protected $_meetTokenError = '';
+
+    /**
+     * The writer that replaces this one where the LMS Admin Calendar comes first (Singapore), else null.
+     * @return MMD_RoleManager_Model_LmsClassCalendar|null
+     */
+    protected function _lms()
+    {
+        $lms = Mage::getSingleton('mmd_rolemanager/lmsClassCalendar');
+        return $lms->isEnabled() ? $lms : null;
+    }
 
     /** Observer of mmd_class_changed: write that class to Google Calendar now. */
     public function onClassChanged($observer)
@@ -119,6 +134,10 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
      */
     public function drain()
     {
+        if ($lms = $this->_lms()) {
+            $lms->drain();
+            return;
+        }
         try {
             $res   = Mage::getSingleton('core/resource');
             $write = $res->getConnection('core_write');
@@ -142,6 +161,9 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
      */
     public function push($runId, $details = false)
     {
+        if ($lms = $this->_lms()) {
+            return $lms->push($runId, $details);
+        }
         $c = Mage::getStoreConfig('mmd/gcal_sync/enabled');
         if ($c !== null && $c !== '' && !(int) $c) {
             return array('skipped: Google Calendar writing is switched off (mmd/gcal_sync/enabled)');
@@ -170,9 +192,16 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
         }
     }
 
-    /** Delete every event of a class that has been removed (day 1 and the other days). Never throws. */
-    public function removeClassEvents($runId, $eventId)
+    /**
+     * Delete every event of a class that has been removed (day 1 and the other days). Never throws.
+     * @param string $classId the removed class's C###### number (the LMS Admin Calendar needs it)
+     */
+    public function removeClassEvents($runId, $eventId, $classId = '')
     {
+        if ($lms = $this->_lms()) {
+            $lms->removeClassEvents($runId, $eventId, $classId);
+            return;
+        }
         $this->removeEvent($eventId);
         try {
             $res   = Mage::getSingleton('core/resource');
@@ -194,6 +223,9 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
      */
     public function removeGuest($runId, $email)
     {
+        if ($lms = $this->_lms()) {
+            return $lms->removeGuest($runId, $email);
+        }
         $email   = strtolower(trim((string) $email));
         $changed = 0;
         try {
@@ -235,6 +267,9 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
     /** @return bool false when writing is switched off, or this site has no service-account key or no calendar */
     protected function _ready()
     {
+        if ($this->_lms()) {
+            return false; // the LMS is the only writer of Google Calendar on this site
+        }
         $on = Mage::getStoreConfig('mmd/gcal_sync/enabled');
         if ($on !== null && $on !== '' && !(int) $on) {
             return false; // removals too: a local copy holds the live key
@@ -255,6 +290,9 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
      */
     public function sync($dryRun = false, $runId = null, $details = false)
     {
+        if ($lms = $this->_lms()) {
+            return $lms->sync($dryRun, $runId, $details);
+        }
         if (!$this->_ready()) {
             return array('skipped: Google Calendar writing is off (mmd/gcal_sync/enabled), no service-account key (mmd_email/google/sa_key) or no calendar');
         }
@@ -596,24 +634,7 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
         $dayNo = array_search($date, $days, true);
         $dayNo = $dayNo === false ? 1 : $dayNo + 1;
 
-        $venue = trim(implode(' ', array_filter(array(
-            $r['venue_block'], $r['venue_street'], $r['venue_building'],
-            $r['venue_floor'] ? '#' . $r['venue_floor'] . ($r['venue_unit'] ? '-' . $r['venue_unit'] : '') : '',
-            $r['postal_code'],
-        ))));
-        // The room field may hold the address followed by "Map <url>": the address alone.
-        $room = trim((string) preg_replace('#\s*\bMap\s+https?://\S+#i', '', (string) $r['room']));
-        if ($room !== '' && stripos($venue, $room) === false) {
-            $venue = trim($venue . ($venue !== '' ? ', ' : '') . $room);
-        }
-        if ($venue === '' && !$virtual) {
-            // No venue on the class: the class page shows the academy address, so does the event.
-            try {
-                $venue = trim((string) Mage::helper('mmd_mobileapi/classPage')->venue($r, 1));
-            } catch (Exception $e) {
-                $venue = '';
-            }
-        }
+        $venue = $this->_venue($r, $virtual);
         // The label "Course Run ID:" is left to ai-lms-tms, which looks its TGS- classes up by it on this calendar.
         $desc = 'Course Title: ' . $title . "\nCourse Code: " . $r['course_sku'] . "\nMMS Class ID: " . $r['class_id']
             . "\n\nCourseware/LMS: " . Mage::getBaseUrl(Mage_Core_Model_Store::URL_TYPE_WEB) . 'lmslogin';
@@ -639,6 +660,36 @@ class MMD_RoleManager_Model_Cron_GoogleCalendarSync
             $ev['end']   = array('date' => date('Y-m-d', strtotime($date . ' +1 day')));
         }
         return $ev;
+    }
+
+    /** The place typed on the class, '' when none is. */
+    protected function _typedVenue(array $r)
+    {
+        $venue = trim(implode(' ', array_filter(array(
+            $r['venue_block'], $r['venue_street'], $r['venue_building'],
+            $r['venue_floor'] ? '#' . $r['venue_floor'] . ($r['venue_unit'] ? '-' . $r['venue_unit'] : '') : '',
+            $r['postal_code'],
+        ))));
+        // The room field may hold the address followed by "Map <url>": the address alone.
+        $room = trim((string) preg_replace('#\s*\bMap\s+https?://\S+#i', '', (string) $r['room']));
+        if ($room !== '' && stripos($venue, $room) === false) {
+            $venue = trim($venue . ($venue !== '' ? ', ' : '') . $room);
+        }
+        return $venue;
+    }
+
+    /** The class's address: the one typed on it, else (not a virtual class) the academy address, as on the class page. */
+    protected function _venue(array $r, $virtual)
+    {
+        $venue = $this->_typedVenue($r);
+        if ($venue === '' && !$virtual) {
+            try {
+                $venue = trim((string) Mage::helper('mmd_mobileapi/classPage')->venue($r, 1));
+            } catch (Exception $e) {
+                $venue = '';
+            }
+        }
+        return $venue;
     }
 
     /**

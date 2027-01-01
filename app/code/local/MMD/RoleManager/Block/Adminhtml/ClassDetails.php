@@ -54,6 +54,21 @@ class MMD_RoleManager_Block_Adminhtml_ClassDetails extends Mage_Adminhtml_Block_
         return preg_match('#^https?://#i', (string) $url) && filter_var($url, FILTER_VALIDATE_URL) ? (string) $url : '';
     }
 
+    /** The class on the LMS Admin Calendar, null where this site writes Google Calendar itself. */
+    public function lmsClass(array $run)
+    {
+        $lms = Mage::getSingleton('mmd_rolemanager/lmsClassCalendar');
+        if (!$lms->manages($run['run_id'])) return null;
+        $state = $lms->state($run['run_id']) ?: array();
+        $error = trim((string) ($state['last_error'] ?? ''));
+        return array(
+            'url'       => $lms->lmsCalendarUrl(array('course_start_date' => $run['course_start_date'], 'class_id' => $run['class_id'])),
+            'status'    => $error !== '' ? 'Needs attention' : (!empty($state['next_try_at']) ? 'Being sent' : (!empty($state['synced_at']) ? 'Up to date' : 'Not sent yet')),
+            'error'     => $error,
+            'synced_at' => $state['synced_at'] ?? '',
+        );
+    }
+
     public function calendarUrl(array $event)
     {
         if (empty($event['calendar_id']) || $event['calendar_id'] === 'masterlist' || empty($event['event_id'])) return '';

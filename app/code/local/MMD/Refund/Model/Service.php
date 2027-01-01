@@ -200,7 +200,7 @@ class MMD_Refund_Model_Service extends MMD_Reschedule_Model_Service
             if ($this->_cancelClass($run)) {
                 $note   .= ' Class ' . $run['class_id'] . ' had no learner left and was cancelled'
                     . $this->_trainerNoticeNote($notice) . '.';
-                $cleanup = array('events' => array('run_id' => (int) $run['run_id'], 'event_id' => (string) $run['gcal_event_id']),
+                $cleanup = array('events' => array('run_id' => (int) $run['run_id'], 'event_id' => (string) $run['gcal_event_id'], 'class_id' => (string) $run['class_id']),
                     'trainer' => $notice);
             } else {
                 $note .= ' Class ' . $run['class_id'] . ' has no learner left; it is kept because it is linked to the LMS or the calendar import.';

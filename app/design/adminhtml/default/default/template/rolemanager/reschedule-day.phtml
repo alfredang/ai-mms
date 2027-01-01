@@ -3,6 +3,7 @@ $details = $this->getDetails();
 $run = $details['run'];
 $move = Mage::getModel('mmd_rolemanager/rescheduleDay');
 if (!preg_match('/^C[0-9]/', $run['course_sku']) || $run['course_start_date'] < $move->tomorrow($details)) return;
+if (Mage::getSingleton('mmd_rolemanager/lmsClassCalendar')->manages($run['run_id'])) return; // changed on the LMS Admin Calendar
 $days = $move->days($details);
 $review = $this->getDayReview();
 $params = array('run_id' => (int)$run['run_id'], 'bucket' => 'upcoming');

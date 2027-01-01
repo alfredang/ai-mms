@@ -12,7 +12,9 @@ class MMD_RoleManager_Model_RescheduleDay extends MMD_AgentApi_Model_Schedule
         $run = $details['run'];
         if (!preg_match('/^C[0-9]/', $run['course_sku']) || $run['course_code'] !== $run['course_sku']
             || $run['course_start_date'] < $this->tomorrow($details) || $run['class_status'] === 'Cancelled'
-            || Mage::helper('mmd_rolemanager/handover')->isManaged($run['run_id'])) return array();
+            || Mage::helper('mmd_rolemanager/handover')->isManaged($run['run_id'])
+            // Singapore: staff change the days on the LMS Admin Calendar (user request 2026-12-28).
+            || Mage::getSingleton('mmd_rolemanager/lmsClassCalendar')->manages($run['run_id'])) return array();
 
         $days = array_column($details['sessions'], 'date');
         if (!$days && !$details['calendar_sync']) {

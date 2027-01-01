@@ -77,6 +77,23 @@ $renderLink = function ($url) {
             </dd></div>
         </dl>
     </section>
+    <?php $lms = $this->lmsClass($run); if ($lms): ?>
+    <section class="lcd-section" data-lcd-collapsible="static" aria-label="<?php echo $this->__('LMS Admin Calendar'); ?>">
+        <div class="lcd-section-title" role="heading" aria-level="2"><?php echo $this->__('LMS Admin Calendar'); ?></div>
+        <dl class="mms-class-fields">
+            <div><dt><?php echo $this->__('Sync status'); ?></dt><dd><?php echo $this->displayValue($lms['status']); ?></dd></div>
+            <div><dt><?php echo $this->__('Last sent'); ?></dt><dd><?php echo $this->displayTimestamp($lms['synced_at'], Mage::getStoreConfig('general/locale/timezone')); ?></dd></div>
+        </dl>
+        <?php if ($lms['error'] !== ''): ?><p role="status"><?php echo $this->escapeHtml($lms['error']); ?></p><?php endif; ?>
+        <p class="mms-class-gcal-note"><?php echo $this->__('To change the dates, times, class type or venue, remove a learner or delete the class, open it on the LMS Admin Calendar. The LMS updates Google Calendar and this page.'); ?></p>
+        <form method="post" action="<?php echo $this->escapeHtml($this->getUrl('adminhtml/classes/syncGoogle', array('run_id' => (int) $run['run_id']))); ?>" class="mms-class-gcal-sync">
+            <input type="hidden" name="form_key" value="<?php echo $this->escapeHtml(Mage::getSingleton('core/session')->getFormKey()); ?>">
+            <?php if ($lms['url'] !== ''): ?><a class="mm-btn mm-btn-sm" href="<?php echo $this->escapeHtml($lms['url']); ?>" target="_blank" rel="noopener noreferrer"><?php echo $this->__('Open in LMS'); ?></a><?php endif; ?>
+            <button type="submit" class="mm-btn mm-btn-sm"><?php echo $this->__('Sync to LMS Admin Calendar'); ?></button>
+            <span class="mms-class-gcal-note"><?php echo $this->__('The class is sent when a learner registers or the class changes. Use this if it did not go through. Learners are not notified.'); ?></span>
+        </form>
+    </section>
+    <?php endif; ?>
     <section class="lcd-section" data-lcd-collapsible="static" aria-label="<?php echo $this->__('Google Calendar'); ?>">
         <div class="lcd-section-title" role="heading" aria-level="2"><?php echo $this->__('Google Calendar'); ?></div>
         <?php if (!empty($details['calendar_sync'])): $sync = $details['calendar_sync']; ?>
@@ -94,7 +111,7 @@ $renderLink = function ($url) {
             <div><dt><?php echo $this->__('Event Reference'); ?></dt><dd><?php echo $this->displayValue($event['event_id']); ?></dd></div></dl>
         <?php if ($this->calendarUrl($event)): ?><a class="mm-btn mm-btn-sm" href="<?php echo $this->escapeHtml($this->calendarUrl($event)); ?>" target="_blank" rel="noopener noreferrer"><?php echo $this->__('Open in Google Calendar'); ?></a><?php endif; ?>
         <?php endforeach; ?>
-        <?php if (preg_match('/^C[0-9]/', (string) $run['course_code'])): ?>
+        <?php if (!$lms && preg_match('/^C[0-9]/', (string) $run['course_code'])): ?>
         <form method="post" action="<?php echo $this->escapeHtml($this->getUrl('adminhtml/classes/syncGoogle', array('run_id' => (int) $run['run_id']))); ?>" class="mms-class-gcal-sync">
             <input type="hidden" name="form_key" value="<?php echo $this->escapeHtml(Mage::getSingleton('core/session')->getFormKey()); ?>">
             <button type="submit" class="mm-btn mm-btn-sm"><?php echo $this->__('Sync to Google Calendar'); ?></button>

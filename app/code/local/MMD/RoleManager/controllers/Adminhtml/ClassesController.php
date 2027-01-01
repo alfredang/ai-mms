@@ -95,6 +95,8 @@ class MMD_RoleManager_Adminhtml_ClassesController extends Mage_Adminhtml_Control
      * Manual trigger: write this class to Google Calendar now (event, Meet link,
      * learners as guests, details). The automatic write happens when a learner
      * joins or the class is edited; this is the fallback when that write failed.
+     * On Singapore the class goes to the LMS Admin Calendar instead, which writes
+     * Google Calendar (MMD_RoleManager_Model_LmsClassCalendar).
      */
     public function syncGoogleAction()
     {
@@ -104,14 +106,15 @@ class MMD_RoleManager_Adminhtml_ClassesController extends Mage_Adminhtml_Control
             $session->addError($this->__('Invalid request.'));
         } else {
             $lines = Mage::getSingleton('mmd_rolemanager/cron_googleCalendarSync')->push($runId, true);
+            $where = Mage::getSingleton('mmd_rolemanager/lmsClassCalendar')->isEnabled() ? 'LMS Admin Calendar: %s' : 'Google Calendar: %s';
             if (!$lines) {
                 $session->addNotice($this->__('Nothing to write: the class has no registered learner yet, so it has no Google Calendar event.'));
             }
             foreach ($lines as $line) {
                 if (stripos($line, 'ERROR') !== false || strpos($line, 'skipped') === 0) {
-                    $session->addError($this->__('Google Calendar: %s', $line));
+                    $session->addError($this->__($where, $line));
                 } else {
-                    $session->addSuccess($this->__('Google Calendar: %s', $line));
+                    $session->addSuccess($this->__($where, $line));
                 }
             }
         }

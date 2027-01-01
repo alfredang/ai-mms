@@ -12656,6 +12656,14 @@ $_apiCategories = array(
                 'exampleResponse' => "{ \"success\": true, \"dryRun\": false, \"results\": [{ \"orderNumber\": \"100042715\", \"result\": \"enrolled\", \"detail\": \"\", \"reported\": 1, \"items\": 1 }] }",
             ),
             array(
+                'method' => 'POST', 'path' => '/courses/api_lms_class', 'authKey' => 'tmsfeed',
+                'title' => 'Class Edit (LMS → storefront, Singapore only)',
+                'description' => 'Staff edit and delete non-WSQ (C-prefix) classes on the LMS Admin Calendar. The LMS sends each change here first; this site checks it, applies it to the class, roster and course page, and answers with the class as it now is, which the LMS saves and writes to Google Calendar. Refused with a reason (nothing changes) when a day being moved, a learner or a class already has attendance or a certificate, or when the course already has a class on the new start date. It never edits, hides or disables a course. dryRun defaults to true.',
+                'notes' => array('Body: {"dryRun": false, "runId", "classId", "actor", "action"}. action "update": any of days (YYYY-MM-DD list), startTime + endTime (HH:MM), mode (1 Physical, 2 Virtual, 3 Hybrid), venue ("" = the academy address). action "remove_learner": learnerEmail. action "remove_class": removeDate (default true: the date also leaves the course page).', 'Response: {success, notes, class} for an edit, {success, removed: true, version, eventIds, notes} for a deleted class, {success: false, code, error} with 400, 404 or 409 when refused.', 'The other way: this site sends every new or changed class to the LMS POST /api/external/storefront-class, at once or within a minute, and again for about three days when the LMS does not answer.', 'Works only while Singapore classes are kept on the LMS Admin Calendar (mmd/lms_class_calendar/enabled = 1), else 409 disabled. Same key as the LMS registration feed (mmd/tms_registration/feed_api_key).'),
+                'exampleRequest' => "curl -X POST -H \"X-API-Key: <key>\" -H \"Content-Type: application/json\" \\\n  -d '{\"dryRun\":false,\"runId\":5200,\"classId\":\"C004123\",\"actor\":\"staff@example.com\",\"action\":\"update\",\"days\":[\"2027-02-09\",\"2027-02-10\"],\"startTime\":\"09:30\",\"endTime\":\"17:30\"}' \\\n  \"__BASE_URL__/courses/api_lms_class\"",
+                'exampleResponse' => "{ \"success\": true, \"dryRun\": false, \"notes\": [\"The course page now offers the new date.\"], \"class\": { \"runId\": 5200, \"classId\": \"C004123\", \"days\": [\"2027-02-09\", \"2027-02-10\"] } }",
+            ),
+            array(
                 'method' => 'GET', 'path' => '/courses/api_search', 'authKey' => 'wsq',
                 'title' => 'Course Search API',
                 'description' => 'Keyword search across SG storefront courses (any course-code prefix). Used to answer "do you have a Python course?" style questions.',

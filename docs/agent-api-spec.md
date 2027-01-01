@@ -373,6 +373,8 @@ Add / Remove Learner. Same C-prefix guard as the other class ops. Any other site
 
 - Google Calendar: `add_learner`, `update_class` and `remove_class` write the class's Google Calendar event at once
   (guest added / details rewritten / event deleted; learners are never notified). A Google failure never fails the op.
+- Singapore (since 2026-12-29): the same ops send the class to the LMS Admin Calendar, and the LMS writes Google Calendar.
+  Nothing changes in the request or the response.
 - `add_learner` finds the learner's account by email or creates it (**no email is sent** to the learner; the
   learner dashboard account follows automatically, as for every new customer), then adds the roster row.
   Already on the class -> `409 conflict`. New email without `learner_name` -> `400`.

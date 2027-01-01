@@ -490,6 +490,11 @@ class MMD_AgentApi_Model_Schedule extends MMD_AgentApi_Model_Abstract
             $db->rollBack();
             throw $error;
         }
+        // Singapore: the LMS Admin Calendar follows at once; elsewhere nothing is written.
+        $lms = Mage::getSingleton('mmd_rolemanager/lmsClassCalendar');
+        if ($lms->manages($change['run_id'])) {
+            $lms->push($change['run_id']);
+        }
 
         $after = array('session_date' => $locked['diff'][0]['to'], 'end_date' => $change['end_date']);
         return array('target' => $preview['target'], 'after' => $after, 'extra' => $after);
@@ -552,7 +557,7 @@ class MMD_AgentApi_Model_Schedule extends MMD_AgentApi_Model_Abstract
         $eventId = (string) $write->fetchOne('SELECT gcal_event_id FROM ' . $table . ' WHERE run_id = ?', array($p['run_id']));
         $write->delete($table, array('run_id = ?' => $p['run_id']));
         // The class is gone: so are its Google Calendar events, one per class day (one way, MMS to Google).
-        Mage::getSingleton('mmd_rolemanager/cron_googleCalendarSync')->removeClassEvents($p['run_id'], $eventId);
+        Mage::getSingleton('mmd_rolemanager/cron_googleCalendarSync')->removeClassEvents($p['run_id'], $eventId, $p['class_id']);
 
         return array('target' => $p['class_id'], 'reindexed' => array($removed ? 'option_value' : 'run_only'),
             'after' => array('removed_class_id' => $p['class_id']));

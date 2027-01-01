@@ -89,9 +89,15 @@ class MMD_Attendance_Helper_Data extends Mage_Core_Helper_Abstract
     {
         $imported = Mage::helper('mmd_rolemanager/handover')->sessions(isset($run['run_id']) ? $run['run_id'] : 0);
         if ($imported) return array_values(array_unique(array_column($imported, 'date')));
+        if (!array_key_exists('rescheduled_days', $run) && !empty($run['run_id'])) {
+            // The caller's SELECT left it out.
+            $res = Mage::getSingleton('core/resource');
+            $run['rescheduled_days'] = $res->getConnection('core_read')->fetchOne(
+                'SELECT rescheduled_days FROM `' . $res->getTableName('course_runs') . '` WHERE run_id = ?', array((int) $run['run_id']));
+        }
         if (!empty($run['rescheduled_days'])) {
             $days = json_decode($run['rescheduled_days'], true);
-            if ($days && reset($days) === $run['course_start_date'] && end($days) === $run['course_end_date']) return $days;
+            if ($days && reset($days) === $run['course_start_date'] && end($days) === ($run['course_end_date'] ?? end($days))) return $days;
         }
         $productId = (int) (isset($run['product_id']) ? $run['product_id'] : 0);
         $startYmd  = isset($run['course_start_date']) ? (string) $run['course_start_date'] : '';

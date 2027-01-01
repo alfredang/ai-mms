@@ -534,7 +534,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         }
         $nodes[] = array('kind' => 'process', 'who' => 'This system', 'title' => 'Take the learner off the class', 'lines' => array(
             'Non-WSQ (C code) class: the learner is removed from the class list, so from the Admin Calendar',
-            'Within a minute the learner is off the class\'s Google Calendar events; Google emails nobody',
+            'Within a minute the learner is off the class\'s ' . ($this->_lmsCalendar() ? 'entry on the LMS Admin Calendar and its ' : '') . 'Google Calendar events; Google emails nobody',
             'The order itself is not changed: Finance cancels or refunds it',
         ));
         $nodes[] = array('kind' => 'decision', 'who' => 'This system', 'title' => 'Class still has learners?', 'next' => 'Yes', 'side' => array(
@@ -542,7 +542,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             'title' => 'Cancel the class',
             'lines' => array(
                 'The class is removed: it leaves the Admin Calendar and All Classes, and its open trainer invitation ends',
-                'Within a minute the Google Calendar event of every class day is deleted; Google emails nobody',
+                'Within a minute ' . ($this->_lmsCalendar() ? 'the class is off the LMS Admin Calendar and ' : '') . 'the Google Calendar event of every class day is deleted; Google emails nobody',
                 'The course\'s date stays on the website: a new order for it forms a new class',
                 'A class that had a trainer: within a minute the trainer is emailed that the class is cancelled, Cc the Operations team: ' . $list($ops),
             ),
@@ -637,7 +637,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             $existingOnly
                 ? 'This site only moves a learner into a class that already exists (bookings do not form classes here)'
                 : 'No class on the new date yet: it is created, with the old class\'s times and class type, and gets its Class ID',
-            'Within a minute the learner is a guest on the new class\'s Google Calendar events and off the old ones; Google emails nobody',
+            'Within a minute ' . ($this->_lmsCalendar() ? 'both classes are up to date on the LMS Admin Calendar, and ' : '') . 'the learner is a guest on the new class\'s Google Calendar events and off the old ones; Google emails nobody',
             $manual ? 'Switched to Manual on this site: the request waits as New until staff click Reschedule Now (Reschedule Requests)' : '',
         ))));
         $nodes[] = array('kind' => 'decision', 'who' => 'This system', 'title' => 'Learner moved?', 'escalate' => $this->_emailEsc(
@@ -661,7 +661,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             'title' => 'Cancel the old class',
             'lines' => array(
                 'The old class is removed: it leaves the Admin Calendar and All Classes, and its open trainer invitation ends',
-                'Within a minute the Google Calendar event of every class day is deleted; Google emails nobody',
+                'Within a minute ' . ($this->_lmsCalendar() ? 'the class is off the LMS Admin Calendar and ' : '') . 'the Google Calendar event of every class day is deleted; Google emails nobody',
                 'The course\'s date stays on the website: a new order for it forms a new class',
                 'A class that had a trainer: within a minute the trainer is emailed that the class is cancelled, Cc the Operations team: ' . $list($ops),
             ),
@@ -1234,7 +1234,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         );
         $nonWsqLines = array(
             'The class is created and the learner added',
-            'The class is on the Admin Calendar as Pending, with a Google event for every class day (Google emails nobody)',
+            'The class is on the ' . ($this->_lmsCalendar() ? 'LMS Admin Calendar' : 'Admin Calendar') . ' as Pending, with a Google event for every class day (Google emails nobody)',
             'Trainer Assignment Subflow: a trainer is invited within a minute or two (Automated Invitations on)',
             'Once a trainer accepts (or staff assign one): the class is Confirmed, one Google Meet link is made and saved to the class, and the trainer is its co-host',
             'Then Pre Class Info',
@@ -1339,10 +1339,12 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
      * class is Confirmed → one Meet link for all the days whatever the class type, saved as the class's
      * Virtual Class Link → trainer as guest and Meet co-host → Pre Class Info. Code: RoleManager/Model/Cron/ClassFormation.php,
      * CourseRunEnrolmentService.php, TrainerInvitationTrigger.php, Cron/GoogleCalendarSync.php,
-     * WorkflowGuides/Model/FlowAlert.php.
+     * WorkflowGuides/Model/FlowAlert.php. Singapore (user request 2026-12-28): the class goes to the LMS
+     * Admin Calendar first and the LMS writes Google Calendar (RoleManager/Model/LmsClassCalendar.php).
      */
     protected function _nonWsqRegistrationGuide()
     {
+        $lms     = $this->_lmsCalendar();
         $status  = Mage::helper('mmd_workflowguides/status');
         $stopped = $this->_emailEsc(
             'The Registration workflow stopped',
@@ -1354,9 +1356,9 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         $classFormationOff = $cfOn !== null && $cfOn !== '' && !(int) $cfOn;
         $days  = max(1, min(365, (int) (Mage::getStoreConfig('mmd/trainer_invitation/window_days') ?: 30)));
         $guide = $this->_guide('nonwsq-registration', 'Non-WSQ Registration',
-            'A non-WSQ (C code) order: the class is created on the Admin Calendar and Google Calendar and the learner added, a trainer is invited, and once the trainer accepts, the class is Confirmed and gets its Google Meet link.',
+            'A non-WSQ (C code) order: the class is created on the ' . ($lms ? 'LMS Admin Calendar' : 'Admin Calendar') . ' and Google Calendar and the learner added, a trainer is invited, and once the trainer accepts, the class is Confirmed and gets its Google Meet link.',
             'Automatic flow',
-            'Non-WSQ order → class created at checkout (the every-minute job picks up any order missed) → learner added → a Google event for every class day (class still Pending, Google emails nobody) → Trainer Assignment Subflow → trainer confirmed? → class Confirmed on the Admin Calendar → one Google Meet link, saved to the class page → trainer a guest and Meet co-host → Pre Class Info.',
+            'Non-WSQ order → class created at checkout (the every-minute job picks up any order missed) → learner added → ' . ($lms ? 'class on the LMS Admin Calendar → the LMS writes a' : 'a') . ' Google event for every class day (class still Pending, Google emails nobody) → Trainer Assignment Subflow → trainer confirmed? → class Confirmed on the ' . ($lms ? 'LMS Admin Calendar' : 'Admin Calendar') . ' → one Google Meet link, saved to the class page → trainer a guest and Meet co-host → Pre Class Info.',
             'Each escalation is an email to the lists below. The "workflow stopped" alert is checked every hour and sent once a day for the same cause, from the live site only.',
             array(
                 array('kind' => 'start', 'who' => 'Learner', 'title' => 'A non-WSQ (C code) course is ordered', 'lines' => array(
@@ -1371,11 +1373,14 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 array('kind' => 'process', 'who' => 'This system', 'title' => 'Add the learner to the class', 'lines' => array(
                     'The learner\'s name and email go on the class roster; the same learner is never added twice',
                 )),
-                array('kind' => 'process', 'who' => 'Google', 'title' => 'Google Calendar events (class still Pending)', 'lines' => array(
-                    'Within a minute of the registration, before any trainer accepts: one event for every class day, not a recurring series (a 3-day class has 3 events)',
+                array('kind' => 'process', 'who' => $lms ? 'LMS' : 'Google', 'title' => $lms ? 'LMS Admin Calendar, then Google Calendar (class still Pending)' : 'Google Calendar events (class still Pending)', 'lines' => array_values(array_filter(array(
+                    $lms ? 'Within a minute of the registration the class goes to the LMS and shows on its Admin Calendar; the LMS then writes Google Calendar' : '',
+                    ($lms ? 'Before' : 'Within a minute of the registration, before') . ' any trainer accepts: one event for every class day, not a recurring series (a 3-day class has 3 events)',
                     'Same layout as the LMS\'s WSQ events on the same calendar ("Day 1 - [VIRTUAL] Course title", colour, course code, class ID, LMS link); no Meet link yet',
                     'Every registered learner is added as a guest; Google sends nobody an email',
-                )),
+                    $lms ? 'Staff change the dates, times, class type or venue, remove a learner or delete the class on the LMS Admin Calendar only; the class here follows at once' : '',
+                    $lms ? 'The LMS does not answer: the class is sent again for about three days, and the class page says so' : '',
+                )))),
                 array('kind' => 'subflow', 'who' => 'Trainer', 'title' => 'Trainer Assignment Subflow', 'opens' => 'trainer-assignment-subflow', 'lines' => array(
                     'Started within a minute or two by the learner joining a class with no trainer (event trigger), when Automated Invitations is on',
                     'The course\'s approved trainers are invited one at a time, in rank order, until one accepts',
@@ -1389,7 +1394,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                         'A class nobody is registered for is Cancelled on its start date',
                     ),
                 )),
-                array('kind' => 'process', 'who' => 'This system', 'title' => 'Class Confirmed on the Admin Calendar', 'lines' => array(
+                array('kind' => 'process', 'who' => 'This system', 'title' => $lms ? 'Class Confirmed on the LMS Admin Calendar' : 'Class Confirmed on the Admin Calendar', 'lines' => array(
                     'A learner and a trainer (one who accepted, or one staff assigned): the class shows as Confirmed with its class info (course, dates and times, venue, trainer, learners)',
                     'Also on the trainer\'s Trainer Calendar',
                 )),
@@ -1401,7 +1406,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 array('kind' => 'process', 'who' => 'Google', 'title' => 'Trainer added and made Meet co-host', 'lines' => array(
                     'The trainer is a guest on every day\'s event',
                     'Meet co-host needs the Google Meet permission; until it is given the trainer is a guest only',
-                    'A learner added or a trainer who accepts is added to the events within a minute; new dates are written when a trainer accepts, an agent edits the class, or staff click Sync to Google Calendar on the class page',
+                    'A learner added or a trainer who accepts is added to the events within a minute; ' . ($lms ? 'new dates are written when staff save them on the LMS Admin Calendar' : 'new dates are written when a trainer accepts, an agent edits the class, or staff click Sync to Google Calendar on the class page'),
                     'A learner removed from the class and a trainer who is replaced are taken off the events; a guest staff added by hand stays',
                 )),
                 array('kind' => 'end', 'who' => 'Learner', 'title' => 'Next: Pre Class Info Subflow', 'opens' => 'pre-class-info', 'lines' => array(
@@ -1410,9 +1415,15 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             ),
             'Non-WSQ Registration Subflow'
         );
-        $guide['flow']['updated'] = '21 Dec 2026';
+        $guide['flow']['updated'] = $lms ? '29 Dec 2026' : '21 Dec 2026';
         $guide['flow']['recipients_form'] = array('alert_to', 'alert_cc');
         return $guide;
+    }
+
+    /** Non-WSQ classes go to the LMS Admin Calendar first and the LMS writes Google Calendar (Singapore)? */
+    protected function _lmsCalendar()
+    {
+        return Mage::getSingleton('mmd_rolemanager/lmsClassCalendar')->isEnabled();
     }
 
     /**

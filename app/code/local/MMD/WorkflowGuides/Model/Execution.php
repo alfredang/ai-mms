@@ -36,6 +36,7 @@ class MMD_WorkflowGuides_Model_Execution
     public static function plans()
     {
         $job = array('job' => '?The scheduled job ran');
+        $lms = Mage::getSingleton('mmd_rolemanager/lmsClassCalendar')->isEnabled(); // Singapore: the LMS writes Google Calendar
         return array(
             'registration' => array('unit' => 'One website order', 'steps' => array(
                 'order'  => 'Learner registers on the website',
@@ -56,7 +57,7 @@ class MMD_WorkflowGuides_Model_Execution
                 'order'    => 'A non-WSQ course is ordered',
                 'class'    => 'Create the class',
                 'learner'  => 'Add the learner to the class',
-                'calendar' => 'Google Calendar events',
+                'calendar' => $lms ? 'LMS Admin Calendar, then Google Calendar' : 'Google Calendar events',
                 'alert'    => '?Alert emailed to staff',
                 'end'      => 'Handed to Trainer Assignment',
             )),
@@ -88,7 +89,7 @@ class MMD_WorkflowGuides_Model_Execution
                 'move'     => 'Move the learner to the new class',
                 'confirm'  => 'Reschedule confirmation to the learner',
                 'alert'    => '?Alert emailed to Finance and Operations',
-                'calendar' => '?Google Calendar updated',
+                'calendar' => $lms ? '?LMS Admin Calendar and Google Calendar updated' : '?Google Calendar updated',
             )),
             'class-withdrawal' => array('unit' => 'One withdrawal request', 'steps' => array(
                 'request'  => 'The learner asks to withdraw',
@@ -96,7 +97,7 @@ class MMD_WorkflowGuides_Model_Execution
                 'move'     => 'Take the learner off the class',
                 'confirm'  => 'Withdrawal confirmation to the learner',
                 'alert'    => 'Withdrawal alert to Finance and Operations',
-                'calendar' => '?Google Calendar updated',
+                'calendar' => $lms ? '?LMS Admin Calendar and Google Calendar updated' : '?Google Calendar updated',
             )),
             'pre-class-info' => array('unit' => 'One check of the coming classes', 'steps' => $job + array(
                 'check'     => 'Find the classes that start soon',
@@ -436,6 +437,10 @@ class MMD_WorkflowGuides_Model_Execution
     /** Non-WSQ registrations whose Google Calendar step waits for the every-minute worker. */
     protected function refreshCalendar($workflow)
     {
+        $lms = Mage::getSingleton('mmd_rolemanager/lmsClassCalendar');
+        if ($lms->isEnabled()) {
+            return $this->_refreshLmsCalendar($workflow, $lms);
+        }
         $on = Mage::getStoreConfig('mmd/gcal_sync/enabled');
         $on = ($on === null || $on === '' || (int) $on) && Mage::helper('mmd_email/gmail')->hasServiceAccount();
         $today = Mage::getModel('core/date')->date('Y-m-d');
@@ -451,6 +456,28 @@ class MMD_WorkflowGuides_Model_Execution
                 $step = array('skip', 'The class has ended');
             } elseif (strtotime($x['started_at'] . ' UTC') < time() - self::CALENDAR_MINUTES * 60) {
                 $step = array('error', 'The class is not on Google Calendar yet. Open the class page and click Sync to Google Calendar.');
+            } else {
+                continue;
+            }
+            self::log($workflow, array('ref' => $x['ref_key']), array('calendar' => $step));
+        }
+    }
+
+    /** The same where the class goes to the LMS Admin Calendar first (Singapore). */
+    protected function _refreshLmsCalendar($workflow, $lms)
+    {
+        $today = Mage::getModel('core/date')->date('Y-m-d');
+        foreach ($this->_waiting($workflow) as $x) {
+            $run   = $this->_run($x['run_id']);
+            $state = $run ? $lms->state($run['run_id']) : null;
+            if (!$run) {
+                $step = array('skip', 'The class was removed since');
+            } elseif ($state && !$state['next_try_at'] && !$state['last_error'] && $state['synced_at'] >= $x['started_at']) {
+                $step = array('ok', 'The class is on the LMS Admin Calendar and Google Calendar, with its learners as guests');
+            } elseif (($run['course_end_date'] ?: $run['course_start_date']) < $today) {
+                $step = array('skip', 'The class has ended');
+            } elseif (strtotime($x['started_at'] . ' UTC') < time() - self::CALENDAR_MINUTES * 60) {
+                $step = array('error', 'The class is not up to date on the LMS Admin Calendar yet. Open the class page, read the reason and click Sync to LMS Admin Calendar.');
             } else {
                 continue;
             }

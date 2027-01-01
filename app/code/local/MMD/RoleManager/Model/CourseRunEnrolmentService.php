@@ -579,6 +579,20 @@ class MMD_RoleManager_Model_CourseRunEnrolmentService
             return $runId;
         }
 
+        // A class staff changed on the LMS Admin Calendar keeps its date on the course page: a registration
+        // for that date joins it, whatever its time is now (daytime and evening classes stay apart).
+        $runId = !Mage::getSingleton('mmd_rolemanager/lmsClassCalendar')->isEnabled() ? 0 : (int) $read->fetchOne(
+            "SELECT run_id FROM `$table`
+             WHERE product_id = ? AND course_start_date = ? AND course_end_date = ? AND rescheduled_days IS NOT NULL
+               AND (course_start_time >= '17:00:00') = (? >= '17:00:00')
+             ORDER BY run_id LIMIT 1",
+            array($productId, $startDate, $endDate, $startTime)
+        );
+        if ($runId) {
+            $this->_log("SKU $sku: reused run_id=$runId, changed on the LMS ($startDate {$startTime}-{$endTime})");
+            return $runId;
+        }
+
         // 2. Derive mode_of_training from selected option if available.
         $modeOfTraining = $item ? $this->_extractModeOfTraining($item) : max(1, (int) $mode);
 

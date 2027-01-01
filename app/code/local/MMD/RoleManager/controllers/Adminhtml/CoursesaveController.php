@@ -1791,6 +1791,9 @@ class MMD_RoleManager_Adminhtml_CoursesaveController extends Mage_Adminhtml_Cont
             $runId     = (int) $req->getParam('run_id');
             $email     = strtolower(trim((string) $req->getParam('learner_email')));
             if (!$productId || $email === '') throw new Exception('product_id + learner_email required');
+            if (Mage::getSingleton('mmd_rolemanager/lmsClassCalendar')->manages($runId, $productId)) {
+                throw new Exception('Learners of a non-WSQ class are removed on the LMS Admin Calendar: open the class there and remove the learner. The change comes back here by itself.');
+            }
 
             $resource = Mage::getSingleton('core/resource');
             $write    = $resource->getConnection('core_write');

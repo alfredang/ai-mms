@@ -283,7 +283,7 @@ class MMD_Reschedule_Model_Service
             if ($this->_cancelClass($old)) {
                 $note   .= ' Old class ' . $old['class_id'] . ' had no learner left and was cancelled'
                     . $this->_trainerNoticeNote($notice) . '.';
-                $cleanup = array('events' => array('run_id' => (int) $old['run_id'], 'event_id' => (string) $old['gcal_event_id']),
+                $cleanup = array('events' => array('run_id' => (int) $old['run_id'], 'event_id' => (string) $old['gcal_event_id'], 'class_id' => (string) $old['class_id']),
                     'trainer' => $notice);
             } else {
                 $note .= ' Old class ' . $old['class_id'] . ' has no learner left; it is kept because it is linked to the LMS or the calendar import.';
@@ -349,6 +349,12 @@ class MMD_Reschedule_Model_Service
         );
     }
 
+    /** The same, for a class staff delete on the LMS Admin Calendar (MMD_AgentApi_Model_LmsClassEdit). */
+    public function trainerNotice(array $run)
+    {
+        return $this->_trainerNotice($run);
+    }
+
     /** The part of the request note about the trainer of a cancelled class. */
     protected function _trainerNoticeNote($notice)
     {
@@ -373,8 +379,8 @@ class MMD_Reschedule_Model_Service
         };
         $html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">'
             . '<p>Dear ' . $esc->escapeHtml($n['name']) . ',</p>'
-            . '<p>The class below has been <strong>cancelled</strong>: its last learner withdrew or moved to another class, '
-            . 'so no learner is left. You do not need to conduct it, and its Google Calendar events have been removed.</p>'
+            . '<p>The class below has been <strong>cancelled</strong>: '
+            . $esc->escapeHtml(isset($n['reason']) ? $n['reason'] : 'its last learner withdrew or moved to another class, so no learner is left.') . ' You do not need to conduct it, and its Google Calendar events have been removed.</p>'
             . '<table style="border-collapse:collapse">'
             . $row('Course', $n['course']) . $row('Course Code', $n['code']) . $row('Class ID', $n['class_id'])
             . $row('Date', $this->dateRange($n['start'], $n['end'])) . ($times !== '' ? $row('Time', $times) : '')
@@ -584,7 +590,8 @@ class MMD_Reschedule_Model_Service
             $lead->setGcalCleanup(null)->save();   // cleared first: a write that fails is not tried for ever
             $step = array('skip', 'Nothing to change');
             if (!empty($work['events'])) {
-                $gcal->removeClassEvents((int) $work['events']['run_id'], (string) $work['events']['event_id']);
+                $gcal->removeClassEvents((int) $work['events']['run_id'], (string) $work['events']['event_id'],
+                    isset($work['events']['class_id']) ? (string) $work['events']['class_id'] : '');
                 $step = array('ok', 'The events of the emptied class were taken off');
                 if (!empty($work['trainer']['email'])) {
                     $told = $this->sendClassCancelledToTrainer($work['trainer']);
