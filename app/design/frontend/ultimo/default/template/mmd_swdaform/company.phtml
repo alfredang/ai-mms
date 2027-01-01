@@ -30,7 +30,14 @@ $select = function ($options, $choose = true) use ($e) {
   <div class="sw-done" id="sw-done" style="display:none" role="status">
     <h2><?php echo $this->__('Thank you. We have received your form.') ?></h2>
     <p class="sw-done-uploaded"><span class="sw-done-learners"></span> <?php echo $this->__('and') ?> <span class="sw-done-docs"></span> <?php echo $this->__('were received. We check the documents and enrol the learners for the class, then email the contact person the result and the invoice for the net fee. We will write if we need anything else.') ?></p>
-    <p class="sw-done-byemail" style="display:none"><?php echo $this->__('One more step: please email the supporting documents to %s, with the company name and the course in the subject. We enrol the learners once we have checked them, then email the contact person the result and the invoice for the net fee.', '<a href="mailto:' . $e(MMD_SwdaForm_Helper_Data::DOCS_EMAIL) . '">' . $e(MMD_SwdaForm_Helper_Data::DOCS_EMAIL) . '</a>') ?></p>
+    <p class="sw-done-byemail" style="display:none"><strong><?php echo $this->__('One more step: send us the supporting documents.') ?></strong> <span class="sw-done-infolder" style="display:none"><?php echo $this->__('Add them to your Google Drive folder below, or, if your network blocks that too, email them.') ?></span><span class="sw-done-foldermailed" style="display:none"><?php echo $this->__('Add them to your Google Drive folder (we have emailed the link to the contact person), or email them.') ?></span> <?php echo $this->__('To email them, write to %s, with the company name and the course in the subject. We enrol the learners once we have checked them, then email the contact person the result and the invoice for the net fee.', '<a href="mailto:' . $e(MMD_SwdaForm_Helper_Data::DOCS_EMAIL) . '">' . $e(MMD_SwdaForm_Helper_Data::DOCS_EMAIL) . '</a>') ?></p>
+    <div class="sw-folder" id="sw-folder" style="display:none">
+      <h3><?php echo $this->__('Your supporting documents folder') ?></h3>
+      <p><a class="sw-folder-link" href="#" target="_blank" rel="noopener noreferrer"></a></p>
+      <p><?php echo $this->__('Sign in to any Google account to add files. Anyone who has this link can open and change the folder, so share it only with colleagues who need it.') ?>
+        <span class="sw-folder-mailed" style="display:none"><?php echo $this->__('We have also emailed the link to the contact person.') ?></span>
+        <span class="sw-folder-keep" style="display:none"><?php echo $this->__('Please keep this link in case you need to add another document.') ?></span></p>
+    </div>
     <p class="sw-done-ref" style="display:none"><?php echo $this->__('Your reference:') ?> <strong></strong></p>
   </div>
 
@@ -105,7 +112,7 @@ $select = function ($options, $choose = true) use ($e) {
         <p class="sw-hint" id="sw-doc-count">0 <?php echo $this->__('files chosen') ?></p>
         <p class="sw-err" data-err="documents"></p>
         <div class="sw-decl sw-byemail">
-          <label><input type="checkbox" id="sw-documentsByEmail" name="documentsByEmail" value="1" /><span><strong><?php echo $this->__('Our company network blocks file uploads. We will email the supporting documents instead.') ?></strong><br /><?php echo $this->__('Submit this form first, then email the documents to %s. We enrol the learners once we have checked them.', $e(MMD_SwdaForm_Helper_Data::DOCS_EMAIL)) ?></span></label>
+          <label><input type="checkbox" id="sw-documentsByEmail" name="documentsByEmail" value="1" /><span><strong><?php echo $this->__('Our company network blocks file uploads. We will send the supporting documents after this form.') ?></strong><br /><?php echo $this->__('Submit this form first. You then get a Google Drive folder for your company to add the documents to, or you can email them to %s. We enrol the learners once we have checked them.', $e(MMD_SwdaForm_Helper_Data::DOCS_EMAIL)) ?></span></label>
         </div>
       </div>
       <div class="sw-field sw-decl sw-doc-visible">

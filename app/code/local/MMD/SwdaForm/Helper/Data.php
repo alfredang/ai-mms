@@ -328,7 +328,7 @@ class MMD_SwdaForm_Helper_Data extends Mage_Core_Helper_Abstract
 
     /**
      * The uploaded documents ($_FILES[$field], multiple), checked by extension and content. None is fine
-     * when the company ticked that it emails them ($byEmail: its network blocks file uploads).
+     * when the company ticked that it sends them after the form ($byEmail: its network blocks file uploads).
      * @return array list of array(bytes, name, mime); throws Mage_Core_Exception with the message to show
      */
     public function documents($field, $byEmail = false)
@@ -348,7 +348,7 @@ class MMD_SwdaForm_Helper_Data extends Mage_Core_Helper_Abstract
             if ($byEmail) {
                 return array();
             }
-            Mage::throwException($this->__('Upload at least one supporting document, or tick that you will email the documents.'));
+            Mage::throwException($this->__('Upload at least one supporting document, or tick that you will send the documents after this form.'));
         }
         if (count($list) > self::MAX_FILES) {
             Mage::throwException($this->__('Upload at most %d files: put several pages in one PDF.', self::MAX_FILES));

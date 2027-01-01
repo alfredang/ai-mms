@@ -110,6 +110,16 @@ class MMD_SwdaForm_IndexController extends Mage_Core_Controller_Front_Action
                 'documentsByEmail' => $this->_kind === 'company' && !$docs,
                 'reference' => $taken && !empty($answer['reference']) ? (string) $answer['reference'] : '',
                 'alreadyEnrolled' => $taken && !empty($answer['alreadyEnrolled']));
+            $folder = $taken && $classFound && isset($answer['uploadFolder']) && is_array($answer['uploadFolder']) ? $answer['uploadFolder'] : null;
+            if ($folder) {
+                // The company's own folder on Google Drive. No url: an earlier form made it, so the LMS only emails the link.
+                $url = isset($folder['url']) ? (string) $folder['url'] : '';
+                $out['uploadFolder'] = array(
+                    'name'    => isset($folder['name']) ? (string) $folder['name'] : '',
+                    'url'     => strpos($url, 'https://drive.google.com/') === 0 ? $url : '',
+                    'emailed' => !empty($folder['emailed']),
+                );
+            }
             return $this->_json($out + $this->_afterLms($check['data'], $taken && $classFound ? $answer : array()));
         } catch (Exception $e) {
             Mage::logException($e);

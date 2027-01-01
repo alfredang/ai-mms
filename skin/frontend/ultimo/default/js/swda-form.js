@@ -85,7 +85,7 @@
             var c = $('#sw-doc-count', form);
             if (c) { c.textContent = files.length + ' file' + (files.length === 1 ? '' : 's') + ' chosen'; }
         }
-        // Ticked when the company's network blocks uploads: the form goes without files, the documents by email.
+        // Ticked when the company's network blocks uploads: the form goes without files, the documents follow in the company's Google Drive folder or by email.
         var byEmail = $('#sw-documentsByEmail', form);
         function emailsDocs() { return !!(byEmail && byEmail.checked); }
         if (byEmail) {
@@ -171,6 +171,15 @@
             if (ref && j.reference) { $('strong', ref).textContent = j.reference; }
             show('.sw-done-enrolled', !!j.alreadyEnrolled);
             show('.sw-done-plain', !j.alreadyEnrolled && !j.sfc);
+            // Company: its own Google Drive folder (anyone with the link can edit). No url: the link went by email only.
+            var f = j.uploadFolder;
+            show('.sw-done-infolder', !!(f && f.url));
+            show('.sw-done-foldermailed', !!(f && !f.url && f.emailed));
+            if (show('#sw-folder', !!(f && f.url)) && f && f.url) {
+                var a = $('.sw-folder-link', done);
+                a.href = f.url; a.textContent = f.name || f.url;
+                show('.sw-folder-mailed', !!f.emailed); show('.sw-folder-keep', !f.emailed);
+            }
             var claim = $('#sw-claim', done);
             if (!claim || !j.sfc || j.alreadyEnrolled) { return; }
             var p = j.sfc.proforma;
@@ -240,7 +249,7 @@
                 .catch(function () {
                     resetCaptcha();
                     showErrors({}, 'Could not submit the form. Please check your connection and try again.' + (sent.length
-                        ? ' If your company network blocks file uploads, tick "We will email the supporting documents instead" in section 3 and submit again.' : ''));
+                        ? ' If your company network blocks file uploads, tick "We will send the supporting documents after this form" in section 3 and submit again.' : ''));
                 })
                 .then(function () { btn.disabled = false; btn.textContent = label; });
         }

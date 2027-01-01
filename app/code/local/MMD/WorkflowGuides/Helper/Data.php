@@ -356,7 +356,8 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                     'Course, start date, optional order number; company name, UEN and contact person',
                     'Up to ' . MMD_SwdaForm_Helper_Data::MAX_LEARNERS . ' learners, each with NRIC/FIN, date of birth, qualification, mobile and email',
                     'Supporting documents (CPF report, payslip, letter of employment), the kind ticked; Enhanced SFEC; declarations',
-                    'PDF, DOCX, XLSX or images. A company whose network blocks uploads ticks that it will email the documents instead',
+                    'PDF, DOCX, XLSX or images. A company whose network blocks uploads ticks that it will send the documents after the form',
+                    'The LMS gives every company its own Google Drive folder, <Course Run ID>_<Company Name>: anyone with the link can add files. The link shows after Submit',
                 )),
                 array('kind' => 'process', 'who' => 'This system', 'title' => 'Send the form and documents to the LMS', 'lines' => $on
                     ? array(
