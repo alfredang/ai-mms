@@ -199,7 +199,7 @@ class MMD_WorkflowGuides_Model_Execution
             )),
             'data-sanitisation' => array('unit' => 'One weekly run', 'steps' => array(
                 'switch' => 'Data Sanitisation switched on?',
-                'cutoff' => 'Find the old orders',
+                'cutoff' => 'Find the old orders and enquiries',
             ) + array_map(function ($target) { return $target[2]; }, Mage::getModel('mmd_workflowguides/dataSanitisation')->targets()) + array(
                 'end'    => 'Run recorded',
             )),

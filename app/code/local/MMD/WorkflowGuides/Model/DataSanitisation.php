@@ -10,7 +10,11 @@
  *
  * An order counts from the day it was placed. Left alone until a later run: an old order whose class has
  * not finished yet (_openOrders). A class date more than FAR_YEARS ahead is a typing mistake ("21 Dec 2916"),
- * not a class still to come, and holds nothing back. Never masked: trainers, staff, enquiries (not orders).
+ * not a class still to come, and holds nothing back. Never masked: trainers, staff.
+ *
+ * Every lead and enquiry follows the same rule (user request 2027-01-01): course enquiries, corporate,
+ * customised, franchise, trainer and job applications, the other lead forms and the old waitlist. A lead counts
+ * from the day it came in, or from our last reply to it when that is later. Names and emails stay.
  *
  * It cannot be undone and nothing is copied anywhere first: that is the point. A masked value is left as
  * it is, so a run can be repeated. Rows are written one by one with only the masked columns; a column
@@ -18,7 +22,7 @@
  *
  * Settings: mmd/data_sanitisation/enabled (1), mmd/data_sanitisation/months (6).
  * By hand: php scripts/maintenance/data-sanitisation.php [--apply]. A new table or column that keeps a
- * learner's NRIC, phone or date of birth is added to targets().
+ * learner's or a lead's NRIC, phone or date of birth is added to targets().
  */
 class MMD_WorkflowGuides_Model_DataSanitisation
 {
@@ -95,6 +99,15 @@ class MMD_WorkflowGuides_Model_DataSanitisation
         }, $value, -1, $n, PREG_OFFSET_CAPTURE);
     }
 
+    /** Text about one person: their own phone number (as kept in the phone column beside it), however it is written. */
+    public static function maskOwnPhone($value, $phone)
+    {
+        $digits = preg_replace('/\D+/', '', (string) $phone);
+        if (strlen($digits) < 7 || strpos((string) $phone, '*') !== false) return (string) $value;
+        $tail = implode('[\s().-]*', str_split(substr($digits, -8)));
+        return preg_replace('/(?<![\d*])(?:\+\d{1,3}[\s().-]*)?(?:\d{1,4}-?)?' . $tail . '(?!\d)/', self::FRONT . substr($digits, -4), (string) $value);
+    }
+
     /** What a course option asks for, by its label. */
     protected static function _optionKind($label)
     {
@@ -158,7 +171,8 @@ class MMD_WorkflowGuides_Model_DataSanitisation
     /* ------------------------------------------------------------------ where the data is */
 
     /**
-     * Every copy to mask: table, key, label, columns (name => nric | phone | text | options | dob), and which
+     * Every copy to mask: table, key, label, columns (name => nric | phone | text | message | reply | options |
+     * dob; message = typed by the person, reply = written by us: only the person's own number in it), and which
      * rows are old enough. In 'where': :cut = the cutoff as a UTC time, :day = as a date, :far = a class date
      * after it is a typing mistake, {open} = the old orders whose class has not finished. t is the table itself.
      */
@@ -174,6 +188,10 @@ class MMD_WorkflowGuides_Model_DataSanitisation
         // An address book entry or a customer's name: neither the account nor anything ordered with its email is newer.
         $idleCustomer = 'c.created_at < :cut AND NOT EXISTS (SELECT 1 FROM {{sales_flat_order}} o'
             . ' WHERE o.customer_id = c.entity_id AND (o.created_at >= :cut OR o.entity_id IN ({open}))) AND ' . $idle('c.email');
+        $lead    = 't.created_at < :cut';
+        $replied = 't.created_at < :cut AND COALESCE(t.replied_at, t.created_at) < :cut';   // still being answered: wait
+        $typed   = array('telephone' => 'phone', 'name' => 'text', 'message' => 'message');
+        $sales   = $typed + array('company' => 'text', 'replied_message' => 'reply', 'draft_html' => 'reply');
         return array(
             'items' => array('sales_flat_order_item', 'item_id', 'Course details of old orders', array('product_options' => 'options'),
                 'JOIN {{sales_flat_order}} o ON o.entity_id = t.order_id', $oldOrder),
@@ -211,12 +229,26 @@ class MMD_WorkflowGuides_Model_DataSanitisation
                     . " AND NOT EXISTS (SELECT 1 FROM {{mmd_user_role_map}} m WHERE m.user_id = t.user_id AND m.role_code <> 'learner') AND " . $idle('t.email')),
             'app' => array('mmd_mobile_profile', 'email', 'Mobile app profiles of learners with no newer order', array('phone' => 'phone'), '',
                 't.updated_at < :cut AND ' . $idle('t.email')),
-            'reschedule' => array('mmd_reschedule_lead', 'lead_id', 'Reschedule requests', array('nric' => 'nric', 'telephone' => 'phone'), '', 't.created_at < :cut'),
-            'withdrawal' => array('mmd_refund_lead', 'lead_id', 'Withdrawal and refund requests', array('nric' => 'nric', 'telephone' => 'phone'), '', 't.created_at < :cut'),
-            'appeal' => array('mmd_appeal_lead', 'lead_id', 'Assessment appeals', array('nric' => 'nric', 'telephone' => 'phone'), '', 't.created_at < :cut'),
+            'reschedule' => array('mmd_reschedule_lead', 'lead_id', 'Reschedule requests', array('nric' => 'nric', 'telephone' => 'phone', 'message' => 'message'), '', 't.created_at < :cut'),
+            'withdrawal' => array('mmd_refund_lead', 'lead_id', 'Withdrawal and refund requests', array('nric' => 'nric', 'telephone' => 'phone', 'message' => 'message'), '', 't.created_at < :cut'),
+            'appeal' => array('mmd_appeal_lead', 'lead_id', 'Assessment appeals', array('nric' => 'nric', 'telephone' => 'phone', 'message' => 'message'), '', 't.created_at < :cut'),
             'affiliate' => array('mmd_affiliate_referral', 'referral_id', 'Affiliate referrals', array('learner_phone' => 'phone'), '', 't.created_at < :cut'),
             'wishlist' => array('wishlist_item_option', 'option_id', 'Course details in old wish lists', array('value' => 'options'),
                 'JOIN {{wishlist_item}} w ON w.wishlist_item_id = t.wishlist_item_id', 'w.added_at < :cut'),
+            // Leads and enquiries.
+            'enquiry' => array('mmd_lead', 'lead_id', 'Course enquiries',
+                array('telephone' => 'phone', 'name' => 'text', 'company' => 'text', 'comment' => 'message', 'replied_message' => 'reply', 'draft_html' => 'reply'), '', $replied),
+            'corporate' => array('mmd_corporate_lead', 'lead_id', 'Corporate training enquiries', $sales, '', $replied),
+            'customised' => array('mmd_customised_lead', 'lead_id', 'Customised training enquiries', $sales, '', $replied),
+            'franchise' => array('mmd_franchise_lead', 'lead_id', 'Franchise enquiries', $sales, '', $replied),
+            'coursedev' => array('mmd_coursedev_lead', 'lead_id', 'Course developer enquiries', $typed, '', $lead),
+            'trainer_lead' => array('mmd_trainer_lead', 'lead_id', 'Trainer applications (not our trainers)', $typed, '', $lead),
+            'hiring' => array('mmd_hiring_lead', 'lead_id', 'Job applications', $typed, '', $lead),
+            'sctp' => array('mmd_sctp_lead', 'lead_id', 'SCTP enquiries', $typed, '', $lead),
+            'wpl' => array('mmd_wpl_lead', 'lead_id', 'Workplace learning enquiries', $typed, '', $lead),
+            'feedback' => array('mmd_coursefeedback_lead', 'lead_id', 'Course feedback forms', $typed, '', $lead),
+            'waitlist' => array('outofstocknotification', 'outofstocknotification_id', 'Course waitlist', array('phone' => 'phone', 'name' => 'text'), '',
+                't.created_time < :cut'),
         );
     }
 
@@ -259,7 +291,7 @@ class MMD_WorkflowGuides_Model_DataSanitisation
             return $out;
         }
         $out['open'] = count($open);
-        $steps['cutoff'] = array('ok', 'Orders placed before ' . $date->date('j M Y', $cutUtc)
+        $steps['cutoff'] = array('ok', 'Orders and enquiries made before ' . $date->date('j M Y', $cutUtc)
             . ($open ? ' · ' . count($open) . ' left for a later run: their class has not finished' : ''));
 
         $map = array(':cut' => $this->_db()->quote($cutUtc), ':day' => $this->_db()->quote($out['cutoff']),
@@ -379,6 +411,7 @@ class MMD_WorkflowGuides_Model_DataSanitisation
                 foreach ($rows as $r) {
                     $last = $r['k'];
                     $set  = array();
+                    $own  = array_intersect_key($r, array_filter($cols, function ($kind) { return $kind === 'phone'; }));
                     foreach ($cols as $col => $kind) {
                         $old = (string) $r[$col];
                         if ($old === '') continue;
@@ -388,6 +421,9 @@ class MMD_WorkflowGuides_Model_DataSanitisation
                             continue;
                         }
                         $new = $kind === 'options' ? self::maskOptions($old) : self::_maskAs($kind, $old);
+                        if ($kind === 'message' || $kind === 'reply') {
+                            foreach ($own as $phone) $new = self::maskOwnPhone($new, $phone);
+                        }
                         if ($new !== null && $new !== $old) $set[$col] = $new;
                     }
                     if (!$set) continue;

@@ -199,22 +199,23 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         $model  = Mage::getModel('mmd_workflowguides/dataSanitisation');
         $months = $model->months();
         $guide  = $this->_guide('data-sanitisation', 'Data Sanitisation',
-            'Every Sunday 2 AM: the NRIC, phone number and date of birth of every order older than ' . $months . ' months are masked.',
+            'Every Sunday 2 AM: the NRIC, phone number and date of birth of every order and enquiry older than ' . $months . ' months are masked.',
             'Automatic flow',
-            'Every Sunday 2 AM: every order placed more than ' . $months . ' months ago keeps only the last 4 characters of an NRIC (S1234567D → ****567D) and of a phone number (91234567 → ****4567), and only the year of a date of birth (15/03/1985 → 1985). Trainers and staff are never masked. Cannot be undone.',
+            'Every Sunday 2 AM: every order and enquiry made more than ' . $months . ' months ago keeps only the last 4 characters of an NRIC (S1234567D → ****567D) and of a phone number (91234567 → ****4567), and only the year of a date of birth (15/03/1985 → 1985). Trainers and staff are never masked. Cannot be undone.',
             'This workflow has no escalation and sends no email.',
             array(
                 array('kind' => 'timer', 'who' => 'Scheduler', 'title' => 'Every Sunday, 2 AM', 'lines' => array(
-                    'Checks every order again, so each one is masked in the week it passes ' . $months . ' months',
+                    'Checks every order and enquiry again, so each one is masked in the week it passes ' . $months . ' months',
                 )),
                 array('kind' => 'decision', 'who' => 'This system', 'title' => 'Data Sanitisation switched on?', 'next' => 'Yes', 'side' => array(
                     'label' => 'No',
                     'title' => 'Nothing is masked',
                     'lines' => array('The run is recorded as skipped'),
                 )),
-                array('kind' => 'process', 'who' => 'This system', 'title' => 'Find the orders older than ' . $months . ' months', 'lines' => array(
-                    'Counted from the day the order was placed, WSQ and non-WSQ',
+                array('kind' => 'process', 'who' => 'This system', 'title' => 'Find the orders and enquiries older than ' . $months . ' months', 'lines' => array(
+                    'Orders: counted from the day the order was placed, WSQ and non-WSQ',
                     'Class rosters: from the last day of the class',
+                    'Leads and enquiries: from the day they came in, or from our last reply when that is later',
                 )),
                 array('kind' => 'decision', 'who' => 'This system', 'title' => 'Has the class finished?', 'next' => 'Yes', 'side' => array(
                     'label' => 'No',
@@ -233,7 +234,12 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                     'Class rosters; reschedule, withdrawal, refund and appeal requests; affiliate referrals; old wish lists',
                     'The learner\'s own name, address book, LMS account and app profile, only when they have no newer order or class',
                     'A returning learner types their phone number again at checkout',
-                    'Never masked: trainers, staff and website enquiries',
+                    'Never masked: trainers and staff',
+                )),
+                array('kind' => 'process', 'who' => 'This system', 'title' => 'Mask old leads and enquiries', 'lines' => array(
+                    'Course, corporate, customised training, franchise, course developer, SCTP and workplace learning enquiries',
+                    'Trainer and job applications, course feedback forms, the course waitlist',
+                    'The same phone number inside the message or our saved reply too; names and emails stay',
                 )),
                 array('kind' => 'end', 'who' => 'This system', 'title' => 'Run recorded', 'lines' => array(
                     'The Execution tab shows how many records each run sanitised',
@@ -242,7 +248,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             ),
             'Data Sanitisation Agentic Flow'
         );
-        $guide['flow']['updated'] = '29 Dec 2026';
+        $guide['flow']['updated'] = '1 Jan 2027';
         return $guide;
     }
 
