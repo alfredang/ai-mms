@@ -356,6 +356,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                     'Course, start date, optional order number; company name, UEN and contact person',
                     'Up to ' . MMD_SwdaForm_Helper_Data::MAX_LEARNERS . ' learners, each with NRIC/FIN, date of birth, qualification, mobile and email',
                     'Supporting documents (CPF report, payslip, letter of employment), the kind ticked; Enhanced SFEC; declarations',
+                    'PDF, DOCX, XLSX or images. A company whose network blocks uploads ticks that it will email the documents instead',
                 )),
                 array('kind' => 'process', 'who' => 'This system', 'title' => 'Send the form and documents to the LMS', 'lines' => $on
                     ? array(
@@ -379,6 +380,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                     'title' => 'Staff verify the documents',
                     'lines' => array(
                         'The learners wait in the LMS (Company Application) until staff confirm the documents or ask the company for more',
+                        'Documents that come by email always wait here',
                         'Once confirmed, the flow carries on from the next step',
                     ),
                 )),

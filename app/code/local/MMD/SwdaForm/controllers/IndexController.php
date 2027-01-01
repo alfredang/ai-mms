@@ -57,7 +57,8 @@ class MMD_SwdaForm_IndexController extends Mage_Core_Controller_Front_Action
             $docs = array();
             if ($this->_kind === 'company') {
                 try {
-                    $docs = $h->documents('documents');
+                    $docs = $h->documents('documents', $check['data']['documentsByEmail']);
+                    $check['data']['documentsByEmail'] = !$docs;
                 } catch (Mage_Core_Exception $e) {
                     $errors['documents'] = $e->getMessage();
                 }
@@ -106,6 +107,7 @@ class MMD_SwdaForm_IndexController extends Mage_Core_Controller_Front_Action
             $out = array('success' => true,
                 'learners' => $this->_kind === 'company' ? count($check['data']['learners']) : 1,
                 'documents' => count($docs),
+                'documentsByEmail' => $this->_kind === 'company' && !$docs,
                 'reference' => $taken && !empty($answer['reference']) ? (string) $answer['reference'] : '',
                 'alreadyEnrolled' => $taken && !empty($answer['alreadyEnrolled']));
             return $this->_json($out + $this->_afterLms($check['data'], $taken && $classFound ? $answer : array()));

@@ -85,13 +85,24 @@
             var c = $('#sw-doc-count', form);
             if (c) { c.textContent = files.length + ' file' + (files.length === 1 ? '' : 's') + ' chosen'; }
         }
+        // Ticked when the company's network blocks uploads: the form goes without files, the documents by email.
+        var byEmail = $('#sw-documentsByEmail', form);
+        function emailsDocs() { return !!(byEmail && byEmail.checked); }
+        if (byEmail) {
+            var drawByEmail = function () {
+                [$('.sw-file', form), docList, $('#sw-doc-count', form)].forEach(function (el) { el.style.display = emailsDocs() ? 'none' : ''; });
+            };
+            byEmail.addEventListener('change', drawByEmail); drawByEmail();
+        }
         if (docInput) {
             docInput.addEventListener('change', function () {
                 var err = $('[data-err="documents"]', form);
                 err.textContent = '';
                 Array.prototype.slice.call(docInput.files || []).forEach(function (f) {
+                    if (cfg.fileTypes.indexOf(f.name.split('.').pop().toLowerCase()) < 0) { err.textContent = f.name + ': upload a PDF, Word (.docx), Excel (.xlsx) or image file.'; return; }
                     if (f.size > cfg.maxFileBytes) { err.textContent = f.name + ' is larger than ' + size(cfg.maxFileBytes) + '.'; return; }
                     if (files.length >= cfg.maxFiles) { err.textContent = 'Upload at most ' + cfg.maxFiles + ' files: put several pages in one PDF.'; return; }
+                    if (files.reduce(function (sum, x) { return sum + x.size; }, f.size) > cfg.maxTotalBytes) { err.textContent = f.name + ' was not added: the documents come to more than ' + size(cfg.maxTotalBytes) + ' in all.'; return; }
                     files.push(f);
                 });
                 docInput.value = '';
@@ -201,7 +212,8 @@
         }
         function send() {
             var body = new FormData(form);
-            files.forEach(function (f) { body.append('documents[]', f, f.name); });
+            var sent = emailsDocs() ? [] : files;
+            sent.forEach(function (f) { body.append('documents[]', f, f.name); });
             btn.disabled = true;
             var label = btn.textContent;
             btn.textContent = 'Submitting…';
@@ -213,6 +225,9 @@
                         var n = $('.sw-done-learners', done), d = $('.sw-done-docs', done);
                         if (n) { n.textContent = j.learners + ' learner' + (j.learners === 1 ? '' : 's'); }
                         if (d) { d.textContent = j.documents + ' document' + (j.documents === 1 ? '' : 's'); }
+                        var up = $('.sw-done-uploaded', done), mail = $('.sw-done-byemail', done);
+                        if (up) { up.style.display = j.documentsByEmail ? 'none' : ''; }
+                        if (mail) { mail.style.display = j.documentsByEmail ? '' : 'none'; }
                         afterSubmit(done, j);
                         form.style.display = 'none';
                         done.style.display = '';
@@ -224,7 +239,8 @@
                 })
                 .catch(function () {
                     resetCaptcha();
-                    showErrors({}, 'Could not submit the form. Please check your connection and try again.');
+                    showErrors({}, 'Could not submit the form. Please check your connection and try again.' + (sent.length
+                        ? ' If your company network blocks file uploads, tick "We will email the supporting documents instead" in section 3 and submit again.' : ''));
                 })
                 .then(function () { btn.disabled = false; btn.textContent = label; });
         }

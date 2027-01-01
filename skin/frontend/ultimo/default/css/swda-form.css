@@ -96,3 +96,4 @@
 .swda .sw-claim-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;}
 .swda .sw-claim-row .sw-input{flex:1 1 200px;max-width:280px;}
 .swda .sw-claim-ok{margin-top:14px !important;font-weight:600;}
+.swda .sw-byemail{border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin:12px 0 0;}

@@ -13,6 +13,10 @@ class MMD_SwdaForm_Helper_Data extends Mage_Core_Helper_Abstract
     const MAX_FILES = 10;
     const MAX_FILE_BYTES = 8388608;   // 8 MB
     const MAX_TOTAL_BYTES = 15728640; // 15 MB
+    /** Accepted supporting documents (user rule 2027-01-02): PDF, DOCX, XLSX and images. The LMS's supportingDocAllowed takes them all. */
+    const IMAGE_TYPES = 'jpg,jpeg,png,webp,gif,bmp,tif,tiff,heic,heif';
+    /** Where a company whose network blocks uploads emails its documents. */
+    const DOCS_EMAIL = 'sales@tertiarycourses.com.sg';
     /** Used only when the site has no Finance team. */
     const FALLBACK_TO = 'enquiry@tertiaryinfotech.com';
 
@@ -218,6 +222,7 @@ class MMD_SwdaForm_Helper_Data extends Mage_Core_Helper_Abstract
             'documentTypes'      => array_values(array_intersect(array_keys($this->supportingDocTypes()),
                 isset($in['documentTypes']) && is_array($in['documentTypes']) ? array_map('strval', $in['documentTypes']) : array())),
             'declarationVisible' => !empty($in['declarationVisible']),
+            'documentsByEmail'   => !empty($in['documentsByEmail']),
             'consentMarketing'   => !empty($in['consentMarketing']),
             'learners'           => array(),
         );
@@ -230,7 +235,7 @@ class MMD_SwdaForm_Helper_Data extends Mage_Core_Helper_Abstract
         if (!$data['consentTerms']) $errors['consentTerms'] = $this->__('Consent is needed to apply for the training grant.');
         if (!$data['declarationTrue']) $errors['declarationTrue'] = $this->__('Please confirm the declaration.');
         if (!$data['declarationDocuments']) $errors['declarationDocuments'] = $this->__('Please confirm the supporting documents cover every learner.');
-        if (!$data['documentTypes']) $errors['documentTypes'] = $this->__('Tick the supporting document(s) you are uploading.');
+        if (!$data['documentTypes']) $errors['documentTypes'] = $this->__('Tick the supporting document(s) you are sending.');
         if (!$data['declarationVisible']) $errors['declarationVisible'] = $this->__("Please confirm the company name, the trainee's name and the last 4 characters of the NRIC are clearly visible.");
 
         $rows = isset($in['learners']) && is_array($in['learners']) ? array_values($in['learners']) : array();
@@ -322,19 +327,12 @@ class MMD_SwdaForm_Helper_Data extends Mage_Core_Helper_Abstract
     // ---- supporting documents ---------------------------------------------------------------------------
 
     /**
-     * The uploaded documents ($_FILES[$field], multiple), checked by extension and sniffed type.
+     * The uploaded documents ($_FILES[$field], multiple), checked by extension and content. None is fine
+     * when the company ticked that it emails them ($byEmail: its network blocks file uploads).
      * @return array list of array(bytes, name, mime); throws Mage_Core_Exception with the message to show
      */
-    public function documents($field)
+    public function documents($field, $byEmail = false)
     {
-        $allowed = array(
-            'pdf'  => array('application/pdf'),
-            'jpg'  => array('image/jpeg'),
-            'jpeg' => array('image/jpeg'),
-            'png'  => array('image/png'),
-            'docx' => array('application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/zip'),
-            'xlsx' => array('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/zip'),
-        );
         $f = isset($_FILES[$field]) ? $_FILES[$field] : null;
         $list = array();
         if ($f && isset($f['name']) && is_array($f['name'])) {
@@ -347,7 +345,10 @@ class MMD_SwdaForm_Helper_Data extends Mage_Core_Helper_Abstract
             }
         }
         if (!$list) {
-            Mage::throwException($this->__('Upload at least one supporting document.'));
+            if ($byEmail) {
+                return array();
+            }
+            Mage::throwException($this->__('Upload at least one supporting document, or tick that you will email the documents.'));
         }
         if (count($list) > self::MAX_FILES) {
             Mage::throwException($this->__('Upload at most %d files: put several pages in one PDF.', self::MAX_FILES));
@@ -365,8 +366,12 @@ class MMD_SwdaForm_Helper_Data extends Mage_Core_Helper_Abstract
             }
             $ext = strtolower(pathinfo($label, PATHINFO_EXTENSION));
             $mime = (string) $finfo->file($file['tmp']);
-            if (!isset($allowed[$ext]) || !in_array($mime, $allowed[$ext], true)) {
-                Mage::throwException($this->__('%s: upload a PDF, JPG, PNG, Word (.docx) or Excel (.xlsx) file.', $label));
+            $head = (string) file_get_contents($file['tmp'], false, null, 0, 1024);
+            if (in_array($ext, array('docx', 'xlsx'), true) && strpos($head, "\xD0\xCF\x11\xE0") === 0) {
+                Mage::throwException($this->__('%s is password protected or encrypted. Please save a copy without the protection, or as a PDF, and upload that.', $label));
+            }
+            if (!$this->_documentContentOk($ext, $mime, $head)) {
+                Mage::throwException($this->__('%s: upload a PDF, Word (.docx), Excel (.xlsx) or image file.', $label));
             }
             $total += $file['size'];
             if ($total > self::MAX_TOTAL_BYTES) {
@@ -379,6 +384,25 @@ class MMD_SwdaForm_Helper_Data extends Mage_Core_Helper_Abstract
             $out[] = array('bytes' => file_get_contents($file['tmp']), 'name' => $safe, 'mime' => $mime);
         }
         return $out;
+    }
+
+    /**
+     * The file is what its name says. Read from the first bytes, because the sniffed type of a real file
+     * varies (a .docx or .pdf may come out as octet-stream); an image may carry another image's extension.
+     */
+    protected function _documentContentOk($ext, $mime, $head)
+    {
+        if ($ext === 'pdf') {
+            return strpos($head, '%PDF-') !== false;
+        }
+        if ($ext === 'docx' || $ext === 'xlsx') {
+            return strpos($head, "PK\x03\x04") === 0;
+        }
+        if (!in_array($ext, explode(',', self::IMAGE_TYPES), true)) {
+            return false;
+        }
+        return (strpos($mime, 'image/') === 0 && strpos($mime, 'svg') === false)
+            || (bool) preg_match('/^.{4}ftyp(heic|heix|hevc|heim|heis|mif1|msf1)/s', $head);
     }
 
     // ---- staff email ------------------------------------------------------------------------------------
@@ -434,7 +458,9 @@ class MMD_SwdaForm_Helper_Data extends Mage_Core_Helper_Abstract
                 'Received SSG funding before: ' . $l['fundedBefore'],
             )));
         }
-        $rows[] = array('Supporting Documents', implode("\n", array_map(function ($f) { return $f['name']; }, $docs)) . "\n(attached)");
+        $rows[] = array('Supporting Documents', $docs
+            ? implode("\n", array_map(function ($f) { return $f['name']; }, $docs)) . "\n(attached)"
+            : "To come by email to " . self::DOCS_EMAIL . ": the company's network blocks file uploads. Check them before the learners are enrolled.");
         $types = $this->supportingDocTypes();
         $rows[] = array('Kind of Supporting Document (ticked)', implode("\n", array_map(function ($k) use ($types) { return $types[$k]; }, $d['documentTypes'])));
         $rows[] = array('Declarations', implode("\n", array(
