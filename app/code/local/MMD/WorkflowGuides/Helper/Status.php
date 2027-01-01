@@ -160,10 +160,6 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                 return $this->_make('active', 'ok', Mage::getStoreConfig('mmd_reschedule/automation/non_wsq_mode') === 'manual'
                     ? $this->__('WSQ requests go to the LMS the moment the learner submits; non-WSQ requests wait for staff (Reschedule Now). Jobs: Google Calendar clean-up (every minute); LMS retry (hourly).')
                     : $this->__('Runs the moment a learner submits the Class Reschedule Request form. Jobs: Google Calendar clean-up (every minute); LMS retry (hourly).'), null);
-            case 'cert-request':
-                return Mage::getSingleton('courses/lmsOrderPush')->lmsConnection()
-                    ? $this->_make('active', 'ok', $this->__('Runs on submission. MMS handles C courses and TMS handles WSQ. TMS acceptance does not confirm email delivery.'), null)
-                    : $this->_make('stopped', 'off', $this->__('The TMS connection is missing. WSQ and combined requests cannot finish. Non-funded requests still work in MMS.'), null);
             case 'certificate':
                 return $this->_scheduled(array('mmd_certificate_auto_send' => $this->__('Certificate auto-send (daily 18:30)')),
                     Mage::getStoreConfigFlag('mmd/certificate/auto_enabled') ? '' : $this->__('Auto-send is off: staff send certificates from the class\'s Certificate page.'));
@@ -434,19 +430,6 @@ class MMD_WorkflowGuides_Helper_Status extends Mage_Core_Helper_Abstract
                         'configure' => $this->__('To the Finance team, Cc the Operations team (Company Setting → Teams)')),
                 );
 
-            case 'cert-request':
-                $recipient = array('kind' => 'email', 'to' => $this->__('Registered learner email'), 'cc' => array(), 'note' => '');
-                return array(
-                    $recipient + array('name' => $this->__('Funded certificate links'), 'lane' => 'TMS',
-                        'when' => $this->__('TMS finds eligible WSQ certificates'), 'configure' => $this->__('TMS certificate request template')),
-                    $recipient + array('name' => $this->__('Non-funded certificate links'), 'lane' => 'MMS',
-                        'when' => $this->__('MMS has one or more eligible C-course links'), 'configure' => $this->__('MMS Email Templates'),
-                        'templates' => $this->templateLinks(array('Certificate Request - Non-funded Courses'))),
-                    $recipient + array('name' => $this->__('No competent record'), 'lane' => 'MMS or TMS',
-                        'when' => $this->__('One registered address matches but no eligible certificate is available'),
-                        'configure' => $this->__('MMS Email Templates or TMS certificate request template'),
-                        'templates' => $this->templateLinks(array('Certificate Request - No Competent Record'))),
-                );
             case 'certificate':
                 $cert = Mage::helper('mmd_certificate');
                 return array(

@@ -2,8 +2,8 @@
 /**
  * Static content for the admin "Agentic Workflows" page (formerly "SOP" and "Workflow Guides";
  * the module, route and class names keep the old name): how each process works, drawn as an
- * animated flow chart in the ai-lms-tms Direct Application style, grouped by function.
- * Content is a plain PHP array (no DB table): workflows are authored by
+ * animated flow chart in the ai-lms-tms Direct Application style, grouped in two categories,
+ * Registration (id 'admin') and Training. Content is a plain PHP array (no DB table): workflows are authored by
  * developers, and each chart is changed together with the code it describes.
  */
 class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
@@ -23,7 +23,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
      * Returns the workflow categories for a given role code, or an empty array if the role has none.
      *
      * Shape: array of
-     *   'id'    => category slug, the ?category= value
+     *   'id'    => category slug ('admin' | 'training' | 'wsq' | 'finance' | 'marketing' | 'security'), the ?category= value
      *   'label' => category label
      *   'description' => one line shown on the category card
      *   'icon'  => emoji, mapped to an SVG by the template
@@ -90,9 +90,6 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         // WSQ Processes (user request 2026-12-21): the SWDA Personal and Company Form Submission flows.
         // Singapore only (SWDA is Singapore's), staff only.
         if (Mage::helper('mmd_workflowguides/status')->isSg()) {
-            $staff[] = array('id' => 'learner-support', 'label' => 'Learner Support', 'icon' => '🎧',
-                'description' => 'Help learners retrieve certificates from the portal or by email.',
-                'guides' => array($this->_certRequestGuide()));
             $staff[] = array('id' => 'wsq', 'label' => 'WSQ Processes', 'icon' => '📝',
                 'description' => 'The SWDA Personal Form and SWDA Company Form: sent to the LMS, which enrols the learners, assigns the trainer and sends the invoice for the net fee.',
                 'guides' => array($this->_swdaPersonalGuide(), $this->_swdaCompanyGuide()));
@@ -157,7 +154,6 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             'class-evaluation-subflow'   => '📝',
             'lms-course-reviews'         => '🌟',
             'certificate'                => '🎓',
-            'cert-request'               => '📩',
             'swda-personal-form'         => '👤',
             'swda-company-form'          => '🏢',
             'invoice-request'            => '🧾',
@@ -169,52 +165,6 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             'data-sanitisation'          => '🛡️',
         );
         return isset($icons[$id]) ? $icons[$id] : '📄';
-    }
-
-    protected function _certRequestGuide()
-    {
-        $guide = $this->_guide(
-            'cert-request', 'Cert request',
-            'Follow a storefront request from course selection to the TMS handoff or the MMS email.',
-            'Certificate request',
-            'Submit request → Choose the right system → Check records → Email the registered address',
-            'Open Execution to check a request. TMS confirms acceptance only. Check TMS separately for funded email delivery.',
-            array(
-                array('kind' => 'start', 'who' => 'Learner', 'title' => 'Submit a certificate request', 'lines' => array(
-                    'Enquiries → Learner Support → Certificate Request. The learner can also download from the courseware page without submitting a form.',
-                    'Enter a full name or registered email, select the course types and optionally enter a course code.',
-                )),
-                array('kind' => 'process', 'who' => 'MMS', 'title' => 'Check the form and route the request', 'lines' => array(
-                    'The form must pass validation and any enabled bot check. Repeated requests are limited.',
-                    'A TGS- code selects WSQ. C123 and C-123 select non-funded. Without a code, both selected types can run together.',
-                )),
-                array('kind' => 'decision', 'who' => 'MMS', 'title' => 'Include non-funded courses?', 'next' => 'Continue', 'side' => array(
-                    'label' => 'Yes', 'title' => 'Look up C courses in MMS only',
-                    'lines' => array('Match one registered address and look for issued certificates.',
-                        'For a missing PDF, check that the class ended and the learner met the attendance requirement. A booking alone is insufficient.'),
-                )),
-                array('kind' => 'decision', 'who' => 'MMS', 'title' => 'Include WSQ funded courses?', 'next' => 'Continue', 'side' => array(
-                    'label' => 'Yes', 'title' => 'Send the funded request to TMS',
-                    'lines' => array('Only TMS searches for and creates funded certificates.',
-                        'For both types, TMS checks for conflicting matches and coordinates a single no-record reply. C-only requests skip TMS.'),
-                )),
-                array('kind' => 'process', 'who' => 'MMS', 'title' => 'Prepare the non-funded reply when authorised', 'lines' => array(
-                    'Recheck eligibility, issue missing PDFs and email the links to the registered address. No separate attachment email is sent.',
-                    'A known learner with no eligible record may receive an update. Unknown or ambiguous matches receive no MMS email.',
-                )),
-                array('kind' => 'decision', 'who' => 'MMS', 'title' => 'Request processed without errors?', 'escalate' => $this->_screenEsc(
-                    'Review the failed request',
-                    'Open Execution → Failed and expand the run. For a TMS error, check the connection and whether TMS accepted the request. For an MMS error, check eligibility, PDF generation and the mail log. Check for a partial send before retrying.',
-                    'Shown in Execution to admins and training providers. No automatic staff email.'
-                )),
-                array('kind' => 'end', 'who' => 'Staff', 'title' => 'Check the result in Execution', 'lines' => array(
-                    'Expand a run to distinguish links sent, a no-record reply, a skipped email or a failure. The public receipt does not reveal account details.',
-                    'TMS acceptance does not confirm email delivery. Check the failed step before asking a learner to retry.',
-                )),
-            )
-        );
-        $guide['flow']['updated'] = '30 Dec 2026';
-        return $guide;
     }
 
     /** A workflow's page data with the shared defaults. */

@@ -125,14 +125,6 @@ class MMD_WorkflowGuides_Model_Execution
                 'eligible' => 'Attendance enough?',
                 'send'     => 'Certificate made and emailed',
             )),
-            'cert-request' => array('unit' => 'One valid storefront request. TMS acceptance does not confirm email delivery', 'steps' => array(
-                'route'    => 'Check the form and select the course types',
-                'lookup'   => '?Check non-funded records in MMS',
-                'tms'      => '?Send the WSQ request to TMS',
-                'issue'    => '?Prepare eligible MMS certificates',
-                'email'    => '?Send the MMS reply',
-                'result'   => 'Request outcome',
-            )),
             'swda-personal-form' => array('unit' => 'One form', 'steps' => array(
                 'submit'   => 'The learner submits the SWDA Personal Form',
                 'send'     => 'Send the form to the LMS',
@@ -403,7 +395,7 @@ class MMD_WorkflowGuides_Model_Execution
      */
     public function refresh($workflow = '')
     {
-        foreach (array('cert-request' => 'refreshCertRequests', 'nonwsq-registration' => 'refreshCalendar', 'trainer-assignment-subflow' => 'refreshInvitations',
+        foreach (array('nonwsq-registration' => 'refreshCalendar', 'trainer-assignment-subflow' => 'refreshInvitations',
             'trainer-invitation' => 'refreshAssignments', 'wsq-registration' => 'refreshOrders', 'registration' => 'refreshOrders') as $id => $method) {
             if ($workflow === '' || $workflow === $id) $this->_guard($method, $id);
         }
@@ -429,16 +421,6 @@ class MMD_WorkflowGuides_Model_Execution
     protected function _run($runId)
     {
         return $runId ? $this->_db()->fetchRow('SELECT * FROM `' . $this->_t('course_runs') . '` WHERE run_id = ?', array((int) $runId)) : false;
-    }
-
-    /** A synchronous request should finish well inside the web worker's time limit. */
-    protected function refreshCertRequests($workflow)
-    {
-        foreach ($this->_waiting($workflow, "status = 'waiting' AND started_at < UTC_TIMESTAMP() - INTERVAL 10 MINUTE") as $row) {
-            $subject = preg_replace('/ · [^·]+$/u', ' · Outcome unknown', $row['subject']);
-            self::log($workflow, array('ref' => $row['ref_key'], 'subject' => $subject),
-                array('result' => array('error', 'No final result was recorded within 10 minutes. Check the email history before retrying.')));
-        }
     }
 
     /** Non-WSQ registrations whose Google Calendar step waits for the every-minute worker. */

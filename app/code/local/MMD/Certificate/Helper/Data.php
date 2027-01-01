@@ -601,15 +601,7 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
         ));
     }
 
-    /** The storefront sends one link email after all eligible PDFs have been collected. */
-    public function issueForRequest(array $run, array $learner)
-    {
-        $result = $this->_issueAndSend($run, $learner, null, false, true);
-        if ($result['status'] === 'error') throw new Exception('Certificate generation failed');
-        return $result['token'] ?? null;
-    }
-
-    protected function _issueAndSend(array $run, array $learner, $adminId = null, $force = false, $linkOnly = false)
+    protected function _issueAndSend(array $run, array $learner, $adminId = null, $force = false)
     {
         $res   = Mage::getSingleton('core/resource');
         $write = $res->getConnection('core_write');
@@ -653,10 +645,6 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
         if (!$row) {
             return array('status' => 'error', 'message' => 'Failed to claim certificate row.');
         }
-        if ($linkOnly && $row['token'] !== $token && $row['status'] !== 'error') {
-            // A concurrent issuer owns this row. Never overwrite its PDF.
-            return array('status' => 'skipped', 'token' => $row['token']);
-        }
         if ($row['status'] === 'sent' && !$force) {
             return array('status' => 'skipped', 'message' => 'Already sent.');
         }
@@ -664,13 +652,6 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
         try {
             $dates = $this->formatDates($run['course_start_date'], $run['course_end_date']);
             $pdf   = $this->renderPdf($this->buildCertHtml($name, $run['course_title'], $dates));
-            if ($linkOnly) {
-                $write->update($tbl,
-                    array('status' => 'issued', 'pdf_blob' => $pdf, 'source' => 'mpdf', 'error_message' => null),
-                    array('certificate_id = ?' => (int)$row['certificate_id'], 'status <> ?' => 'sent')
-                );
-                return array('status' => 'issued', 'token' => $row['token']);
-            }
             $this->_emailCertificate($email, $name, $run, $row['token'], $pdf);
 
             // Store the rendered bytes as the source of truth — downloads serve
@@ -689,11 +670,9 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
             Mage::log(($force ? 'Certificate re-issued (overwrite) to ' : 'Certificate sent to ') . $email . ' for run ' . $run['run_id'], Zend_Log::INFO, self::LOG_FILE);
             return array('status' => 'sent', 'message' => ($force ? 'Certificate re-issued to ' : 'Certificate sent to ') . $email);
         } catch (Exception $e) {
-            $where = array('certificate_id = ?' => (int)$row['certificate_id']);
-            if ($linkOnly) $where['status <> ?'] = 'sent';
             $write->update($tbl,
                 array('status' => 'error', 'error_message' => substr($e->getMessage(), 0, 500)),
-                $where
+                array('certificate_id = ?' => (int)$row['certificate_id'])
             );
             Mage::log('Certificate error for ' . $email . ': ' . $e->getMessage(), Zend_Log::ERR, self::LOG_FILE);
             return array('status' => 'error', 'message' => $e->getMessage());
