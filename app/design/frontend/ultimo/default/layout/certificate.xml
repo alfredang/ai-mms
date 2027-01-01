@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<!-- MMD_Certificate: the Certificate Request form, /certificate/request/ (SG). -->
+<layout version="0.1.0">
+    <mmd_certificate_frontend_request_index>
+        <reference name="root">
+            <action method="setTemplate"><template>page/1column.phtml</template></action>
+        </reference>
+        <reference name="content">
+            <block type="core/template" name="certificate.request" template="mmd_certificate/request.phtml"/>
+        </reference>
+    </mmd_certificate_frontend_request_index>
+</layout>

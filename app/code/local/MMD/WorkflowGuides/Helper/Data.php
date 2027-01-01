@@ -75,6 +75,8 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         $certificate  = $this->_certificateGuide();
         $reschedule   = $this->_rescheduleGuide();   // staff only (user request 2026-12-20)
         $withdrawal   = $this->_withdrawalGuide();   // staff only (user request 2026-12-21)
+        // Certificate Request (user request 2026-12-29): the form is on the Singapore website only. Staff only.
+        $request      = Mage::helper('mmd_workflowguides/status')->isSg() ? array($this->_certificateRequestGuide()) : array();
 
         // The category keeps its id 'admin' (shared ?category= links); its label is Registration
         // (user request 2026-12-20).
@@ -85,7 +87,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
 
         $staff = array(
             $admin + array('guides' => $adminGuides),
-            $training + array('guides' => array_merge(array($assignment, $subflow, $ranking, $reschedule, $withdrawal, $preClass, $delivery, $evaluation), $lmsReviews, array($certificate))),
+            $training + array('guides' => array_merge(array($assignment, $subflow, $ranking, $reschedule, $withdrawal, $preClass, $delivery, $evaluation), $lmsReviews, array($certificate), $request)),
         );
         // WSQ Processes (user request 2026-12-21): the SWDA Personal and Company Form Submission flows.
         // Singapore only (SWDA is Singapore's), staff only.
@@ -154,6 +156,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             'class-evaluation-subflow'   => '📝',
             'lms-course-reviews'         => '🌟',
             'certificate'                => '🎓',
+            'certificate-request'        => '📜',
             'swda-personal-form'         => '👤',
             'swda-company-form'          => '🏢',
             'invoice-request'            => '🧾',
@@ -677,6 +680,63 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
             'Class Reschedule Agentic Flow'
         );
         $guide['flow']['updated'] = '21 Dec 2026';
+        return $guide;
+    }
+
+    /**
+     * Training → Certificate Request (SG; user request 2026-12-29). Code: Certificate/Model/RequestService.php; the
+     * WSQ half runs on the LMS (its Certificate Request Agentic Flow). Change the chart with the code.
+     */
+    protected function _certificateRequestGuide()
+    {
+        $cert = Mage::helper('mmd_certificate');
+        $pct  = $cert->attendanceThresholdPct();
+        $ops  = Mage::helper('mmd_email/teams')->emails('operations');
+        $esc  = function ($title, $action) use ($ops) { return $this->_emailEsc($title, $action, $ops, array()); };
+        $guide = $this->_guide('certificate-request', 'Certificate Request',
+            'A learner asks for their certificate on the website: the class is checked and the certificate is emailed at once.',
+            'Automatic flow',
+            'Certificate Request form → WSQ course: the LMS finds the class, checks it and emails the certificate → non-WSQ course: the same here → anything that does not fit goes to the Operations team with the reason.',
+            'The learner is never told on the page whether a match was found. A request left for the Operations team is tried again every evening for 60 days, so correcting the class is enough.',
+            array(
+                array('kind' => 'start', 'who' => 'Learner', 'title' => 'The learner submits the Certificate Request form', 'lines' => array(
+                    'Website: footer and Enquiries menu, Learner Support → Certificate Request',
+                    'The link is also in the automatic reply to every email that asks for a certificate',
+                    'Name, email, course title, course code, course start date, course end date',
+                )),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'Non-WSQ course (C code)?', 'next' => 'Yes', 'side' => array(
+                    'label' => 'No, WSQ',
+                    'title' => 'The LMS takes the request',
+                    'lines' => array(
+                        'Sent at once, and every hour while the LMS cannot be reached (staff are emailed at the 3rd try)',
+                        'The LMS finds the class, checks it and emails the certificate; its runs are listed on the Execution tab',
+                    ),
+                )),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'Learner found on the class?', 'next' => 'Yes',
+                    'lines' => array('By the email on the class roster, else by full name, with the course code and dates'),
+                    'escalate' => $esc('No learner, or more than one, fits the request',
+                        'Check with the learner which class they attended, add them to it if they are missing, then send the certificate from the class\'s Certificate page.')),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'Class has ended?', 'next' => 'Yes', 'side' => array(
+                    'label' => 'No',
+                    'title' => 'Waits for the class to end',
+                    'lines' => array('Looked at again every evening after 19:00'),
+                )),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'Attendance ' . $pct . '% or more?', 'next' => 'Yes',
+                    'lines' => array('A certificate already issued is simply sent again'),
+                    'escalate' => $esc('The attendance on record is below ' . $pct . '%, or there is none',
+                        'Correct the attendance if the learner was there: the certificate then goes out that evening. Or send it from the class\'s Certificate page.')),
+                array('kind' => 'process', 'who' => 'Learner', 'title' => '✉ Certificate made and emailed', 'opens' => array('certificate' => 'Open the Certificate Subflow'), 'lines' => array(
+                    $cert->certificateName() . ', to the email registered for the class only, never to another address typed on the form',
+                    'The name and dates come from the class, not from the form; not sent twice within 24 hours',
+                )),
+                array('kind' => 'decision', 'who' => 'This system', 'title' => 'Sent?', 'next' => 'Yes',
+                    'escalate' => $esc('The certificate could not be made or sent',
+                        'Open the class\'s Certificate page and send it again; the reason is in the email and on the Execution tab.')),
+                array('kind' => 'end', 'who' => 'Learner', 'title' => 'The learner has the certificate', 'lines' => array()),
+            ),
+            'Certificate Request Agentic Flow'
+        );
+        $guide['flow']['updated'] = '29 Dec 2026';
         return $guide;
     }
 

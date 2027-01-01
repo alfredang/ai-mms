@@ -36,7 +36,7 @@
         </resources>
     </global>
 
-    <!-- Public download: /certificate/download?token=<hex> -->
+    <!-- Public download: /certificate/download?token=<hex>. Certificate Request form (SG): /certificate/request/ -->
     <frontend>
         <routers>
             <mmd_certificate_frontend>
@@ -47,6 +47,9 @@
                 </args>
             </mmd_certificate_frontend>
         </routers>
+        <layout>
+            <updates><mmd_certificate><file>certificate.xml</file></mmd_certificate></updates>
+        </layout>
     </frontend>
 
     <admin>
@@ -85,6 +88,11 @@
          config = OFF, so it ships inert and never fires until an admin opts in. -->
     <crontab>
         <jobs>
+            <!-- Certificate Request: forms the LMS has not taken (hourly), non-WSQ requests still open (every evening). -->
+            <mmd_certificate_request_retry>
+                <schedule><cron_expr>23 * * * *</cron_expr></schedule>
+                <run><model>mmd_certificate/requestService::retry</model></run>
+            </mmd_certificate_request_retry>
             <mmd_certificate_auto_send>
                 <schedule><cron_expr>30 18 * * *</cron_expr></schedule>
                 <run><model>mmd_certificate/cron_autoSend::run</model></run>

@@ -23,7 +23,8 @@ class MMD_WorkflowGuides_Model_Execution
     const KEEP_DAYS = 90;
     /** Workflows the LMS carries out => its workflow: their page lists the LMS's own executions (user request 2026-12-22). */
     const LMS_GUIDES = array('registration' => 'storefront-order', 'wsq-registration' => 'storefront-order',
-        'swda-personal-form' => 'swda-personal-form', 'swda-company-form' => 'swda-company-form');
+        'swda-personal-form' => 'swda-personal-form', 'swda-company-form' => 'swda-company-form',
+        'certificate-request' => 'certificate-request');
     /** Minutes the every-minute worker has to write the Google Calendar events before the step is Failed. */
     const CALENDAR_MINUTES = 20;
 
@@ -124,6 +125,15 @@ class MMD_WorkflowGuides_Model_Execution
                 'ended'    => 'The class has ended',
                 'eligible' => 'Attendance enough?',
                 'send'     => 'Certificate made and emailed',
+            )),
+            'certificate-request' => array('unit' => 'One request', 'steps' => array(
+                'submit'   => 'The learner submits the Certificate Request form',
+                'route'    => 'WSQ or non-WSQ course?',
+                'send'     => '?Request sent to the LMS',
+                'match'    => '?Learner found on the class?',
+                'eligible' => '?Class ended, attendance enough?',
+                'cert'     => '?Certificate made and emailed',
+                'alert'    => '?Follow-up emailed to Operations',
             )),
             'swda-personal-form' => array('unit' => 'One form', 'steps' => array(
                 'submit'   => 'The learner submits the SWDA Personal Form',

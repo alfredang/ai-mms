@@ -593,7 +593,7 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
         MMD_WorkflowGuides_Model_Execution::log('certificate', array(
             'ref'     => 'cert:' . (int) $run['run_id'] . ':' . md5(strtolower(trim($email))),
             'subject' => ($learner['learner_name'] ?: $email) . ' · ' . $run['class_id'] . ' ' . $run['course_title'],
-            'trigger' => $adminId ? 'Staff' : 'Scheduled job (daily 18:30)', 'started' => $t0, 'run_id' => (int) $run['run_id'], 'attempt' => true,
+            'trigger' => !empty($learner['trigger']) ? $learner['trigger'] : ($adminId ? 'Staff' : 'Scheduled job (daily 18:30)'), 'started' => $t0, 'run_id' => (int) $run['run_id'], 'attempt' => true,
         ), array(
             'ended'    => array('ok', 'Class ' . $run['class_id'] . ', ' . $this->formatDates($run['course_start_date'], $run['course_end_date'])),
             'eligible' => array('ok', $adminId ? 'Issued by staff' : 'Attendance reaches the minimum'),
