@@ -24,6 +24,8 @@ class MMD_Reviews_Model_Testimonials
     /** A comment that fills several lines on the page. */
     const MIN_CHARS     = 100;
     const MIN_SENTENCES = 2;
+    /** More than 10 words, never "Good training" (user rule 2027-01-02). */
+    const MIN_WORDS     = 11;
     /** Two comments on one course this alike (percent) are the same testimonial. */
     const SAME_PERCENT  = 85;
     /** How far back the job looks, so a review waits this long for an AI that is down. */
@@ -168,7 +170,7 @@ class MMD_Reviews_Model_Testimonials
             return preg_match_all('/\pL+/u', $s) >= 3;
         }));
         $no = '';
-        if (mb_strlen($text) < self::MIN_CHARS || $sentences < self::MIN_SENTENCES) {
+        if (mb_strlen($text) < self::MIN_CHARS || $sentences < self::MIN_SENTENCES || self::words($text) < self::MIN_WORDS) {
             $no = 'The comment is short';
         } elseif (preg_match('~https?://|www\.|[\w.+-]+@[\w-]+\.\w|\b[STFGM]\d{7}[A-Z]\b|\+?\d[\d \-]{6,}\d~i', $text)) {
             $no = 'It holds a link, an email address, a phone number or an NRIC';
@@ -179,6 +181,12 @@ class MMD_Reviews_Model_Testimonials
         }
         $steps['comment'] = $no === '' ? array('ok', $sentences . ' sentences') : array('skip', 'No: ' . $no);
         return $no;
+    }
+
+    /** Words in a comment; numbers and signs alone do not count. */
+    public static function words($text)
+    {
+        return (int) preg_match_all("/\pL[\pL\pN]*(?:['\x{2019}-][\pL\pN]+)*/u", (string) $text);
     }
 
     protected function _isRepeat(array $r)

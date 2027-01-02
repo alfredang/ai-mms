@@ -1103,7 +1103,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                     'label' => 'No',
                     'title' => 'Stays on the course page only',
                     'lines' => array(
-                        'At least ' . $m::MIN_SENTENCES . ' sentences and ' . $chars . ' characters',
+                        'More than ' . ($m::MIN_WORDS - 1) . ' words, at least ' . $m::MIN_SENTENCES . ' sentences and ' . $chars . ' characters',
                         'No link, email address, phone number or NRIC in it',
                         'Not the same words as a testimonial of the course, and the course is still on the website',
                     ),
