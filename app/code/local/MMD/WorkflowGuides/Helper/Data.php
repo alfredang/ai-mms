@@ -1124,6 +1124,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                 array('kind' => 'end', 'who' => 'Visitor', 'title' => 'On the homepage and the Testimonials page', 'lines' => array(
                     'The newest testimonial is always first on the homepage; the other three change on every visit',
                     'Staff can take one off in Course Reviews → Featured Reviews: it is never added again',
+                    'Staff can add one too, only with ' . $m::MIN_STAR . ' stars and more than ' . ($m::MIN_WORDS - 1) . ' words',
                 )),
             ),
             'Testimonials Agentic Workflow'

@@ -107,7 +107,8 @@ class MMD_Reviews_Model_Testimonials
     /**
      * Put reviews on or take them off the testimonials, for staff (Featured Reviews page, All Reviews
      * grid, review form). Keeps the review's date: review.created_at changes itself on any update.
-     * A review taken off is recorded, so the workflow never adds it again.
+     * A review taken off is recorded, so the workflow never adds it again. One below the rule for
+     * every testimonial (belowRule) is not put on, whoever asks.
      *
      * @return int number of reviews changed
      */
@@ -118,6 +119,7 @@ class MMD_Reviews_Model_Testimonials
         $db  = $this->_db();
         $ids = $db->fetchCol($db->select()->from($this->_t('review'), 'review_id')
             ->where('review_id IN (?)', $ids)->where('is_featured = ?', $flag ? 0 : 1));
+        if ($flag) $ids = array_diff($ids, $this->belowRule($ids));
         if (!$ids) return 0;
         $db->update($this->_t('review'), array('is_featured' => $flag ? 1 : 0, 'created_at' => new Zend_Db_Expr('created_at')),
             array('review_id IN (?)' => $ids));
@@ -125,6 +127,26 @@ class MMD_Reviews_Model_Testimonials
             $this->_decide($id, $flag ? 'added' : 'removed', $flag ? 'Added by staff' : 'Taken off by staff');
         }
         return count($ids);
+    }
+
+    /**
+     * The reviews that may never be a testimonial: a rating under 5 stars (or none), or a comment of
+     * 10 words or fewer (user rule 2027-01-02, for staff as well as the workflow).
+     *
+     * @return int[] review ids
+     */
+    public function belowRule(array $ids)
+    {
+        $ids = array_filter(array_map('intval', $ids));
+        if (!$ids) return array();
+        $db  = $this->_db();
+        $ok  = array();
+        foreach ($db->fetchAll($db->select()->from(array('d' => $this->_t('review_detail')), array('review_id', 'detail'))
+            ->joinLeft(array('v' => $this->_t('rating_option_vote')), 'v.review_id = d.review_id', array('lowest' => new Zend_Db_Expr('MIN(v.value)')))
+            ->where('d.review_id IN (?)', $ids)->group(array('d.review_id', 'd.detail'))) as $r) {
+            if ((int) $r['lowest'] >= self::MIN_STAR && self::words($r['detail']) >= self::MIN_WORDS) $ok[] = (int) $r['review_id'];
+        }
+        return array_values(array_diff($ids, $ok));
     }
 
     /** Published reviews with a comment, not on the testimonials and not decided on yet, oldest first. */

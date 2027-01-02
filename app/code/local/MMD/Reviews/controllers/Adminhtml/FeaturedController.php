@@ -49,11 +49,16 @@ class MMD_Reviews_Adminhtml_FeaturedController extends Mage_Adminhtml_Controller
         try {
             $write = Mage::getSingleton('core/resource')->getConnection('core_write');
             $table = Mage::getSingleton('core/resource')->getTableName('review/review');
-            $count = Mage::getModel('mmd_reviews/testimonials')->setFeatured($reviewIds, $flag);
+            $model = Mage::getModel('mmd_reviews/testimonials');
+            $count = $model->setFeatured($reviewIds, $flag);
 
             $session->addSuccess($flag
                 ? $this->__('%d review(s) marked as featured.', $count)
                 : $this->__('%d review(s) removed from featured.', $count));
+
+            if ($flag && ($low = count($model->belowRule($reviewIds)))) {
+                $session->addNotice($this->__('%d review(s) not featured: a testimonial needs 5 stars in every rating and a comment of more than 10 words.', $low));
+            }
 
             if ($flag) {
                 // Featured only surfaces on the storefront once approved —

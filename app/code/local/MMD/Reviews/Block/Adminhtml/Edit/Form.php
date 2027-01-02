@@ -34,7 +34,7 @@ class MMD_Reviews_Block_Adminhtml_Edit_Form extends Mage_Adminhtml_Block_Review_
             'value'   => 1,
             'checked' => (bool) $review->getIsFeatured(),
             'note'    => Mage::helper('review')->__(
-                'Show this review on the homepage testimonials strip and the Testimonials page. Only approved reviews are shown.'
+                'Show this review on the homepage testimonials strip and the Testimonials page. Only approved reviews are shown. Needs 5 stars in every rating and a comment of more than 10 words.'
             ),
         ));
 

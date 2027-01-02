@@ -43,7 +43,14 @@ class MMD_Reviews_Model_Observer
             return $this;
         }
 
-        Mage::getModel('mmd_reviews/testimonials')->setFeatured(array($review->getId()), (bool) $review->getData('is_featured'));
+        $model = Mage::getModel('mmd_reviews/testimonials');
+        $flag  = (bool) $review->getData('is_featured');
+        $model->setFeatured(array($review->getId()), $flag);
+        if ($flag && Mage::app()->getStore()->isAdmin() && $model->belowRule(array($review->getId()))) {
+            Mage::getSingleton('adminhtml/session')->addNotice(
+                Mage::helper('review')->__('Not featured: a testimonial needs 5 stars in every rating and a comment of more than 10 words.')
+            );
+        }
 
         return $this;
     }
