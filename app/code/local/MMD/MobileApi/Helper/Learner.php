@@ -12,7 +12,7 @@
  *   materials    course_courseware — LEARNER columns only, never trainer ones
  *   attendance   mmd_course_run_attendance via MMD_Attendance's self-mark
  *   survey       MMD_FeedbackForm template + saveSubmission (Magento reviews)
- *   certificates mmd_course_run_certificate (status issued/sent)
+ *   certificates MMD_Certificate_Helper_SelfService (issued, or generated on demand)
  *   billing      sales_flat_order / _item / _invoice
  */
 class MMD_MobileApi_Helper_Learner extends Mage_Core_Helper_Abstract
@@ -277,20 +277,7 @@ class MMD_MobileApi_Helper_Learner extends Mage_Core_Helper_Abstract
 
     public function certificates($email)
     {
-        $rows = $this->_read()->fetchAll(
-            'SELECT c.run_id, c.class_id, c.course_sku, c.course_title, c.start_date, c.end_date,
-                    c.cert_no, c.token, c.status, c.sent_at
-               FROM ' . $this->_table('mmd_course_run_certificate') . ' c
-              WHERE LOWER(TRIM(c.learner_email)) = ? AND c.status IN (\'issued\',\'sent\')
-                AND c.course_sku REGEXP ?
-              ORDER BY c.end_date DESC, c.certificate_id DESC',
-            array($email, self::RUN_SKU_SQL)
-        );
-        $out = array();
-        foreach ($rows as $r) {
-            $out[] = $this->_certRow($r);
-        }
-        return $out;
+        return array_values($this->_certificatesByRun($email));
     }
 
     // ── Billing ──────────────────────────────────────────────────────────────
@@ -614,16 +601,14 @@ class MMD_MobileApi_Helper_Learner extends Mage_Core_Helper_Abstract
         return $out;
     }
 
+    /** run_id => issued certificate, or one the learner can generate now; newest first. */
     protected function _certificatesByRun($email)
     {
         $out = array();
-        foreach ($this->_read()->fetchAll(
-            'SELECT run_id, class_id, course_sku, course_title, start_date, end_date, cert_no, token, status, sent_at
-               FROM ' . $this->_table('mmd_course_run_certificate') . '
-              WHERE LOWER(TRIM(learner_email)) = ? AND status IN (\'issued\',\'sent\')',
-            array($email)
-        ) as $r) {
-            $out[(int) $r['run_id']] = $this->_certRow($r);
+        foreach (Mage::helper('mmd_certificate/selfService')->forEmail($email) as $runId => $r) {
+            if ($r['state'] === MMD_Certificate_Helper_SelfService::READY) {
+                $out[$runId] = $this->_certRow($r);
+            }
         }
         return $out;
     }
@@ -637,11 +622,12 @@ class MMD_MobileApi_Helper_Learner extends Mage_Core_Helper_Abstract
             'title'     => (string) $r['course_title'],
             'start_date'=> $this->_ymd($r['start_date']),
             'end_date'  => $this->_ymd($r['end_date']),
-            'cert_no'   => (string) $r['cert_no'],
+            // Not issued yet (generated on demand): the apps print this, so give the class number.
+            'cert_no'   => (string) ($r['cert_no'] !== '' ? $r['cert_no'] : $r['class_id']),
             'issued_on' => $r['sent_at'] ? substr((string) $r['sent_at'], 0, 10) : '',
             'name'      => Mage::helper('mmd_certificate')->certificateName(),
-            // Token-gated public download, the same link the certificate email carries.
-            'url'       => Mage::getUrl('certificate/download/index', array('_query' => array('token' => (string) $r['token']), '_nosid' => true)),
+            // The token link the certificate email carries, or the signed on-demand link.
+            'url'       => (string) $r['url'],
         );
     }
 

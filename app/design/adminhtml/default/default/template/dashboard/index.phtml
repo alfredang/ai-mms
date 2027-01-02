@@ -7847,6 +7847,14 @@ $_csdNavHtml = '<a href="#software-download" class="lcd-nav-item" onclick="retur
             }
         }
     } catch (Exception $e) {}
+    // Not emailed yet: the learner can generate it themselves once the class gate is met.
+    $_certSelfUrl = '';
+    if ($activeRole === 'learner' && $_certState !== 'issued' && !empty($_certViewerEmail) && !empty($_lcdRunId)) {
+        try {
+            $_certSelf = Mage::helper('mmd_certificate/selfService')->forEmail($_certViewerEmail);
+            if (!empty($_certSelf[(int)$_lcdRunId]['url'])) $_certSelfUrl = $_certSelf[(int)$_lcdRunId]['url'];
+        } catch (Exception $e) { Mage::logException($e); }
+    }
     ?>
     <?php /* Course Feedback + Certificate of Achievement share one row (2 columns)
              on wide screens; Certificate takes the full row when Feedback is
@@ -8033,7 +8041,11 @@ $_csdNavHtml = '<a href="#software-download" class="lcd-nav-item" onclick="retur
             <a href="<?php echo htmlspecialchars(rtrim(Mage::getBaseUrl(), '/') . '/certificate/download/index?token=' . $_certRow['token'], ENT_QUOTES) ?>" target="_blank" rel="noopener" style="display:inline-block;margin-top:14px;background:#2563eb;color:#fff !important;text-decoration:none !important;padding:10px 22px;border-radius:8px;font-size:13px;font-weight:600;">Download Certificate</a>
             <?php else: ?>
             <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-            <?php if ($_certState === 'completed'): ?>
+            <?php if ($_certSelfUrl !== ''): ?>
+            <div class="lcd-cert-title">Certificate Ready</div>
+            <div class="lcd-cert-sub">You have completed this class and met the attendance requirement.</div>
+            <a href="<?php echo htmlspecialchars($_certSelfUrl, ENT_QUOTES) ?>" target="_blank" rel="noopener" style="display:inline-block;margin-top:14px;background:#2563eb;color:#fff !important;text-decoration:none !important;padding:10px 22px;border-radius:8px;font-size:13px;font-weight:600;">Download Certificate</a>
+            <?php elseif ($_certState === 'completed'): ?>
             <div class="lcd-cert-title">Course Completed</div>
             <div class="lcd-cert-sub">This course ended on <?php echo htmlspecialchars(date('d M Y', strtotime((string)$_certEnd))) ?>. Certificates are emailed automatically at 6:30pm to learners whose overall session attendance is <?php echo htmlspecialchars(Mage::helper('mmd_certificate')->attendanceRuleLabel()) ?>.</div>
             <?php elseif ($_certState === 'in_progress'): ?>
@@ -8547,50 +8559,52 @@ function lmcSetView(view, btn) {
             </thead>
             <tbody>
                 <?php
+                // Every class of this learner: issued certificates, and the ones they can generate now.
                 $_certRows = array();
-                foreach ($_learnerCourses as $_lc) {
-                    if (empty($_lc['end_date']) || $_lc['end_date'] === '—') continue;
-                    $_certRows[] = $_lc;
-                }
-                // Real issued certificates for this learner, keyed by run_id.
-                $_certByRun = array();
                 if (!empty($_loggedInEmail)) {
                     try {
-                        $_cRes  = Mage::getSingleton('core/resource');
-                        $_cRead = $_cRes->getConnection('core_read');
-                        $_cTbl  = $_cRes->getTableName('mmd_course_run_certificate');
-                        foreach ($_cRead->fetchAll(
-                            "SELECT run_id, token FROM `$_cTbl` WHERE LOWER(learner_email) = ? AND status = 'sent'",
-                            array(strtolower($_loggedInEmail))
-                        ) as $_cc) {
-                            $_certByRun[(int)$_cc['run_id']] = $_cc['token'];
+                        foreach (Mage::helper('mmd_certificate/selfService')->forEmail($_loggedInEmail) as $_rid => $_c) {
+                            $_certRows[$_rid] = array(
+                                'name' => $_c['course_title'], 'start' => $_c['start_date'], 'end' => $_c['end_date'],
+                                'state' => $_c['state'], 'url' => $_c['url'],
+                            );
                         }
-                    } catch (Exception $e) { /* table may not exist pre-migration */ }
+                    } catch (Exception $e) { Mage::logException($e); }
                 }
-                $_certDlBase = rtrim(Mage::getBaseUrl(), '/') . '/certificate/download/index?token=';
+                // Other registrations with dates (WSQ, or no class yet) stay listed as Pending.
+                foreach ($_learnerCourses as $_li => $_lc) {
+                    if (empty($_lc['end_date']) || $_lc['end_date'] === '—') continue;
+                    if (!empty($_lc['cr_run_id']) && isset($_certRows[(int)$_lc['cr_run_id']])) continue;
+                    $_certRows['o' . $_li] = array('name' => $_lc['name'], 'start' => $_lc['start_date'], 'end' => $_lc['end_date'], 'state' => '', 'url' => '');
+                }
+                uasort($_certRows, function ($a, $b) { return strtotime((string)$b['end']) - strtotime((string)$a['end']); });
+                $_certWhy = array(
+                    'not_ended'  => 'Available from 6:30pm on the last day of the class',
+                    'attendance' => 'Needs attendance of ' . Mage::helper('mmd_certificate')->attendanceRuleLabel(),
+                    'held'       => 'Available once the class is released',
+                );
                 ?>
                 <?php if (empty($_certRows)): ?>
-                <tr><td colspan="5" style="padding:40px;text-align:center;color:var(--t5, #64748b);">No certificate history yet. Certificates appear here after a course ends.</td></tr>
+                <tr><td colspan="5" style="padding:40px;text-align:center;color:var(--t5, #64748b);">No certificate history yet. Certificates appear here after a class ends.</td></tr>
                 <?php else: ?>
                 <?php foreach ($_certRows as $_cr):
-                    $_runId   = isset($_cr['cr_run_id']) ? (int)$_cr['cr_run_id'] : 0;
-                    $_token   = ($_runId && isset($_certByRun[$_runId])) ? $_certByRun[$_runId] : '';
-                    $_hasCert = $_token !== '';
+                    $_hasCert = $_cr['url'] !== '';
                 ?>
                 <tr style="border-bottom:1px solid var(--b1, #1a2535);">
                     <td style="padding:10px 16px;color:var(--t2, #cbd5e1);max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><?php echo htmlspecialchars($_cr['name']) ?></td>
-                    <td style="padding:10px 16px;color:var(--t4, #94a3b8);white-space:nowrap;"><?php echo htmlspecialchars($_cr['start_date']) ?></td>
-                    <td style="padding:10px 16px;color:var(--t4, #94a3b8);white-space:nowrap;"><?php echo htmlspecialchars($_cr['end_date']) ?></td>
+                    <td style="padding:10px 16px;color:var(--t4, #94a3b8);white-space:nowrap;"><?php echo $_cr['start'] ? date('j M Y', strtotime($_cr['start'])) : '—' ?></td>
+                    <td style="padding:10px 16px;color:var(--t4, #94a3b8);white-space:nowrap;"><?php echo $_cr['end'] ? date('j M Y', strtotime($_cr['end'])) : '—' ?></td>
                     <td style="padding:10px 16px;text-align:center;">
                         <?php if ($_hasCert): ?>
-                        <span style="display:inline-flex;align-items:center;gap:5px;color:var(--green, #10b981);font-size:12px;font-weight:500;"><span style="width:6px;height:6px;border-radius:50%;background:#10b981;display:inline-block;"></span> Issued</span>
+                        <span style="display:inline-flex;align-items:center;gap:5px;color:var(--green, #10b981);font-size:12px;font-weight:500;"><span style="width:6px;height:6px;border-radius:50%;background:#10b981;display:inline-block;"></span> Ready</span>
                         <?php else: ?>
                         <span style="display:inline-flex;align-items:center;gap:5px;color:var(--yellow, #f59e0b);font-size:12px;font-weight:500;"><span style="width:6px;height:6px;border-radius:50%;background:#f59e0b;display:inline-block;"></span> Pending</span>
+                        <?php if (isset($_certWhy[$_cr['state']])): ?><div style="margin-top:3px;font-size:11px;color:var(--t5, #64748b);"><?php echo htmlspecialchars($_certWhy[$_cr['state']]) ?></div><?php endif; ?>
                         <?php endif; ?>
                     </td>
                     <td style="padding:10px 16px;text-align:center;">
                         <?php if ($_hasCert): ?>
-                        <a href="<?php echo htmlspecialchars($_certDlBase . $_token) ?>" target="_blank" rel="noopener" style="color:var(--cyan, #22d3ee);text-decoration:none;font-size:12px;font-weight:500;">Download</a>
+                        <a href="<?php echo htmlspecialchars($_cr['url']) ?>" target="_blank" rel="noopener" style="color:var(--cyan, #22d3ee);text-decoration:none;font-size:12px;font-weight:600;">Download</a>
                         <?php else: ?>
                         <span style="color:var(--t5, #64748b);font-size:12px;">—</span>
                         <?php endif; ?>

@@ -763,7 +763,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
         $cert = Mage::helper('mmd_certificate');
         $bcc  = $cert->certificateBcc();
         return $this->_guide('certificate', 'Certificate',
-            'The ' . $cert->certificateName() . ' for non-WSQ classes: sent at 18:30 after the class, or by hand.',
+            'The ' . $cert->certificateName() . ' for non-WSQ classes: sent at 18:30 after the class, or by hand. Learners can also download it themselves.',
             'Automatic flow',
             ($site === 'MY'
                 ? 'Trainer confirms the final attendance → daily 18:30: confirmations of the last 7 days'
@@ -812,6 +812,7 @@ class MMD_WorkflowGuides_Helper_Data extends Mage_Core_Helper_Abstract
                     'No email: "Send failed" on the Class Certificate page; the reason is in the Execution tab')),
                 array('kind' => 'end', 'who' => 'This system', 'title' => 'Done', 'lines' => array(
                     'The certificate is on the learner\'s account and in the mobile app',
+                    'From 18:30 on the last day, a learner with the attendance can also download it from Certificate History or the app, emailed or not: made when asked, nothing saved',
                 )),
             ),
             'Certificate Subflow'
