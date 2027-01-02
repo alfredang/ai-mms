@@ -67,7 +67,14 @@ class MMD_FeedbackForm_RespondController extends Mage_Core_Controller_Front_Acti
                 }
             }
 
-            $h->saveSubmission($run, $template, $answers);
+            $email = strtolower(trim((string)$this->getRequest()->getPost('learner_email')));
+            if (!Zend_Validate::is($email, 'EmailAddress')) {
+                $this->_renderError('Email Needed', 'Please go back and enter your email address.');
+                return;
+            }
+
+            $reviewId = $h->saveSubmission($run, $template, $answers);
+            $this->_recordSubmitter($runId, $email, $reviewId);
 
             $this->_renderThanks((string)$run['course_title']);
         } catch (Exception $e) {
@@ -77,6 +84,20 @@ class MMD_FeedbackForm_RespondController extends Mage_Core_Controller_Front_Acti
     }
 
     // ------------------------------------------------------------------ //
+
+    /** Who answered, so the class Certificate page ticks Feedback Done (same record as the learner app). */
+    protected function _recordSubmitter($runId, $email, $reviewId)
+    {
+        try {
+            $res = Mage::getSingleton('core/resource');
+            $res->getConnection('core_write')->query(
+                'INSERT IGNORE INTO `' . $res->getTableName('mmd_mobile_feedback') . '` (run_id, learner_email, review_id, created_at) VALUES (?, ?, ?, ?)',
+                array((int)$runId, $email, (int)$reviewId, gmdate('Y-m-d H:i:s'))
+            );
+        } catch (Exception $e) {
+            Mage::logException($e); // the feedback itself is saved
+        }
+    }
 
     protected function _loadRun($runId)
     {
@@ -89,12 +110,16 @@ class MMD_FeedbackForm_RespondController extends Mage_Core_Controller_Front_Acti
         $title     = htmlspecialchars($template['title']);
 
         $sectionsHtml = '';
+        $emailField = '<div class="fb-field"><label class="fb-label" for="learner_email">Email (the one you registered with) <span class="fb-req">*</span></label>'
+                    . '<input type="email" name="learner_email" id="learner_email" class="fb-input" autocomplete="email" required></div>';
         foreach ($template['sections'] as $section) {
             $sectionsHtml .= '<div class="fb-section">'
                            . '<h3 class="fb-section-title">' . htmlspecialchars($section['title']) . '</h3>';
             foreach ($section['fields'] as $field) {
                 $sectionsHtml .= $this->_renderField($field, $context);
             }
+            $sectionsHtml .= $emailField;   // first section only
+            $emailField = '';
             $sectionsHtml .= '</div>';
         }
 

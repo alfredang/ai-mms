@@ -1,8 +1,8 @@
 <?php
 /**
  * Class Certificate page — opened from the class page's certificate card.
- * Every registered learner with name, email, contact and attendance; the trainer ticks who has
- * completed the feedback and sends certificates to everyone or to the learners selected.
+ * Every registered learner with name, email, contact and attendance. Feedback Done ticks itself when the
+ * learner submits the feedback form (the trainer can tick anyone else by hand); the trainer sends certificates to everyone or to the learners selected.
  * A manual send is emailed straight away. The 6:30pm sweep sends the rest automatically once a
  * learner's attendance is above the threshold.
  *
@@ -19,6 +19,7 @@ $ttConfirmed   = $roster['timetable_confirmed'];   // null except Malaysia (minu
 $totalMin      = $roster['total_minutes'];
 $isMy          = $ttConfirmed !== null;
 $feedback      = $h->feedbackDoneForRun($runId);
+$submitted     = $h->feedbackSubmittedForRun($runId, $learners);
 $fmtMin = function ($n) { return intdiv((int) $n, 60) . 'h ' . str_pad((int) $n % 60, 2, '0', STR_PAD_LEFT) . 'm'; };
 
 $sentTotal = 0; $qualify = 0;
@@ -133,7 +134,7 @@ $dates = $run['course_start_date']
                     } else {
                         echo 'Timetable not confirmed';
                     } ?></td>
-                <td class="center"><input type="checkbox" <?php echo isset($feedback[$email]) ? 'checked' : '' ?> data-email="<?php echo htmlspecialchars($email, ENT_QUOTES) ?>" onchange="certFeedback(this)" aria-label="Feedback completed by <?php echo htmlspecialchars($email, ENT_QUOTES) ?>" /></td>
+                <td class="center"><input type="checkbox" <?php echo isset($submitted[$email]) ? 'checked disabled title="Submitted by the learner"' : (isset($feedback[$email]) ? 'checked' : '') ?> data-email="<?php echo htmlspecialchars($email, ENT_QUOTES) ?>" onchange="certFeedback(this)" aria-label="Feedback completed by <?php echo htmlspecialchars($email, ENT_QUOTES) ?>" /></td>
                 <td class="status">
                     <?php if ($isSent): ?>
                     <span style="color:var(--green);">Sent<?php if ($l['sent_at']): ?> <?php echo htmlspecialchars(date('d M Y', strtotime((string) $l['sent_at']))) ?><?php endif; ?></span><?php if ($l['cert_no']): ?><span style="color:var(--t4);"> · <?php echo htmlspecialchars($l['cert_no']) ?></span><?php endif; ?>

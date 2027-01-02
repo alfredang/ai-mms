@@ -332,6 +332,34 @@ class MMD_Certificate_Helper_Data extends Mage_Core_Helper_Abstract
         return $out;
     }
 
+    /**
+     * Learners whose feedback form is in for a class: [lower-case email => true]. The web form and the learner app
+     * record the email (mmd_mobile_feedback); a response without one is matched on the name typed on the form.
+     *
+     * @param array $learners getClassCertRoster()['learners']
+     */
+    public function feedbackSubmittedForRun($runId, array $learners)
+    {
+        $res = Mage::getSingleton('core/resource');
+        $out = array();
+        foreach ($res->getConnection('core_read')->fetchCol(
+            'SELECT LOWER(learner_email) FROM `' . $res->getTableName('mmd_mobile_feedback') . '` WHERE run_id = ? AND review_id IS NOT NULL',
+            array((int) $runId)
+        ) as $e) {
+            $out[$e] = true;
+        }
+        $norm = function ($name) { return trim(preg_replace('/\s+/u', ' ', mb_strtolower((string) $name, 'UTF-8'))); };
+        $names = array();
+        foreach (Mage::helper('mmd_feedbackform')->responsesForRun((int) $runId) as $r) {
+            $names[$norm($r['nickname'])] = true;
+        }
+        unset($names['']);
+        foreach ($learners as $l) {
+            if (isset($names[$norm($l['learner_name'])])) $out[strtolower($l['learner_email'])] = true;
+        }
+        return $out;
+    }
+
     public function setFeedbackDone($runId, $email, $done, $adminId)
     {
         $res = Mage::getSingleton('core/resource');
